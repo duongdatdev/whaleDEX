@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => {
     ids: vi.fn(),
     read: vi.fn(),
     prepare: vi.fn(),
+    limit: vi.fn(),
   };
 });
 vi.mock('@mysten/dapp-kit-react', () => ({
@@ -30,6 +31,7 @@ vi.mock('../lib/deepbook-orders', async (original) => ({
   readManagerIds: mocks.ids,
   readTradingAccount: mocks.read,
   prepareAccountAction: mocks.prepare,
+  prepareLimitOrder: mocks.limit,
 }));
 const client = { network: 'testnet' };
 const manager = `0x${'2'.repeat(64)}`;
@@ -63,6 +65,26 @@ beforeEach(() => {
     action: 'Nạp vào tài khoản',
     gasEstimate: 100n,
     expiresAt: Date.now() + 30000,
+  });
+  mocks.limit.mockResolvedValue({
+    transaction: {},
+    digest: 'A'.repeat(44),
+    owner: mocks.account.address,
+    action: 'Mua SUI · Limit',
+    gasEstimate: 100n,
+    expiresAt: Date.now() + 30000,
+    intent: {
+      manager,
+      owner: mocks.account.address,
+      price: 1000000n,
+      quantity: 1000000000n,
+      clientOrderId: '123',
+      postOnly: false,
+      expiration: Date.now() + 86400000,
+    },
+    rules: { tick: 1000n, lot: 100000000n, minimum: 1000000000n },
+    quoteAmount: 1000000n,
+    deepFee: 100n,
   });
 });
 function mount() {
@@ -117,4 +139,40 @@ it('blocks new writes while a transaction is unresolved', async () => {
   mount();
   await screen.findByRole('table');
   expect(screen.getByText('Xem lại nạp token')).toBeDisabled();
+});
+
+it('reviews exact limit details and submits only after confirmation', async () => {
+  const view = mount();
+  await screen.findByLabelText('Giá giới hạn (DBUSDC/SUI)');
+  fireEvent.change(screen.getByLabelText('Giá giới hạn (DBUSDC/SUI)'), { target: { value: '1' } });
+  fireEvent.change(screen.getByLabelText('Số lượng lệnh (SUI)'), { target: { value: '1' } });
+  fireEvent.click(screen.getByText('Xem lại lệnh giới hạn'));
+  const button = await screen.findByText('Xác nhận đặt lệnh & ký');
+  expect(tracker.execute).not.toHaveBeenCalled();
+  expect(mocks.limit).toHaveBeenCalledWith(client, mocks.account.address, manager, {
+    side: 'buy',
+    price: '1',
+    quantity: '1',
+    postOnly: false,
+    hours: 24,
+  });
+  view.rerender(<LimitOrders tracker={tracker} now={Date.now() + 31000} version={0} />);
+  expect(button).toBeDisabled();
+  view.rerender(<LimitOrders tracker={tracker} now={Date.now()} version={0} />);
+  fireEvent.click(button);
+  fireEvent.click(button);
+  await waitFor(() => expect(tracker.execute).toHaveBeenCalledOnce());
+});
+
+it('keeps signing closed after a post-only simulation rejection', async () => {
+  mocks.limit.mockRejectedValue(new Error('Post-only không tạo lệnh chờ trong mô phỏng.'));
+  mount();
+  await screen.findByLabelText('Giá giới hạn (DBUSDC/SUI)');
+  fireEvent.change(screen.getByLabelText('Loại lệnh'), { target: { value: 'post-only' } });
+  fireEvent.change(screen.getByLabelText('Giá giới hạn (DBUSDC/SUI)'), { target: { value: '1' } });
+  fireEvent.change(screen.getByLabelText('Số lượng lệnh (SUI)'), { target: { value: '1' } });
+  fireEvent.click(screen.getByText('Xem lại lệnh giới hạn'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Post-only không tạo lệnh');
+  expect(screen.queryByText('Xác nhận đặt lệnh & ký')).not.toBeInTheDocument();
+  expect(tracker.execute).not.toHaveBeenCalled();
 });

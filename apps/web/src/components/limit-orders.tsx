@@ -14,6 +14,7 @@ import {
   type TradingCoin,
 } from '../lib/deepbook-orders';
 import type { TradingTransaction } from './use-trading-transaction';
+import { LimitOrderForm } from './limit-order-form';
 
 export function LimitOrders({
   tracker,
@@ -291,6 +292,12 @@ function TradingAccountDesk({
                 Xem lại {kind === 'deposit' ? 'nạp' : 'rút'} token
               </button>
             </form>
+            <LimitOrderForm
+              key={`${data.manager}:${data.updatedAt}`}
+              account={data}
+              tracker={tracker}
+              now={now}
+            />
           </>
         )
       )}

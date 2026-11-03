@@ -1,0 +1,234 @@
+'use client';
+
+import { useCurrentClient, useDAppKit } from '@mysten/dapp-kit-react';
+import { useEffect, useRef, useState } from 'react';
+import { formatUnits } from '../lib/amounts';
+import { GAS_BUDGET } from '../lib/deepbook';
+import {
+  prepareLimitOrder,
+  PRICE_DECIMALS,
+  type LimitOrderInput,
+  type TradingAccount,
+} from '../lib/deepbook-orders';
+import type { TradingTransaction } from './use-trading-transaction';
+
+export function LimitOrderForm({
+  account,
+  tracker,
+  now,
+}: {
+  account: TradingAccount;
+  tracker: TradingTransaction;
+  now: number;
+}) {
+  const client = useCurrentClient();
+  const kit = useDAppKit();
+  const [input, setInput] = useState<LimitOrderInput>({
+    side: 'buy',
+    price: '',
+    quantity: '',
+    postOnly: false,
+    hours: 24,
+  });
+  const [review, setReview] = useState<Awaited<ReturnType<typeof prepareLimitOrder>>>();
+  const [message, setMessage] = useState('');
+  const [preparing, setPreparing] = useState(false);
+  const request = useRef(0);
+  const lock = useRef(false);
+  const busy = preparing || tracker.busy || tracker.unresolved;
+  function change(patch: Partial<LimitOrderInput>) {
+    request.current++;
+    setInput((value) => ({ ...value, ...patch }));
+    setReview(undefined);
+    setMessage('');
+  }
+  useEffect(() => {
+    const generation = request;
+    let previous = kit.stores.$connection.get().account;
+    const unsubscribe = kit.stores.$connection.subscribe(({ account }) => {
+      if (account === previous) return;
+      previous = account;
+      generation.current++;
+      setReview(undefined);
+    });
+    return () => {
+      generation.current++;
+      unsubscribe();
+    };
+  }, [kit]);
+  async function preview() {
+    if (lock.current || busy) return;
+    lock.current = true;
+    setPreparing(true);
+    setMessage('');
+    setReview(undefined);
+    const id = ++request.current;
+    try {
+      const prepared = await prepareLimitOrder(client, account.owner, account.manager, input);
+      if (id === request.current && kit.stores.$connection.get().account?.address === account.owner)
+        setReview(prepared);
+    } catch (error) {
+      if (id === request.current)
+        setMessage(
+          error instanceof Error && !/https?:/.test(error.message)
+            ? error.message
+            : 'Không thể mô phỏng lệnh. Làm mới tài khoản và thử lại.',
+        );
+    } finally {
+      lock.current = false;
+      setPreparing(false);
+    }
+  }
+  async function sign() {
+    if (!review || lock.current || busy) return;
+    lock.current = true;
+    try {
+      await tracker.execute(review);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Không thể yêu cầu ký.');
+    } finally {
+      lock.current = false;
+      setReview(undefined);
+    }
+  }
+  return (
+    <div className="limit-ticket" aria-labelledby="limit-heading">
+      <h3 id="limit-heading">Đặt lệnh giới hạn · SUI / DBUSDC</h3>
+      <p>
+        Limit có thể khớp ngay ở giá đã chọn hoặc tốt hơn; phần còn lại chờ trên sổ lệnh. Post-only
+        chỉ cung cấp thanh khoản và không tạo lệnh nếu có thể khớp ngay.
+      </p>
+      <form
+        className="trade-form account-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          preview();
+        }}
+      >
+        <label>
+          Chiều lệnh
+          <select
+            value={input.side}
+            disabled={busy}
+            onChange={(e) => change({ side: e.target.value as 'buy' | 'sell' })}
+          >
+            <option value="buy">Mua SUI bằng DBUSDC</option>
+            <option value="sell">Bán SUI lấy DBUSDC</option>
+          </select>
+        </label>
+        <label>
+          Loại lệnh
+          <select
+            value={input.postOnly ? 'post-only' : 'limit'}
+            disabled={busy}
+            onChange={(e) => change({ postOnly: e.target.value === 'post-only' })}
+          >
+            <option value="limit">Limit</option>
+            <option value="post-only">Post-only · Chỉ Maker</option>
+          </select>
+        </label>
+        <label>
+          Giá giới hạn (DBUSDC/SUI)
+          <input
+            inputMode="decimal"
+            value={input.price}
+            required
+            disabled={busy}
+            onChange={(e) => change({ price: e.target.value })}
+          />
+        </label>
+        <label>
+          Số lượng lệnh (SUI)
+          <input
+            inputMode="decimal"
+            value={input.quantity}
+            required
+            disabled={busy}
+            onChange={(e) => change({ quantity: e.target.value })}
+          />
+        </label>
+        <label>
+          Thời hạn lệnh
+          <select
+            value={input.hours}
+            disabled={busy}
+            onChange={(e) => change({ hours: Number(e.target.value) as LimitOrderInput['hours'] })}
+          >
+            <option value={1}>1 giờ</option>
+            <option value={24}>24 giờ</option>
+            <option value={168}>7 ngày</option>
+          </select>
+        </label>
+        <button disabled={busy || !input.price || !input.quantity}>
+          {preparing ? 'Đang mô phỏng lệnh…' : 'Xem lại lệnh giới hạn'}
+        </button>
+      </form>
+      {message && <p role="alert">{message}</p>}
+      {review && (
+        <div className="review" aria-label="Xem lại lệnh giới hạn">
+          <h3>{review.action} · Sui Testnet</h3>
+          <dl className="order-details">
+            <div>
+              <dt>Giá giới hạn</dt>
+              <dd>{formatUnits(review.intent.price, PRICE_DECIMALS)} DBUSDC/SUI</dd>
+            </div>
+            <div>
+              <dt>Số lượng</dt>
+              <dd>{formatUnits(review.intent.quantity, 9)} SUI</dd>
+            </div>
+            <div>
+              <dt>Giá trị tại giá giới hạn</dt>
+              <dd>{formatUnits(review.quoteAmount, 6)} DBUSDC</dd>
+            </div>
+            <div>
+              <dt>DEEP dự phòng phí {review.intent.postOnly ? 'maker' : 'maker/taker'}</dt>
+              <dd>{formatUnits(review.deepFee, 6)} DEEP</dd>
+            </div>
+            <div>
+              <dt>Gas mô phỏng / giới hạn</dt>
+              <dd>
+                {formatUnits(review.gasEstimate, 9)} / {formatUnits(GAS_BUDGET, 9)} SUI
+              </dd>
+            </div>
+            <div>
+              <dt>Hết hạn lệnh</dt>
+              <dd>{new Date(review.intent.expiration).toLocaleString('vi-VN')}</dd>
+            </div>
+            <div>
+              <dt>Tick / lot / minimum</dt>
+              <dd>
+                {formatUnits(review.rules.tick, PRICE_DECIMALS)} DBUSDC /{' '}
+                {formatUnits(review.rules.lot, 9)} / {formatUnits(review.rules.minimum, 9)} SUI
+              </dd>
+            </div>
+          </dl>
+          <p className="mono address">
+            Ví sở hữu: {account.owner}
+            <br />
+            Manager ID: {review.intent.manager}
+            <br />
+            Client order ID: {review.intent.clientOrderId}
+          </p>
+          <p>
+            Không tự khớp với lệnh của cùng tài khoản (Cancel Taker). Phí thực tế do DeepBook xác
+            định khi thực thi. Giao dịch được xác nhận không đảm bảo có lệnh chờ; kiểm tra lệnh mở
+            và Explorer sau khi ký.
+          </p>
+          <p>
+            {now < review.expiresAt
+              ? `Bản xem lại còn ${Math.ceil((review.expiresAt - now) / 1000)} giây.`
+              : 'Bản xem lại hết hạn. Mô phỏng lại trước khi ký.'}
+          </p>
+          <div className="row">
+            <button disabled={busy || now >= review.expiresAt} onClick={sign}>
+              Xác nhận đặt lệnh & ký
+            </button>
+            <button disabled={preparing || tracker.busy} onClick={() => setReview(undefined)}>
+              Đóng xem lại lệnh
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
