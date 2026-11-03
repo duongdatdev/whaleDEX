@@ -1512,3 +1512,221 @@ a.btn {
     transition-duration: 0.01ms !important;
   }
 }
+
+.balance-manager-panel {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--space-4);
+}
+
+.balance-manager-panel__heading {
+  align-items: flex-start;
+}
+
+.balance-manager-panel__heading h2 {
+  margin-top: var(--space-2);
+}
+
+.trading-workspace .balance-manager-panel__intro {
+  max-width: 70ch;
+  margin-top: var(--space-2);
+  color: var(--color-text-muted);
+}
+
+.balance-manager-selector {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 760px;
+}
+
+.balance-manager-owner,
+.account-review__digest {
+  overflow-wrap: anywhere;
+}
+
+.account-asset-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.balance-manager-freshness {
+  margin: calc(var(--space-3) * -1) 0 0 !important;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.balance-manager-freshness[data-state='stale'] {
+  color: var(--color-warning);
+}
+
+.account-asset-card {
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-background);
+}
+
+.account-asset-card h3 {
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.account-asset-card dl,
+.account-review dl {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding-top: var(--space-3);
+}
+
+.account-asset-card dl > div,
+.account-review dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.account-asset-card dt,
+.account-review dt {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.account-asset-card dd,
+.account-review dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.account-asset-card dd {
+  font-size: 13px;
+}
+
+.balance-manager-empty {
+  padding: var(--space-4);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-background);
+}
+
+.trading-workspace .balance-manager-empty p {
+  max-width: 72ch;
+  margin-top: var(--space-2);
+  color: var(--color-text-muted);
+}
+
+.account-operation,
+.account-review,
+.account-tx-status {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.account-operation__heading p,
+.account-operation__help {
+  margin-top: var(--space-2) !important;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.account-operation__fields {
+  display: grid;
+  grid-template-columns: minmax(130px, 0.8fr) minmax(130px, 0.8fr) minmax(180px, 1.4fr) auto auto;
+  align-items: end;
+  gap: var(--space-3);
+}
+
+.account-operation__fields label {
+  min-width: 0;
+}
+
+.account-review {
+  border-top-color: var(--color-primary);
+}
+
+.account-review__digest {
+  display: block;
+}
+
+.account-review > p {
+  margin: 0 !important;
+}
+
+.account-review > button,
+.account-tx-status > button {
+  justify-self: start;
+}
+
+.trading-workspace .account-review > button.wallet-secondary-action,
+.trading-workspace .account-tx-status > button.wallet-secondary-action {
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+}
+
+.account-tx-status[data-state='confirmed'] {
+  border-top-color: var(--color-positive);
+}
+
+.account-tx-status[data-state='failed'],
+.account-tx-status[data-state='unknown'] {
+  border-top-color: var(--color-warning);
+}
+
+.account-tx-status[data-state='rejected'] {
+  border-top-color: var(--color-border-strong);
+}
+
+@media (max-width: 900px) {
+  .account-asset-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  }
+
+  .account-operation__fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .account-operation__amount {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 520px) {
+  .balance-manager-panel__heading {
+    flex-direction: column;
+  }
+
+  .balance-manager-panel__heading > button {
+    width: 100%;
+  }
+
+  .account-asset-grid,
+  .account-operation__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .account-operation__amount {
+    grid-column: auto;
+  }
+
+  .account-review dl > div {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .account-review dd {
+    text-align: left;
+  }
+
+  .account-review > button,
+  .account-tx-status > button {
+    width: 100%;
+  }
+}

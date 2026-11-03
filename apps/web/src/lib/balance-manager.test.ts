@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { testnetPackageIds } from '@mysten/deepbook-v3';
+import { Account, testnetPackageIds } from '@mysten/deepbook-v3';
 import { bcs } from '@mysten/sui/bcs';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { GAS_BUDGET, MARKET } from './deepbook';
@@ -10,6 +10,7 @@ import {
   findOwnedBalanceManagers,
   prepareBalanceManagerDeposit,
   prepareBalanceManagerWithdrawal,
+  readBalanceManagerPortfolio,
   verifyBalanceManager,
   verifyBalanceManagerCapability,
   type BalanceManagerCoinKey,
@@ -246,6 +247,51 @@ describe('DeepBook BalanceManager safeguards', () => {
     await expect(findOwnedBalanceManagers(client, owner)).resolves.toEqual([
       { id: managerId, owner, network: 'testnet', packageOriginalId },
     ]);
+  });
+
+  it('reads wallet-account balances as exact bigint values from the Testnet pool', async () => {
+    const client = fixture();
+    const settled = Account.serialize({
+      epoch: 1n,
+      open_orders: { contents: [] },
+      taker_volume: 0n,
+      maker_volume: 0n,
+      active_stake: 0n,
+      inactive_stake: 0n,
+      created_proposal: false,
+      voted_proposal: null,
+      unclaimed_rebates: { base: 0n, quote: 0n, deep: 0n },
+      settled_balances: { base: 700n, quote: 800n, deep: 900n },
+      owed_balances: { base: 0n, quote: 0n, deep: 0n },
+    }).toBytes();
+    vi.spyOn(client.core, 'getObject').mockResolvedValue(managerObject() as never);
+    vi.spyOn(client.core, 'simulateTransaction')
+      .mockResolvedValueOnce(simulatedAddress(owner) as never)
+      .mockResolvedValueOnce({
+        $kind: 'Transaction',
+        Transaction: {},
+        commandResults: [
+          ...[11n, 22n, 33n].map((amount) => ({
+            returnValues: [{ bcs: bcs.U64.serialize(amount).toBytes() }],
+          })),
+          {
+            returnValues: [
+              { bcs: bcs.U64.serialize(44n).toBytes() },
+              { bcs: bcs.U64.serialize(55n).toBytes() },
+              { bcs: bcs.U64.serialize(66n).toBytes() },
+            ],
+          },
+          { returnValues: [{ bcs: settled }] },
+        ],
+      } as never);
+
+    await expect(readBalanceManagerPortfolio(client, owner, managerId)).resolves.toMatchObject({
+      owner,
+      managerId,
+      available: { SUI: 11n, DBUSDC: 22n, DEEP: 33n },
+      locked: { SUI: 44n, DBUSDC: 55n, DEEP: 66n },
+      settled: { SUI: 700n, DBUSDC: 800n, DEEP: 900n },
+    });
   });
 
   it('rejects a manager owned by another wallet even if its object type is valid', async () => {
