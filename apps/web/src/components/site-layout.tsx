@@ -27,7 +27,7 @@ export function SiteLayout({
         <strong>{demo ? 'DEMO' : 'Sui Testnet'}</strong>
         <span>
           {demo
-            ? 'Dữ liệu minh họa · Không kết nối ví hoặc gửi lệnh'
+            ? 'Dữ liệu giả lập · Không kết nối ví hoặc gửi lệnh'
             : 'Token thử nghiệm không có giá trị thật · Không dùng tiền thật'}
         </span>
       </div>

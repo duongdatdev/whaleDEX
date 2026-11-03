@@ -1859,29 +1859,6 @@ a.btn {
 .spot-history p {
   color: var(--color-text-muted);
 }
-.demo-chart svg {
-  width: 100%;
-  display: block;
-}
-.demo-grid-line,
-.demo-volume-line {
-  stroke: var(--color-border);
-}
-.demo-axis-label {
-  fill: var(--color-text-muted);
-}
-.demo-candle-up {
-  fill: var(--color-buy);
-  stroke: var(--color-buy);
-}
-.demo-candle-down {
-  fill: var(--color-sell);
-  stroke: var(--color-sell);
-}
-.demo-volume-bar {
-  opacity: 0.4;
-}
-
 .spot-demo {
   display: grid;
   grid-template-columns: minmax(210px, 1fr) minmax(0, 3fr) minmax(230px, 1fr);
@@ -1913,25 +1890,6 @@ a.btn {
   text-align: left;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-}
-
-.demo-tape-head,
-.demo-tape-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  padding: 5px 0;
-  border-bottom: 1px solid var(--color-border);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-
-.demo-tape-price.buy {
-  color: var(--color-buy);
-}
-
-.demo-tape-price.sell {
-  color: var(--color-sell);
 }
 
 .demo-badge {

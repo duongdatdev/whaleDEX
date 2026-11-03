@@ -18,13 +18,20 @@ const dateTime = new Intl.DateTimeFormat('vi-VN', {
   minute: '2-digit',
   timeZone: 'Asia/Ho_Chi_Minh',
 });
+const demoChartTime = new Intl.DateTimeFormat('vi-VN', {
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: 'Asia/Ho_Chi_Minh',
+});
 
 export function SpotCandlestickChart({
   candles,
   lastTradeId,
+  demo = false,
 }: {
   candles: SpotCandle[];
   lastTradeId?: string;
+  demo?: boolean;
 }) {
   const plot = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ width: 680, height: 360 });
@@ -87,7 +94,11 @@ export function SpotCandlestickChart({
         ref={plot}
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label="Giá OHLC và khối lượng SUI của các kỳ có giao dịch. Giờ Việt Nam."
+        aria-label={
+          demo
+            ? 'Giá OHLC và khối lượng SUI giả lập. Giờ mô phỏng UTC+7.'
+            : 'Giá OHLC và khối lượng SUI của các kỳ có giao dịch. Giờ Việt Nam.'
+        }
         tabIndex={0}
         onKeyDown={(event) => {
           if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
@@ -133,7 +144,7 @@ export function SpotCandlestickChart({
           <g key={i}>
             <line className="spot-chart-grid" x1={x(i)} x2={x(i)} y1={gridTop} y2={volumeBottom} />
             <text x={Math.max(31, Math.min(x(i), right - 27))} y={height - 8} textAnchor="middle">
-              {date.format(visible[i]!.time)}
+              {demo ? demoChartTime.format(visible[i]!.time) : date.format(visible[i]!.time)}
             </text>
           </g>
         ))}
