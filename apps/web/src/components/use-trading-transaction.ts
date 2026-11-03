@@ -1,13 +1,15 @@
 'use client';
 
 import { useCurrentClient, useDAppKit } from '@mysten/dapp-kit-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Transaction } from '@mysten/sui/transactions';
+import { readSpotFillReceipt, type SpotReceiptKey } from '../lib/spot-fill-receipt';
 
 export type TxRecord = {
   digest: string;
   owner: string;
   action?: string;
+  spotOrder?: SpotReceiptKey;
   status: 'awaiting-signature' | 'submitted' | 'confirmed' | 'failed' | 'rejected' | 'unknown';
 };
 const STORAGE_KEY = 'whaledex:testnet:last-swap';
@@ -31,6 +33,13 @@ function restore(): TxRecord | null {
         digest: data.digest,
         owner: data.owner,
         action: typeof data.action === 'string' ? data.action : undefined,
+        spotOrder:
+          typeof data.spotOrder?.manager === 'string' &&
+          /^0x[0-9a-f]{64}$/i.test(data.spotOrder.manager) &&
+          typeof data.spotOrder.clientOrderId === 'string' &&
+          /^\d{1,20}$/.test(data.spotOrder.clientOrderId)
+            ? { manager: data.spotOrder.manager, clientOrderId: data.spotOrder.clientOrderId }
+            : undefined,
         status: ['confirmed', 'failed', 'rejected'].includes(data.status) ? data.status : 'unknown',
       };
     }
@@ -46,6 +55,33 @@ export function useTradingTransaction(onConfirmed: () => void) {
   const [record, setRecord] = useState<TxRecord | null>(restore);
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [receipt, setReceipt] = useState<{
+    digest: string;
+    value: ReturnType<typeof readSpotFillReceipt>;
+  }>();
+  const receiptManager = record?.spotOrder?.manager;
+  const receiptOrder = record?.spotOrder?.clientOrderId;
+  const receiptDigest = record?.status === 'confirmed' ? record.digest : undefined;
+  useEffect(() => {
+    if (!receiptManager || !receiptOrder || !receiptDigest || client.network !== 'testnet') return;
+    let active = true;
+    client.core
+      .getTransaction({ digest: receiptDigest, include: { events: true } })
+      .then(({ Transaction: tx }) => {
+        if (!active || !tx || tx.digest !== receiptDigest) return;
+        const value = readSpotFillReceipt(tx.events, {
+          manager: receiptManager,
+          clientOrderId: receiptOrder,
+        });
+        setReceipt({ digest: receiptDigest, value });
+      })
+      .catch(() => {
+        if (active) setReceipt({ digest: receiptDigest, value: undefined });
+      });
+    return () => {
+      active = false;
+    };
+  }, [client, receiptDigest, receiptManager, receiptOrder]);
   const lock = useRef(false);
   const unresolved =
     !!record && ['awaiting-signature', 'submitted', 'unknown'].includes(record.status);
@@ -77,6 +113,7 @@ export function useTradingTransaction(onConfirmed: () => void) {
     owner: string;
     expiresAt: number;
     action: string;
+    spotOrder?: SpotReceiptKey;
   }) {
     if (lock.current || unresolved) return;
     lock.current = true;
@@ -97,6 +134,7 @@ export function useTradingTransaction(onConfirmed: () => void) {
         digest: prepared.digest,
         owner: active.address,
         action: prepared.action,
+        spotOrder: prepared.spotOrder,
         status: 'awaiting-signature',
       };
       save(pending);
@@ -127,7 +165,16 @@ export function useTradingTransaction(onConfirmed: () => void) {
       /* optional storage */
     }
   }
-  return { record, busy, checking, unresolved, execute, check, forget };
+  return {
+    record,
+    busy,
+    checking,
+    unresolved,
+    execute,
+    check,
+    forget,
+    fillReceipt: receipt?.digest === receiptDigest ? receipt?.value : undefined,
+  };
 }
 
 export type TradingTransaction = ReturnType<typeof useTradingTransaction>;

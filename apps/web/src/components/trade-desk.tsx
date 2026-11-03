@@ -295,6 +295,34 @@ export function TradeDesk({
           <h2>Giao dịch gần nhất · Testnet</h2>
           {record.action && <p>{record.action}</p>}
           <p>{TX_STATUS[record.status]}</p>
+          {record.status === 'confirmed' &&
+            record.spotOrder &&
+            (tracker.fillReceipt ? (
+              <dl className="ticket-summary">
+                <div>
+                  <dt>Khớp trong giao dịch này</dt>
+                  <dd>{tracker.fillReceipt.base} SUI</dd>
+                </div>
+                <div>
+                  <dt>Giá trung bình</dt>
+                  <dd>{tracker.fillReceipt.average} DBUSDC/SUI</dd>
+                </div>
+                <div>
+                  <dt>Số lần khớp</dt>
+                  <dd>{tracker.fillReceipt.fillCount}</dd>
+                </div>
+                <div>
+                  <dt>Phí khớp</dt>
+                  <dd>
+                    {tracker.fillReceipt.fee === undefined
+                      ? 'Chưa xác minh'
+                      : `${tracker.fillReceipt.fee} DEEP`}
+                  </dd>
+                </div>
+              </dl>
+            ) : (
+              <p>Chưa xác minh được lần khớp từ giao dịch này. Xem lệnh mở hoặc Explorer.</p>
+            ))}
           <p className="mono address">Ví: {record.owner}</p>
           <a
             className="mono address"
