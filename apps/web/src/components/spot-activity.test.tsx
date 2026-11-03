@@ -9,7 +9,7 @@ it('shows the partial fill example in Demo and keeps live history honest', () =>
   expect(screen.getByText(/Khớp 4\/10 SUI/)).toBeInTheDocument();
   expect(screen.getByText('6 SUI')).toBeInTheDocument();
   rerender(<SpotActivity />);
-  expect(screen.getByText(/Chưa có nguồn lịch sử/)).toBeVisible();
+  expect(screen.getByText(/chọn BalanceManager để xem lịch sử Testnet/)).toBeVisible();
   expect(screen.queryByText('6 SUI')).not.toBeInTheDocument();
 });
 
