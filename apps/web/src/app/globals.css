@@ -16,6 +16,8 @@
   --color-on-primary: #041317;
   --color-warning: #f2c36b;
   --color-focus: #9feaf1;
+  --color-buy: #73d6b5;
+  --color-sell: #ef8794;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -1162,6 +1164,213 @@ a.btn {
 
   .footer-links {
     justify-content: flex-start;
+  }
+}
+
+.terminal-workspace {
+  grid-template-columns: minmax(0, 1.5fr) minmax(320px, 0.82fr);
+  align-items: start;
+  gap: 14px;
+}
+
+.terminal-workspace > .wallet-panel {
+  grid-column: 1 / -1;
+}
+
+.terminal-market,
+.terminal-order-form {
+  align-self: start;
+  padding: 18px !important;
+}
+
+.terminal-market > .row h2 {
+  font-size: 20px;
+}
+
+.terminal-market > p {
+  font-size: 13px;
+}
+
+.terminal-market .market-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin-top: 14px;
+  font-size: 12px;
+}
+
+.market-summary span {
+  color: var(--color-text-muted);
+}
+
+.market-summary strong {
+  margin-left: 5px;
+  color: var(--color-text);
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.terminal-market .book-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.terminal-market .book-side h3 {
+  margin-bottom: 7px;
+  font-size: 14px;
+}
+
+.terminal-market .book-bid h3,
+.terminal-market .book-bid tbody td:first-child {
+  color: var(--color-buy);
+}
+
+.terminal-market .book-ask h3,
+.terminal-market .book-ask tbody td:first-child {
+  color: var(--color-sell);
+}
+
+.terminal-market th,
+.terminal-market td {
+  padding: 7px 5px;
+  font-size: 12px;
+}
+
+.depth-chart {
+  margin-top: 20px;
+  padding-block: 14px 8px;
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.depth-chart-heading,
+.depth-legend {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.depth-chart-heading h3 {
+  font-size: 14px;
+}
+
+.depth-chart-heading span,
+.depth-label {
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+.depth-chart svg {
+  width: 100%;
+  display: block;
+  margin-top: 6px;
+  overflow: visible;
+}
+
+.depth-axis {
+  fill: none;
+  stroke: var(--color-border-strong);
+  stroke-width: 1;
+}
+
+.depth-area {
+  stroke: none;
+  opacity: 0.14;
+}
+
+.depth-area.depth-bids,
+.depth-area.depth-asks {
+  stroke: none;
+}
+
+.depth-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.depth-bids {
+  fill: var(--color-buy);
+  stroke: var(--color-buy);
+}
+
+.depth-asks {
+  fill: var(--color-sell);
+  stroke: var(--color-sell);
+}
+
+.depth-line.depth-bids,
+.depth-line.depth-asks {
+  fill: none;
+}
+
+.depth-label {
+  font-family: var(--font-family-mono);
+}
+
+.depth-legend {
+  margin-top: 2px;
+  font-size: 11px;
+}
+
+.depth-bid-key {
+  color: var(--color-buy);
+}
+
+.depth-ask-key {
+  color: var(--color-sell);
+}
+
+.depth-clipped {
+  margin-top: 6px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+.terminal-order-form h2 {
+  font-size: 19px;
+}
+
+.terminal-order-form > p {
+  font-size: 13px;
+}
+
+.order-type-tabs {
+  display: flex;
+  gap: 20px;
+  margin: -4px -2px 18px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.order-type-tabs > a,
+.order-type-tabs > span {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  border-bottom: 2px solid transparent;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.order-type-tabs > [aria-current='page'] {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.order-type-tabs > a:hover {
+  color: var(--color-text);
+}
+
+@media (max-width: 767px) {
+  .terminal-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .terminal-market .book-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

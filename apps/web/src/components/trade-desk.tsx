@@ -17,8 +17,9 @@ import {
 
 import { TX_STATUS, useTradingTransaction } from './use-trading-transaction';
 import { LimitOrders } from './limit-orders';
+import { MarketDepthChart } from './market-depth-chart';
 
-export type TradeDeskView = 'all' | 'trade' | 'markets' | 'orders';
+export type TradeDeskView = 'all' | 'terminal' | 'trade' | 'markets' | 'orders';
 
 export function TradeDesk({
   onConfirmed,
@@ -143,8 +144,12 @@ export function TradeDesk({
 
   return (
     <>
-      {(view === 'all' || view === 'markets') && (
-        <section id="markets" className="panel" aria-labelledby="market-heading">
+      {(view === 'all' || view === 'terminal' || view === 'markets') && (
+        <section
+          id="markets"
+          className={`panel ${view === 'terminal' ? 'terminal-market' : ''}`}
+          aria-labelledby="market-heading"
+        >
           <div className="row">
             <h2 id="market-heading">SUI / DBUSDC</h2>
             <button onClick={() => setMarketVersion((value) => value + 1)}>
@@ -161,6 +166,16 @@ export function TradeDesk({
               Pool đã đối chiếu SDK ↗
             </a>
           </p>
+          {view === 'terminal' && market && !marketError && (
+            <div className="market-summary" aria-label="Giá tốt nhất từ sổ lệnh">
+              <span>
+                Mua tốt nhất <strong>{market.book.bid_prices[0] ?? '—'}</strong>
+              </span>
+              <span>
+                Bán tốt nhất <strong>{market.book.ask_prices[0] ?? '—'}</strong>
+              </span>
+            </div>
+          )}
           {marketError ? (
             <p role="alert">Không đọc được thị trường. Dữ liệu cũ không dùng để giao dịch.</p>
           ) : !market ? (
@@ -168,12 +183,13 @@ export function TradeDesk({
           ) : (
             <>
               <p>
-                Cập nhật {Math.floor((now - market.updatedAt) / 1000)} giây trước{' '}
+                Cập nhật {Math.max(0, Math.floor((now - market.updatedAt) / 1000))} giây trước{' '}
                 {now - market.updatedAt > 30_000 ? '· Dữ liệu cũ, hãy làm mới' : ''}
               </p>
+              {view === 'terminal' && <MarketDepthChart market={market} />}
               <div className="book-grid">
                 {(['bid', 'ask'] as const).map((kind) => (
-                  <div key={kind}>
+                  <div key={kind} className={`book-side book-${kind}`}>
                     <h3>{kind === 'bid' ? 'Bên mua' : 'Bên bán'}</h3>
                     {market.book[`${kind}_prices`].length === 0 ? (
                       <p>Chưa có thanh khoản.</p>
@@ -213,8 +229,18 @@ export function TradeDesk({
           </details>
         </section>
       )}
-      {(view === 'all' || view === 'trade') && (
-        <section id="swap" className="panel" aria-labelledby="swap-heading">
+      {(view === 'all' || view === 'terminal' || view === 'trade') && (
+        <section
+          id="swap"
+          className={`panel ${view === 'terminal' ? 'terminal-order-form' : ''}`}
+          aria-labelledby="swap-heading"
+        >
+          {view === 'terminal' && (
+            <nav className="order-type-tabs" aria-label="Loại giao dịch">
+              <span aria-current="page">Swap</span>
+              <a href="/orders">Limit / Post-only</a>
+            </nav>
+          )}
           <h2 id="swap-heading">Đổi token</h2>
           <p>Swap qua sổ lệnh DeepBook. Phí giao dịch trả bằng DEEP Testnet; cần SUI để trả gas.</p>
           <div className="trade-form">
@@ -308,47 +334,48 @@ export function TradeDesk({
       {(view === 'all' || view === 'orders') && (
         <LimitOrders tracker={tracker} version={marketVersion} now={now} />
       )}
-      {record && (view === 'all' || view === 'trade' || view === 'orders') && (
-        <section className="panel full-width" aria-label="Giao dịch gần nhất" aria-live="polite">
-          <h2>Giao dịch gần nhất · Testnet</h2>
-          {record.action && <p>{record.action}</p>}
-          <p>{TX_STATUS[record.status]}</p>
-          <p className="mono address">Ví: {record.owner}</p>
-          <a
-            className="mono address"
-            href={`https://suiscan.xyz/testnet/tx/${record.digest}`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            {record.digest} ↗
-          </a>
-          {['unknown', 'submitted'].includes(record.status) && (
-            <p>
-              <button disabled={checking || busy} onClick={() => tracker.check(record)}>
-                {checking ? 'Đang kiểm tra…' : 'Kiểm tra lại trạng thái'}
-              </button>
-            </p>
-          )}
-          {record.status === 'unknown' && (
-            <p>
-              <button
-                disabled={checking || busy}
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      'Chỉ tiếp tục sau khi đã kiểm tra Explorer và ví. Giao dịch cũ có thể vẫn được gửi. Bỏ theo dõi giao dịch này?',
-                    )
-                  ) {
-                    tracker.forget();
-                  }
-                }}
-              >
-                Bỏ theo dõi sau khi kiểm tra ví/Explorer
-              </button>
-            </p>
-          )}
-        </section>
-      )}
+      {record &&
+        (view === 'all' || view === 'terminal' || view === 'trade' || view === 'orders') && (
+          <section className="panel full-width" aria-label="Giao dịch gần nhất" aria-live="polite">
+            <h2>Giao dịch gần nhất · Testnet</h2>
+            {record.action && <p>{record.action}</p>}
+            <p>{TX_STATUS[record.status]}</p>
+            <p className="mono address">Ví: {record.owner}</p>
+            <a
+              className="mono address"
+              href={`https://suiscan.xyz/testnet/tx/${record.digest}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {record.digest} ↗
+            </a>
+            {['unknown', 'submitted'].includes(record.status) && (
+              <p>
+                <button disabled={checking || busy} onClick={() => tracker.check(record)}>
+                  {checking ? 'Đang kiểm tra…' : 'Kiểm tra lại trạng thái'}
+                </button>
+              </p>
+            )}
+            {record.status === 'unknown' && (
+              <p>
+                <button
+                  disabled={checking || busy}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        'Chỉ tiếp tục sau khi đã kiểm tra Explorer và ví. Giao dịch cũ có thể vẫn được gửi. Bỏ theo dõi giao dịch này?',
+                      )
+                    ) {
+                      tracker.forget();
+                    }
+                  }}
+                >
+                  Bỏ theo dõi sau khi kiểm tra ví/Explorer
+                </button>
+              </p>
+            )}
+          </section>
+        )}
     </>
   );
 }
