@@ -14,14 +14,14 @@ related_targets:
 
 ## Direction contract
 
-THESIS: Use the Vietnamese tidal almanac as WhaleDEX's own visual grammar: trading information follows a clear current of state and action, replacing generic neon-terminal styling while keeping the familiar structure of a spot DEX.
+THESIS: Make the Sui spot workflow feel as immediate and information-dense as a modern exchange terminal, with WhaleDEX's Vietnamese clarity and Testnet honesty always visible.
 
-OWN-WORLD: Tide-paper ivory (#e7e0cf) grounds pages and reading surfaces; deep marine teal (#102a32) anchors the header and footer; sea-glass green (#4c8880) carries actions and active marks; coral ink (#d08b5b) marks meaningful exceptions. Use Be Vietnam Pro for Vietnamese text and JetBrains Mono only for prices, quantities, and addresses. Thin water-level rules color loading, failure, and recent-transaction states; no ornamental wave texture.
+OWN-WORLD: Use shared slate surfaces and cyan actions across WhaleDEX. Use green and red for order sides and amber for environment and stale data. Preserve the WhaleDEX mark and Vietnamese navigation.
 
-STORY: A Vietnamese-first individual Sui Testnet trader understands the market, reviews a swap before connecting/signing, then finds balances, orders, and activity under Tài sản. Success is a confident next action with Testnet and transaction state understood. Real exchange data only; no invented prices, volume, yields, customer proof, or success states. Keep active transaction and quote behavior owned by current Linear assignees.
+STORY: A Vietnamese-first individual Sui Testnet trader scans the pair and order book, reviews a swap, then signs in their wallet. Success is a fast, familiar trading workflow with the live Testnet state separated from any design demo. Demo candles and trade tape must carry persistent DEMO labels; never present them as market or on-chain records. Keep transaction and quote behavior owned by current Linear assignees.
 
-FIRST VIEWPORT: The common header shows the WhaleDEX mark, Giao dịch · Tài sản · Hướng dẫn, the persistent Sui Testnet banner, and the wallet action. On /trade, use a compact heading naming SUI/DBUSDC and DeepBookV3, then show the connected-wallet panel and default Đổi token form as distinct work areas. Keep the first action in the form; expose order-book depth in the secondary Thị trường view. Loading, disconnected, stale, rejected, and confirmed states stay explicit. No chart or volume module.
+FIRST VIEWPORT: Spot opens on SUI/DBUSDC with a Testnet marker, account controls, a real order book and depth chart, and the Spot order ticket. Mobile users can expand the book without losing the order form.
 
-FORM: Lịch con nước, Impeccable's pick (rank 1 of seven grounded worlds); seed: 62c2dfd6fed02dcf. A restrained water-level rule tracks transaction progress and current state, never price history. Home remains a short introduction and start action. Giao dịch contains market context and the Swap/advanced mode; Tài sản groups balances, orders, and the complete sourced activity history; Hướng dẫn explains Testnet and signing. Markets and open orders remain deep-linkable but do not occupy global navigation. Preserve keyboard access, touch targets, reduced motion, Vietnamese labels, and accurate empty/error/freshness states.
+FORM: Spot uses BalanceManager for Market and Limit/Post-only. Swap is a separate wallet-funded route. Demo is opt-in and renders local fixtures for chart, market tape and form review. Testnet history shows its availability separately.
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

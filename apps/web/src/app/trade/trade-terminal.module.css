@@ -1,5 +1,5 @@
 .layout :global(.terminal-workspace) {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(300px, 0.9fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(350px, 1.35fr);
   grid-template-areas:
     'wallet wallet wallet'
     'book depth form'
@@ -60,7 +60,7 @@
   margin-top: 0;
 }
 
-.layout :global(.trading-workspace.terminal-workspace > .terminal-order-form) {
+.layout :global(.trading-workspace.terminal-workspace > .spot-account) {
   grid-area: form;
 }
 
@@ -70,7 +70,7 @@
 
 @media (max-width: 1240px) {
   .layout :global(.terminal-workspace) {
-    grid-template-columns: minmax(0, 1fr) minmax(300px, 0.9fr);
+    grid-template-columns: minmax(0, 1fr) minmax(350px, 1.35fr);
     grid-template-areas:
       'wallet wallet'
       'book form'

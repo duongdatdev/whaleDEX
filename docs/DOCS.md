@@ -84,6 +84,8 @@ Commit dự kiến: `feat(markets): integrate DeepBook spot market data`
 
 ### Giai đoạn 4 — Market order
 
+Bàn Spot tại `/trade` dùng BalanceManager cho Market có giá bảo vệ (IOC), Limit và Post-only. Luồng đổi trực tiếp từ ví nằm tại `/swap`. Bản demo tại `/trade?mode=demo` dùng dữ liệu mẫu và chỉ cho xem lại lệnh. Kiểm thử ký và đối chiếu phần khớp bằng ví Testnet thật vẫn là bước nghiệm thu riêng.
+
 - [x] Form swap hai chiều với amount validation, lot/minimum size phía bán và gas reserve; mô phỏng kiểm tra điều kiện on-chain.
 - [x] Quote/preflight, minimum output theo slippage, phí DEEP/gas và review intent.
 - [x] Tích hợp yêu cầu ký qua ví, theo dõi digest và link Explorer; chờ kiểm thử ví thật.

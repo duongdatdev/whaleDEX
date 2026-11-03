@@ -2,6 +2,11 @@ import { SiteLayout, PageHeading } from '../../components/site-layout';
 
 const guides = [
   {
+    question: 'Market, Limit và Swap lấy tài sản từ đâu?',
+    answer:
+      'Market và Limit dùng tài sản đã nạp vào BalanceManager. Market khớp trong giới hạn giá bảo vệ và hủy phần còn lại. Swap đổi trực tiếp từ ví. SUI trong ví dùng để trả gas; DEEP dùng để trả phí giao dịch.',
+  },
+  {
     question: 'WhaleDEX hiện dùng mạng nào?',
     answer:
       'WhaleDEX hiện chỉ hỗ trợ Sui Testnet. SUI, DBUSDC và DEEP trong môi trường này là token thử nghiệm, không có giá trị tiền thật.',
@@ -9,7 +14,7 @@ const guides = [
   {
     question: 'Lệnh Post-only hoạt động thế nào?',
     answer:
-      'Post-only chỉ đặt lệnh khi lệnh có thể nằm chờ trên sổ lệnh. Nếu giá có thể khớp ngay, giao dịch sẽ bị từ chối thay vì khớp.',
+      'Post-only chỉ đặt lệnh khi lệnh có thể nằm chờ trên sổ lệnh. Nếu giá có thể khớp ngay, DeepBook không tạo lệnh chờ.',
   },
   {
     question: 'Số dư trong ví và tài khoản giao dịch khác nhau thế nào?',

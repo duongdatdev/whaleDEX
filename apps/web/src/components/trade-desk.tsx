@@ -20,7 +20,7 @@ import { LimitOrders } from './limit-orders';
 import { MarketDepthChart } from './market-depth-chart';
 import { SwapBalanceSummary } from './swap-balance-summary';
 
-export type TradeDeskView = 'all' | 'terminal' | 'trade' | 'markets' | 'orders';
+export type TradeDeskView = 'all' | 'terminal' | 'trade' | 'markets' | 'orders' | 'funding';
 
 export function TradeDesk({
   onConfirmed,
@@ -71,8 +71,19 @@ export function TradeDesk({
       if (marketPanel.current) marketPanel.current.open = !query.matches;
     };
     setMarketOpen();
+    const openLinkedMarket = () => {
+      if (window.location.hash === '#markets' && marketPanel.current) {
+        marketPanel.current.open = true;
+        marketPanel.current.scrollIntoView?.();
+      }
+    };
+    openLinkedMarket();
     query.addEventListener('change', setMarketOpen);
-    return () => query.removeEventListener('change', setMarketOpen);
+    window.addEventListener('hashchange', openLinkedMarket);
+    return () => {
+      query.removeEventListener('change', setMarketOpen);
+      window.removeEventListener('hashchange', openLinkedMarket);
+    };
   }, []);
   useEffect(() => {
     let previousAccount = kit.stores.$connection.get().account;
@@ -87,6 +98,7 @@ export function TradeDesk({
   }, [kit]);
   useEffect(() => {
     let active = true;
+    if (view === 'funding') return;
     readMarket(client)
       .then((data) => {
         if (active) {
@@ -100,7 +112,7 @@ export function TradeDesk({
     return () => {
       active = false;
     };
-  }, [client, marketVersion]);
+  }, [client, marketVersion, view]);
 
   const supported = account?.chains.includes('sui:testnet') && client.network === 'testnet';
   const currentReview = review?.quote.owner === account?.address ? review : undefined;
@@ -159,12 +171,8 @@ export function TradeDesk({
 
   return (
     <>
-      {(view === 'all' || view === 'terminal' || view === 'trade') && (
-        <section
-          id="swap"
-          className={`panel ${view === 'terminal' ? 'terminal-order-form' : ''}`}
-          aria-labelledby="swap-heading"
-        >
+      {(view === 'all' || view === 'trade') && (
+        <section id="swap" className="panel" aria-labelledby="swap-heading">
           <h2 id="swap-heading">Đổi token</h2>
           <p>Swap qua sổ lệnh DeepBook. Phí giao dịch trả bằng DEEP Testnet; cần SUI để trả gas.</p>
           <SwapBalanceSummary
@@ -264,55 +272,60 @@ export function TradeDesk({
           )}
         </section>
       )}
-      {(view === 'all' || view === 'orders') && (
-        <LimitOrders tracker={tracker} version={marketVersion} now={now} />
+      {(view === 'all' || view === 'orders' || view === 'terminal' || view === 'funding') && (
+        <LimitOrders
+          tracker={tracker}
+          version={marketVersion}
+          now={now}
+          spot={view === 'terminal'}
+          fundingOnly={view === 'funding'}
+        />
       )}
-      {record &&
-        (view === 'all' || view === 'terminal' || view === 'trade' || view === 'orders') && (
-          <section
-            className={`panel full-width ${view === 'terminal' ? 'terminal-status' : ''}`}
-            aria-label="Giao dịch gần nhất"
-            aria-live="polite"
+      {record && view !== 'markets' && (
+        <section
+          className={`panel full-width ${view === 'terminal' ? 'terminal-status' : ''}`}
+          aria-label="Giao dịch gần nhất"
+          aria-live="polite"
+        >
+          <h2>Giao dịch gần nhất · Testnet</h2>
+          {record.action && <p>{record.action}</p>}
+          <p>{TX_STATUS[record.status]}</p>
+          <p className="mono address">Ví: {record.owner}</p>
+          <a
+            className="mono address"
+            href={`https://suiscan.xyz/testnet/tx/${record.digest}`}
+            target="_blank"
+            rel="noreferrer"
           >
-            <h2>Giao dịch gần nhất · Testnet</h2>
-            {record.action && <p>{record.action}</p>}
-            <p>{TX_STATUS[record.status]}</p>
-            <p className="mono address">Ví: {record.owner}</p>
-            <a
-              className="mono address"
-              href={`https://suiscan.xyz/testnet/tx/${record.digest}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {record.digest} ↗
-            </a>
-            {['unknown', 'submitted'].includes(record.status) && (
-              <p>
-                <button disabled={checking || busy} onClick={() => tracker.check(record)}>
-                  {checking ? 'Đang kiểm tra…' : 'Kiểm tra lại trạng thái'}
-                </button>
-              </p>
-            )}
-            {record.status === 'unknown' && (
-              <p>
-                <button
-                  disabled={checking || busy}
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        'Chỉ tiếp tục sau khi đã kiểm tra Explorer và ví. Giao dịch cũ có thể vẫn được gửi. Bỏ theo dõi giao dịch này?',
-                      )
-                    ) {
-                      tracker.forget();
-                    }
-                  }}
-                >
-                  Bỏ theo dõi sau khi kiểm tra ví/Explorer
-                </button>
-              </p>
-            )}
-          </section>
-        )}
+            {record.digest} ↗
+          </a>
+          {['unknown', 'submitted'].includes(record.status) && (
+            <p>
+              <button disabled={checking || busy} onClick={() => tracker.check(record)}>
+                {checking ? 'Đang kiểm tra…' : 'Kiểm tra lại trạng thái'}
+              </button>
+            </p>
+          )}
+          {record.status === 'unknown' && (
+            <p>
+              <button
+                disabled={checking || busy}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      'Chỉ tiếp tục sau khi đã kiểm tra Explorer và ví. Giao dịch cũ có thể vẫn được gửi. Bỏ theo dõi giao dịch này?',
+                    )
+                  ) {
+                    tracker.forget();
+                  }
+                }}
+              >
+                Bỏ theo dõi sau khi kiểm tra ví/Explorer
+              </button>
+            </p>
+          )}
+        </section>
+      )}
       {(view === 'all' || view === 'terminal' || view === 'markets') && (
         <MarketContainer
           id="markets"
