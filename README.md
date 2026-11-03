@@ -236,9 +236,10 @@ The roadmap targets a non-custodial spot DEX on Sui Testnet: connect a Sui walle
 DeepBook market data, then deliver market orders, limit orders, history, and Testnet hardening.
 Sui Mainnet and EVM/multi-chain require separate future decisions.
 The BalanceManager Testnet adapter has create/share/register, execution ID extraction,
-discovery, ownership checks, and bigint deposit/withdraw preflight and simulation covered by
-fixture tests; no real asset transaction has been verified and the UI does not yet expose it.
-Limit orders, trading-account/deposit/withdraw UI, indexing, a database, Docker, and deployment
-are not implemented yet.
+discovery, ownership checks, exact wallet/available/locked/settled balance reads, and bigint
+deposit/withdraw preflight and simulation. The connected UI can select a registered manager,
+review and sign deposit/withdraw transactions, then track their digest; tests use fixtures, and
+no real asset transaction has been verified. Manager setup UI, limit orders, indexing, a
+database, Docker, and deployment are not implemented yet.
 Pull-request CI is configured in `.github/workflows/ci.yml`. Follow
 [the development roadmap](docs/DOCS.md) for the accepted delivery order.
