@@ -27,7 +27,7 @@ export default async function TradePage({
             </Link>
             <Link href="/swap">Swap</Link>
             <Link href="/trade?mode=demo" aria-current={demo ? 'page' : undefined}>
-              Demo
+              Demo giả lập
             </Link>
           </nav>
           <span className="pair-mode">{demo ? 'Dữ liệu giả lập' : 'Sui Testnet'}</span>

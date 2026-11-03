@@ -140,8 +140,8 @@ export function SpotMarketPanels({
               {candleStatus && (!candleStatus.candles || !candleStatus.trades)
                 ? 'Mất kết nối nguồn nến · Đang thử lại'
                 : live
-                  ? 'Cập nhật theo lượt khớp on-chain'
-                  : 'Đang kết nối luồng · Làm mới mỗi 5 giây'}
+                  ? 'Đang nghe lượt khớp on-chain'
+                  : 'Đang kết nối luồng · Làm mới dự phòng mỗi 5 giây'}
               {Boolean(candles?.length) && ' · Chỉ hiện các kỳ có giao dịch · UTC+7'}
             </p>
           </>
