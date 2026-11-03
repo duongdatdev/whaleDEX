@@ -144,6 +144,16 @@ export function buildAccountAction(
   return tx;
 }
 
+export class OrderFundingError extends Error {
+  constructor(
+    message: string,
+    readonly kind: 'input' | 'fee' | 'gas',
+    readonly canDeposit = false,
+  ) {
+    super(message);
+  }
+}
+
 export async function prepareTradingTransaction(
   client: SuiGrpcClient,
   owner: string,
@@ -153,7 +163,7 @@ export async function prepareTradingTransaction(
   assertTestnet(client);
   const gas = await client.core.getBalance({ owner });
   if (BigInt(gas.balance.balance) < GAS_BUDGET)
-    throw new Error('Cần ít nhất 0,1 SUI trong ví để dự phòng gas.');
+    throw new OrderFundingError('Cần ít nhất 0,1 SUI trong ví để dự phòng gas.', 'gas');
   const bytes = await tx.build({ client });
   const result = await client.core.simulateTransaction({
     transaction: bytes,
@@ -314,13 +324,21 @@ export async function prepareLimitOrder(
       : fees[0]! > fees[1]!
         ? fees[0]!
         : fees[1]!;
-  const inputBalance = input.side === 'buy' ? account.available.DBUSDC : account.available.SUI;
-  if (inputBalance < (input.side === 'buy' ? quoteAmount : quantity))
-    throw new Error(
+  const buying = input.side === 'buy';
+  const inputBalance = buying ? account.available.DBUSDC : account.available.SUI;
+  const required = buying ? quoteAmount : quantity;
+  if (inputBalance < required)
+    throw new OrderFundingError(
       'Thiếu tiền khả dụng trong BalanceManager. Nạp token hoặc rút phần đã quyết toán trước.',
+      'input',
+      (buying ? account.wallet[1]! : account.wallet[0]! - GAS_BUDGET) >= required - inputBalance,
     );
   if (account.available.DEEP < deepFee)
-    throw new Error('Thiếu DEEP trong BalanceManager để dự phòng phí. Nạp thêm DEEP.');
+    throw new OrderFundingError(
+      'Thiếu DEEP trong BalanceManager để dự phòng phí. Nạp thêm DEEP.',
+      'fee',
+      account.wallet[2]! >= deepFee - account.available.DEEP,
+    );
   const intent: LimitOrderIntent = {
     owner,
     manager,

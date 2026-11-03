@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { WalletLoader } from '../../components/wallet-loader';
 import { PageHeading, SiteLayout } from '../../components/site-layout';
 
@@ -17,7 +18,10 @@ export default function AssetsPage() {
           <a href="#activity">Hoạt động</a>
         </nav>
         <section id="balances" className="asset-section" aria-labelledby="balances-title">
-          <h2 id="balances-title">Số dư</h2>
+          <div className="funding-overview">
+            <h2 id="balances-title">Số dư và tài khoản giao dịch</h2>
+            <Link href="/help#get-testnet-tokens">Nhận token Testnet →</Link>
+          </div>
           <div className="trading-workspace">
             <WalletLoader view="funding" />
           </div>
@@ -30,7 +34,7 @@ export default function AssetsPage() {
             </div>
           </div>
           <p className="activity-unavailable" role="status">
-            Nguồn lịch sử chưa khả dụng. WhaleDEX chưa tải được bản ghi on-chain đã xác minh.
+            Lịch sử nạp, rút và giao dịch sẽ hiển thị khi có dữ liệu Testnet đã xác minh.
           </p>
         </section>
       </main>

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { SiteLayout, PageHeading } from '../../components/site-layout';
 
 const guides = [
@@ -36,6 +37,29 @@ export default function HelpPage() {
           title="Hướng dẫn"
           description="Cách dùng WhaleDEX trên Sui Testnet và kiểm tra giao dịch trước khi ký."
         />
+        <ol className="help-steps" aria-label="Bắt đầu giao dịch">
+          <li>
+            <strong>Kết nối ví</strong>
+            <p>Chọn mạng Sui Testnet trong ví.</p>
+            <Link href="/trade">Mở bàn Spot</Link>
+          </li>
+          <li>
+            <strong>Nhận token</strong>
+            <p>SUI trả gas, DEEP trả phí và DBUSDC dùng để mua SUI.</p>
+            <a href="#get-testnet-tokens">Nguồn token</a>
+          </li>
+          <li>
+            <strong>Nạp và đặt lệnh</strong>
+            <p>Nạp vào tài khoản giao dịch rồi chọn Market hoặc Limit.</p>
+            <Link href="/assets#account-heading">Tài khoản giao dịch</Link>
+          </li>
+          <li>
+            <strong>Kiểm tra kết quả</strong>
+            <p>Mở lệnh và xem trạng thái xác nhận trên Explorer.</p>
+            <Link href="/trade#open-orders">Giao dịch của tôi</Link>
+          </li>
+        </ol>
+        <h2 className="help-faq-title">Câu hỏi thường gặp</h2>
         <div className="faq-list">
           {guides.map((guide) => (
             <details key={guide.question} className="faq-item">

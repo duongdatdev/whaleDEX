@@ -16,6 +16,7 @@ import {
 } from '../lib/deepbook-orders';
 import type { TradingTransaction } from './use-trading-transaction';
 import { LimitOrderForm } from './limit-order-form';
+import { SpotActivity } from './spot-activity';
 import { OpenOrders } from './open-orders';
 
 export function LimitOrders({
@@ -24,12 +25,14 @@ export function LimitOrders({
   now,
   spot = false,
   fundingOnly = false,
+  lotSize,
 }: {
   tracker: TradingTransaction;
   version: number;
   now: number;
   spot?: boolean;
   fundingOnly?: boolean;
+  lotSize?: number;
 }) {
   const account = useCurrentAccount();
   const client = useCurrentClient();
@@ -47,12 +50,7 @@ export function LimitOrders({
           {spot && <LimitOrderForm tracker={tracker} now={now} spot />}
           <p>Kết nối ví Sui Testnet để tạo tài khoản giao dịch và đặt lệnh.</p>
         </section>
-        {spot && (
-          <section id="open-orders" className="panel spot-open-orders">
-            <h2>Lệnh mở</h2>
-            <p>Kết nối ví Sui Testnet để xem lệnh của bạn.</p>
-          </section>
-        )}
+        {spot && <SpotActivity />}
       </>
     );
   return (
@@ -64,6 +62,7 @@ export function LimitOrders({
       now={now}
       spot={spot}
       fundingOnly={fundingOnly}
+      lotSize={lotSize}
     />
   );
 }
@@ -75,6 +74,7 @@ function TradingAccountDesk({
   now,
   spot,
   fundingOnly,
+  lotSize,
 }: {
   owner: string;
   tracker: TradingTransaction;
@@ -82,6 +82,7 @@ function TradingAccountDesk({
   now: number;
   spot: boolean;
   fundingOnly: boolean;
+  lotSize?: number;
 }) {
   const client = useCurrentClient();
   const kit = useDAppKit();
@@ -358,6 +359,7 @@ function TradingAccountDesk({
                   now={now}
                   disabled={loading || loadError}
                   spot={spot}
+                  lotSize={lotSize}
                 />
               )}
             </>
@@ -409,7 +411,7 @@ function TradingAccountDesk({
         )}
       </section>
       {!fundingOnly && (data || spot) && (
-        <section id="open-orders" className="panel spot-open-orders">
+        <SpotActivity>
           {data ? (
             <OpenOrders
               key={`open:${data.manager}`}
@@ -426,7 +428,7 @@ function TradingAccountDesk({
               <p>Chọn tài khoản giao dịch để xem lệnh.</p>
             </>
           )}
-        </section>
+        </SpotActivity>
       )}
     </>
   );
