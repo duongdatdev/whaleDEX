@@ -1,0 +1,231 @@
+'use client';
+
+import { useCurrentClient, useDAppKit } from '@mysten/dapp-kit-react';
+import { useEffect, useRef, useState } from 'react';
+import { formatUnits } from '../lib/amounts';
+import { GAS_BUDGET } from '../lib/deepbook';
+import { prepareCancelOrder, PRICE_DECIMALS, readOpenOrders } from '../lib/deepbook-orders';
+import type { TradingTransaction } from './use-trading-transaction';
+
+export function OpenOrders({
+  owner,
+  manager,
+  version,
+  now,
+  tracker,
+}: {
+  owner: string;
+  manager: string;
+  version: number;
+  now: number;
+  tracker: TradingTransaction;
+}) {
+  const client = useCurrentClient();
+  const kit = useDAppKit();
+  const [snapshot, setSnapshot] = useState<Awaited<ReturnType<typeof readOpenOrders>>>();
+  const [error, setError] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [review, setReview] = useState<Awaited<ReturnType<typeof prepareCancelOrder>>>();
+  const [message, setMessage] = useState('');
+  const [preparing, setPreparing] = useState(false);
+  const request = useRef(0);
+  const lock = useRef(false);
+  const busy = preparing || tracker.busy || tracker.unresolved;
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      setLoading(true);
+      setReview(undefined);
+      try {
+        const data = await readOpenOrders(client, owner, manager);
+        if (active) {
+          setSnapshot(data);
+          setError(false);
+        }
+      } catch {
+        if (active) setError(true);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [client, owner, manager, version, refresh]);
+  useEffect(() => {
+    const generation = request;
+    let previous = kit.stores.$connection.get().account;
+    const unsubscribe = kit.stores.$connection.subscribe(({ account }) => {
+      if (account === previous) return;
+      previous = account;
+      generation.current++;
+      setReview(undefined);
+    });
+    return () => {
+      generation.current++;
+      unsubscribe();
+    };
+  }, [kit]);
+  async function preview(orderId: string) {
+    if (lock.current || busy) return;
+    lock.current = true;
+    setPreparing(true);
+    setReview(undefined);
+    setMessage('');
+    const id = ++request.current;
+    try {
+      const prepared = await prepareCancelOrder(client, owner, manager, orderId);
+      if (id === request.current && kit.stores.$connection.get().account?.address === owner)
+        setReview(prepared);
+    } catch (error) {
+      if (id === request.current)
+        setMessage(
+          error instanceof Error && !/https?:/.test(error.message)
+            ? error.message
+            : 'Không thể chuẩn bị hủy lệnh. Làm mới và thử lại.',
+        );
+    } finally {
+      lock.current = false;
+      setPreparing(false);
+    }
+  }
+  async function sign() {
+    if (!review || lock.current || busy) return;
+    lock.current = true;
+    try {
+      await tracker.execute(review);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Không thể yêu cầu ký.');
+    } finally {
+      lock.current = false;
+      setReview(undefined);
+    }
+  }
+  return (
+    <div className="limit-ticket" aria-labelledby="open-orders-heading">
+      <div className="row">
+        <h3 id="open-orders-heading">Lệnh mở · SUI / DBUSDC</h3>
+        <button
+          disabled={loading || preparing || tracker.busy}
+          onClick={() => {
+            request.current++;
+            setRefresh((n) => n + 1);
+          }}
+        >
+          Làm mới lệnh mở
+        </button>
+      </div>
+      {loading ? (
+        <p role="status">Đang đọc lệnh mở on-chain…</p>
+      ) : error ? (
+        <p role="alert">
+          Không đọc được lệnh mở. Hãy làm mới; dữ liệu lỗi không có nghĩa là không có lệnh.
+        </p>
+      ) : (
+        snapshot && (
+          <>
+            <p>
+              Cập nhật {Math.max(0, Math.floor((now - snapshot.updatedAt) / 1000))} giây trước
+              {now - snapshot.updatedAt > 30000 ? ' · Dữ liệu cũ, hãy làm mới.' : ''}. Đây là ảnh
+              chụp on-chain, không tự cập nhật theo thời gian thực.
+            </p>
+            {snapshot.orders.length === 0 ? (
+              <p>
+                Chưa có lệnh mở cho tài khoản này. Đặt lệnh Mua hoặc Bán ở form phía trên; lệnh đã
+                khớp hết hoặc post-only không được đặt sẽ không xuất hiện ở đây.
+              </p>
+            ) : (
+              <div className="table-scroll" role="region" aria-label="Lệnh mở" tabIndex={0}>
+                <table className="orders-table">
+                  <caption>Lệnh chờ và phần đã khớp</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Lệnh / Chiều</th>
+                      <th scope="col">Giá DBUSDC</th>
+                      <th scope="col">Số lượng SUI</th>
+                      <th scope="col">Đã khớp SUI</th>
+                      <th scope="col">Còn lại SUI</th>
+                      <th scope="col">Trạng thái</th>
+                      <th scope="col">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {snapshot.orders.map((order) => (
+                      <tr key={order.id}>
+                        <th scope="row">
+                          <span>{order.side === 'buy' ? 'Mua' : 'Bán'}</span>
+                          <br />
+                          <span className="mono order-id">{order.id}</span>
+                        </th>
+                        <td>{formatUnits(order.price, PRICE_DECIMALS)}</td>
+                        <td>{formatUnits(order.quantity, 9)}</td>
+                        <td>{formatUnits(order.filled, 9)}</td>
+                        <td>{formatUnits(order.remaining, 9)}</td>
+                        <td>
+                          {now >= order.expiration
+                            ? 'Hết hạn'
+                            : order.filled > 0n
+                              ? 'Khớp một phần'
+                              : 'Đang chờ'}
+                        </td>
+                        <td>
+                          <button
+                            disabled={busy}
+                            aria-label={`Xem lại hủy lệnh ${order.id}`}
+                            onClick={() => preview(order.id)}
+                          >
+                            Hủy lệnh
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
+        )
+      )}
+      {message && <p role="alert">{message}</p>}
+      {review && (
+        <div className="review" aria-label="Xem lại hủy lệnh">
+          <h3>Hủy lệnh {review.order.side === 'buy' ? 'Mua' : 'Bán'} · Sui Testnet</h3>
+          <p className="mono address">
+            Order ID: {review.order.id}
+            <br />
+            Manager ID: {review.manager}
+            <br />
+            Ví sở hữu: {owner}
+          </p>
+          <p>
+            Giá: {formatUnits(review.order.price, PRICE_DECIMALS)} DBUSDC/SUI · Còn lại:{' '}
+            {formatUnits(review.order.remaining, 9)} SUI · Đã khớp:{' '}
+            {formatUnits(review.order.filled, 9)} SUI.
+          </p>
+          <p>
+            Chỉ hủy phần chưa khớp. Tiền đã quyết toán được thu về BalanceManager; không tự rút về
+            ví. Lệnh có thể khớp thêm trước khi giao dịch hủy được xác nhận.
+          </p>
+          <p>
+            Gas mô phỏng: {formatUnits(review.gasEstimate, 9)} SUI · Giới hạn gas:{' '}
+            {formatUnits(GAS_BUDGET, 9)} SUI. Không có phí đặt lệnh mới.
+          </p>
+          <p>
+            {now >= review.expiresAt
+              ? 'Bản xem lại hết hạn. Chuẩn bị hủy lại.'
+              : 'Kiểm tra Order ID trước khi mở ví ký.'}
+          </p>
+          <div className="row">
+            <button disabled={busy || now >= review.expiresAt} onClick={sign}>
+              Xác nhận hủy lệnh & ký
+            </button>
+            <button disabled={preparing || tracker.busy} onClick={() => setReview(undefined)}>
+              Giữ lệnh mở
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

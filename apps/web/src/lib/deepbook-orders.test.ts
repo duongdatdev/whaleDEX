@@ -11,10 +11,86 @@ import {
   validateLimitOrder,
   buildLimitOrder,
   prepareLimitOrder,
+  readOpenOrders,
+  buildCancelOrder,
+  prepareCancelOrder,
 } from './deepbook-orders';
 
 const owner = `0x${'1'.repeat(64)}`;
 const manager = `0x${'2'.repeat(64)}`;
+
+describe('open order management', () => {
+  const id = ((1n << 127n) | (1001000n << 64n) | 9007199254740993n).toString();
+  const order = {
+    balance_manager_id: manager,
+    order_id: id,
+    client_order_id: '123',
+    quantity: '9007199254740993',
+    filled_quantity: '1000000000',
+    fee_is_deep: true,
+    order_deep_price: { asset_is_base: true, deep_per_asset: '1' },
+    epoch: '1',
+    status: 0,
+    expire_timestamp: '1900000000000',
+  };
+  it('reads side, price and partial fills from exact on-chain integers', async () => {
+    const { client, simulate, registry, ownership } = fixture();
+    simulate
+      .mockResolvedValueOnce(registry)
+      .mockResolvedValueOnce(ownership)
+      .mockResolvedValueOnce(result([[{ bcs: bcs.vector(Order).serialize([order]).toBytes() }]]));
+    const snapshot = await readOpenOrders(client, owner, manager);
+    expect(snapshot.orders[0]).toMatchObject({
+      id,
+      side: 'sell',
+      price: 1001000n,
+      quantity: 9007199254740993n,
+      filled: 1000000000n,
+      remaining: 9007198254740993n,
+    });
+  });
+  it('rejects an order belonging to another manager', async () => {
+    const { client, simulate, registry, ownership } = fixture();
+    simulate
+      .mockResolvedValueOnce(registry)
+      .mockResolvedValueOnce(ownership)
+      .mockResolvedValueOnce(
+        result([
+          [
+            {
+              bcs: bcs
+                .vector(Order)
+                .serialize([{ ...order, balance_manager_id: owner }])
+                .toBytes(),
+            },
+          ],
+        ]),
+      );
+    await expect(readOpenOrders(client, owner, manager)).rejects.toThrow(
+      'không thuộc BalanceManager',
+    );
+  });
+  it('does not prepare a cancel after the order disappears', async () => {
+    const { client, simulate, registry, ownership } = fixture();
+    simulate
+      .mockResolvedValueOnce(registry)
+      .mockResolvedValueOnce(ownership)
+      .mockResolvedValueOnce(result([[{ bcs: bcs.vector(Order).serialize([]).toBytes() }]]));
+    await expect(prepareCancelOrder(client, owner, manager, id)).rejects.toThrow(
+      'Lệnh đã khớp, đã hủy',
+    );
+  });
+  it('cancels the exact u128 ID and settles back to the manager', () => {
+    const { client } = fixture();
+    const data = buildCancelOrder(client, owner, manager, id).getData();
+    const call = data.commands.find((c) => c.MoveCall?.function === 'cancel_order')!.MoveCall!;
+    const input = (call.arguments[3] as { Input: number }).Input;
+    expect(data.inputs[input]!.Pure!.bytes).toBe(bcs.U128.serialize(id).toBase64());
+    expect(data.commands.at(-1)?.MoveCall?.function).toBe('withdraw_settled_amounts');
+    expect(data.commands.some((c) => c.TransferObjects)).toBe(false);
+    expect(() => buildCancelOrder(client, owner, manager, '-1')).toThrow();
+  });
+});
 
 describe('limit order constraints', () => {
   const rules = { tick: 1000n, lot: 100000000n, minimum: 1000000000n };

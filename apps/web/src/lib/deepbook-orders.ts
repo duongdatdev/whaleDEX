@@ -305,6 +305,73 @@ export async function prepareLimitOrder(
   return { ...prepared, intent, rules, quoteAmount, deepFee };
 }
 
+export async function readOpenOrders(client: SuiGrpcClient, owner: string, manager: string) {
+  await verifyMarket(client);
+  const db = await verifyManager(client, owner, manager);
+  const tx = new Transaction();
+  tx.setSender(owner);
+  tx.add(db.deepBook.getAccountOrderDetails(MARKET.key, MANAGER_KEY));
+  const values = await simulateReads(client, tx);
+  const orders = bcs
+    .vector(Order)
+    .parse(values[0]!.returnValues[0]!.bcs)
+    .map((order) => {
+      if (normalizeSuiAddress(order.balance_manager_id) !== normalizeSuiAddress(manager))
+        throw new Error('Lệnh không thuộc BalanceManager đang chọn.');
+      const id = BigInt(order.order_id);
+      const quantity = BigInt(order.quantity);
+      const filled = BigInt(order.filled_quantity);
+      if (filled > quantity) throw new Error('Số lượng khớp không hợp lệ. Làm mới dữ liệu.');
+      return {
+        id: order.order_id,
+        clientOrderId: order.client_order_id,
+        side: id >> 127n === 0n ? ('buy' as const) : ('sell' as const),
+        price: (id >> 64n) & ((1n << 63n) - 1n),
+        quantity,
+        filled,
+        remaining: quantity - filled,
+        expiration: Number(order.expire_timestamp),
+      };
+    });
+  return { owner, manager, orders, updatedAt: Date.now() };
+}
+export type OpenOrder = Awaited<ReturnType<typeof readOpenOrders>>['orders'][number];
+
+export function buildCancelOrder(
+  client: SuiGrpcClient,
+  owner: string,
+  manager: string,
+  orderId: string,
+) {
+  if (!/^\d+$/.test(orderId) || BigInt(orderId) <= 0n || BigInt(orderId) >= 1n << 128n)
+    throw new Error('Order ID không hợp lệ.');
+  const db = adapter(client, owner, manager);
+  const tx = new Transaction();
+  tx.setSender(owner);
+  tx.setGasBudget(GAS_BUDGET);
+  tx.add(db.deepBook.cancelOrder(MARKET.key, MANAGER_KEY, orderId));
+  tx.add(db.deepBook.withdrawSettledAmounts(MARKET.key, MANAGER_KEY));
+  return tx;
+}
+
+export async function prepareCancelOrder(
+  client: SuiGrpcClient,
+  owner: string,
+  manager: string,
+  orderId: string,
+) {
+  const snapshot = await readOpenOrders(client, owner, manager);
+  const order = snapshot.orders.find((order) => order.id === orderId);
+  if (!order) throw new Error('Lệnh đã khớp, đã hủy hoặc không thuộc tài khoản. Làm mới lệnh mở.');
+  const prepared = await prepareTradingTransaction(
+    client,
+    owner,
+    buildCancelOrder(client, owner, manager, orderId),
+    `Hủy lệnh ${orderId}`,
+  );
+  return { ...prepared, order, manager };
+}
+
 export async function prepareAccountAction(
   client: SuiGrpcClient,
   owner: string,

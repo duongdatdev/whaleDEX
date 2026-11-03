@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => {
     read: vi.fn(),
     prepare: vi.fn(),
     limit: vi.fn(),
+    orders: vi.fn(),
+    cancel: vi.fn(),
   };
 });
 vi.mock('@mysten/dapp-kit-react', () => ({
@@ -32,6 +34,8 @@ vi.mock('../lib/deepbook-orders', async (original) => ({
   readTradingAccount: mocks.read,
   prepareAccountAction: mocks.prepare,
   prepareLimitOrder: mocks.limit,
+  readOpenOrders: mocks.orders,
+  prepareCancelOrder: mocks.cancel,
 }));
 const client = { network: 'testnet' };
 const manager = `0x${'2'.repeat(64)}`;
@@ -48,6 +52,12 @@ beforeEach(() => {
     forget: vi.fn(),
   };
   mocks.ids.mockResolvedValue([manager]);
+  mocks.orders.mockResolvedValue({
+    owner: mocks.account.address,
+    manager,
+    orders: [],
+    updatedAt: Date.now(),
+  });
   mocks.read.mockResolvedValue({
     manager,
     owner: mocks.account.address,
@@ -175,4 +185,47 @@ it('keeps signing closed after a post-only simulation rejection', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('Post-only không tạo lệnh');
   expect(screen.queryByText('Xác nhận đặt lệnh & ký')).not.toBeInTheDocument();
   expect(tracker.execute).not.toHaveBeenCalled();
+});
+
+it('shows partial fills and reviews cancellation before signing', async () => {
+  const order = {
+    id: '18446744073709551617',
+    clientOrderId: '123',
+    side: 'buy',
+    price: 1000000n,
+    quantity: 2000000000n,
+    filled: 1000000000n,
+    remaining: 1000000000n,
+    expiration: Date.now() + 86400000,
+  };
+  mocks.orders.mockResolvedValue({
+    owner: mocks.account.address,
+    manager,
+    orders: [order],
+    updatedAt: Date.now(),
+  });
+  mocks.cancel.mockResolvedValue({
+    ...(await mocks.prepare()),
+    action: 'Hủy lệnh',
+    manager,
+    order,
+  });
+  mount();
+  expect(await screen.findByText('Khớp một phần')).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText(`Xem lại hủy lệnh ${order.id}`));
+  await screen.findByLabelText('Xem lại hủy lệnh');
+  expect(mocks.cancel).toHaveBeenCalledWith(client, mocks.account.address, manager, order.id);
+  expect(tracker.execute).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Giữ lệnh mở'));
+  expect(screen.queryByText('Xác nhận hủy lệnh & ký')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText(`Xem lại hủy lệnh ${order.id}`));
+  fireEvent.click(await screen.findByText('Xác nhận hủy lệnh & ký'));
+  await waitFor(() => expect(tracker.execute).toHaveBeenCalledOnce());
+});
+
+it('does not represent a failed order read as an empty account', async () => {
+  mocks.orders.mockRejectedValue(new Error('RPC outage'));
+  mount();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Không đọc được lệnh mở');
+  expect(screen.queryByText(/Chưa có lệnh mở cho tài khoản/)).not.toBeInTheDocument();
 });
