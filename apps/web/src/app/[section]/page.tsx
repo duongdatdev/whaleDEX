@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { productPreviews } from '../../lib/product-previews';
 import { PageHeading, SiteLayout } from '../../components/site-layout';
 import { PreviewTable } from '../../components/preview-table';
+import { OutcomesDemo } from '../../components/outcomes-demo';
 
 export const dynamicParams = false;
 
@@ -17,7 +18,11 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
     <SiteLayout active={section} demo>
       <main id="main-content" className="container app-page">
         <PageHeading title={product.title} description={product.description} />
-        <PreviewTable key={section} product={product} />
+        {section === 'outcomes' ? (
+          <OutcomesDemo />
+        ) : (
+          <PreviewTable key={section} product={product} />
+        )}
       </main>
     </SiteLayout>
   );
