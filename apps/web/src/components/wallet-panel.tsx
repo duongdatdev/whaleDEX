@@ -13,7 +13,9 @@ export function WalletPanel() {
     <section id="wallet" className="panel wallet-panel" aria-label="Ví Sui">
       <div className="row">
         <h2>Ví của bạn</h2>
-        <ConnectButton />
+        <ConnectButton>
+          <span>Kết nối ví</span>
+        </ConnectButton>
       </div>
       {account ? (
         <>

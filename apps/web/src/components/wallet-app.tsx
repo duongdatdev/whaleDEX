@@ -21,7 +21,11 @@ export default function WalletApp({ view }: { view: WalletAppView }) {
     <DAppKitProvider dAppKit={dAppKit}>
       <WalletPanel key={balanceVersion} />
       {view !== 'assets' && (
-        <TradeDesk view={view} onConfirmed={() => setBalanceVersion((value) => value + 1)} />
+        <TradeDesk
+          view={view}
+          balanceVersion={balanceVersion}
+          onConfirmed={() => setBalanceVersion((value) => value + 1)}
+        />
       )}
     </DAppKitProvider>
   );

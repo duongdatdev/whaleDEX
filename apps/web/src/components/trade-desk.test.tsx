@@ -5,6 +5,7 @@ import { TradeDesk } from './trade-desk';
 const mocks = vi.hoisted(() => {
   const account = { address: `0x${'1'.repeat(64)}`, chains: ['sui:testnet'] };
   const wait = vi.fn();
+  const getBalance = vi.fn(() => Promise.resolve({ balance: { balance: '1000000000' } }));
   return {
     account,
     current: account as typeof account | null,
@@ -12,7 +13,7 @@ const mocks = vi.hoisted(() => {
     prepare: vi.fn(),
     sign: vi.fn(),
     wait,
-    client: { network: 'testnet', core: { waitForTransaction: wait } },
+    client: { network: 'testnet', core: { waitForTransaction: wait, getBalance } },
     market: vi.fn(),
     connections: new Set<(value: { account: typeof account | null }) => void>(),
   };

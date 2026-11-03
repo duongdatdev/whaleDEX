@@ -30,7 +30,7 @@ export function LimitOrders({
   const client = useCurrentClient();
   if (!account || !account.chains.includes('sui:testnet') || client.network !== 'testnet')
     return (
-      <section id="limit-order" className="panel full-width">
+      <section id="account-heading" className="panel full-width" aria-labelledby="limit-heading">
         <h2 id="limit-heading">Lệnh giới hạn</h2>
         <p>Kết nối ví Sui Testnet để tạo tài khoản giao dịch và đặt lệnh.</p>
       </section>
@@ -155,9 +155,9 @@ function TradingAccountDesk({
   }
 
   return (
-    <section className="panel full-width" aria-labelledby="account-heading">
+    <section id="account-heading" className="panel full-width" aria-labelledby="account-title">
       <div className="row">
-        <h2 id="account-heading">Tài khoản giao dịch</h2>
+        <h2 id="account-title">Tài khoản giao dịch</h2>
         <button
           disabled={loading || preparing || tracker.busy}
           onClick={() => {
