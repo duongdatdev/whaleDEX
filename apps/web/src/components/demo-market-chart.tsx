@@ -36,7 +36,7 @@ export function DemoMarketChart() {
   }>();
   return (
     <div className="spot-demo">
-      <section className="spot-history" aria-labelledby="demo-book-title">
+      <section className="spot-history demo-book" aria-labelledby="demo-book-title">
         <h2 id="demo-book-title">Sổ lệnh mẫu</h2>
         <table>
           <thead>
@@ -153,27 +153,8 @@ export function DemoMarketChart() {
             </text>
           </svg>
         </figure>
-        <div className="demo-tape">
-          <div className="terminal-panel-heading">
-            <h3>Khớp gần đây</h3>
-            <span className="demo-badge">DEMO</span>
-          </div>
-          <div className="demo-tape-head" aria-hidden="true">
-            <span>Giá (DBUSDC)</span>
-            <span>Số lượng (SUI)</span>
-            <span>Giờ</span>
-          </div>
-          {tape.map((trade) => (
-            <div className="demo-tape-row" key={trade.time}>
-              <span className={`demo-tape-price ${trade.side}`}>{trade.price}</span>
-              <span>{trade.size}</span>
-              <time>{trade.time}</time>
-            </div>
-          ))}
-          <p>Toàn bộ bảng này là dữ liệu giả lập, không phản ánh lệnh trên DeepBook.</p>
-        </div>
       </section>
-      <section className="spot-history" aria-labelledby="demo-order-title">
+      <section className="spot-history demo-ticket" aria-labelledby="demo-order-title">
         <h2 id="demo-order-title">Thử đặt lệnh Spot</h2>
         <label className="demo-scenario">
           Tình huống Demo
@@ -246,6 +227,37 @@ export function DemoMarketChart() {
           </p>
         )}
       </section>
+      <aside className="terminal-market-rail demo-rail" aria-label="Thị trường mẫu">
+        <section className="panel">
+          <h2>Thị trường mẫu</h2>
+          <div className="spot-market-row">
+            <strong>SUI / DBUSDC</strong>
+            <span>Demo</span>
+          </div>
+        </section>
+        <section className="panel">
+          {' '}
+          <div className="demo-tape">
+            <div className="terminal-panel-heading">
+              <h3>Khớp gần đây</h3>
+              <span className="demo-badge">DEMO</span>
+            </div>
+            <div className="demo-tape-head" aria-hidden="true">
+              <span>Giá (DBUSDC)</span>
+              <span>Số lượng (SUI)</span>
+              <span>Giờ</span>
+            </div>
+            {tape.map((trade) => (
+              <div className="demo-tape-row" key={trade.time}>
+                <span className={`demo-tape-price ${trade.side}`}>{trade.price}</span>
+                <span>{trade.size}</span>
+                <time>{trade.time}</time>
+              </div>
+            ))}
+            <p>Toàn bộ bảng này là dữ liệu giả lập, không phản ánh lệnh trên DeepBook.</p>
+          </div>
+        </section>
+      </aside>
     </div>
   );
 }

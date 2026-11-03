@@ -13,7 +13,7 @@ export default async function TradePage({
   const demo = (await searchParams).mode === 'demo';
   return (
     <SiteLayout active="trade" demo={demo}>
-      <main id="main-content" className="container app-page trade-page">
+      <main id="main-content" className={`container app-page trade-page ${styles.terminal}`}>
         <div className="pair-header">
           <div>
             <h1>
@@ -21,17 +21,17 @@ export default async function TradePage({
             </h1>
             <p>Spot trên DeepBookV3</p>
           </div>
+          <nav className="section-nav" aria-label="Khu vực giao dịch">
+            <Link href="/trade" aria-current={demo ? undefined : 'page'}>
+              Spot
+            </Link>
+            <Link href="/swap">Swap</Link>
+            <Link href="/trade?mode=demo" aria-current={demo ? 'page' : undefined}>
+              Demo
+            </Link>
+          </nav>
           <span className="pair-mode">{demo ? 'Dữ liệu Demo' : 'Sui Testnet'}</span>
         </div>
-        <nav className="section-nav" aria-label="Khu vực giao dịch">
-          <Link href="/trade" aria-current={demo ? undefined : 'page'}>
-            Spot
-          </Link>
-          <Link href="/swap">Swap</Link>
-          <Link href="/trade?mode=demo" aria-current={demo ? 'page' : undefined}>
-            Demo
-          </Link>
-        </nav>
         {demo ? (
           <>
             <DemoMarketChart />

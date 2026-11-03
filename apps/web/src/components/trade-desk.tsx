@@ -374,7 +374,7 @@ export function TradeDesk({
                 Làm mới thị trường
               </button>
             </div>
-            <p>
+            <p hidden={view === 'terminal'}>
               DeepBookV3 · Testnet ·{' '}
               <a
                 href={`https://suiscan.xyz/testnet/object/${MARKET.pool}`}
@@ -384,16 +384,6 @@ export function TradeDesk({
                 Pool đã đối chiếu SDK ↗
               </a>
             </p>
-            {view === 'terminal' && market && !marketError && (
-              <div className="market-summary" aria-label="Giá tốt nhất từ sổ lệnh">
-                <span>
-                  Mua tốt nhất <strong>{market.book.bid_prices[0] ?? '—'}</strong>
-                </span>
-                <span>
-                  Bán tốt nhất <strong>{market.book.ask_prices[0] ?? '—'}</strong>
-                </span>
-              </div>
-            )}
             {marketError ? (
               <p role="alert">Không đọc được thị trường. Dữ liệu cũ không dùng để giao dịch.</p>
             ) : !market ? (
@@ -423,12 +413,18 @@ export function TradeDesk({
                               </tr>
                             </thead>
                             <tbody>
-                              {market.book[`${kind}_prices`].map((price, index) => (
-                                <tr key={index}>
-                                  <td>{price}</td>
-                                  <td>{market.book[`${kind}_quantities`][index]}</td>
-                                </tr>
-                              ))}
+                              {market.book[`${kind}_prices`]
+                                .map((price, index) => ({
+                                  price,
+                                  size: market.book[`${kind}_quantities`][index],
+                                }))
+                                .sort((a, b) => b.price - a.price)
+                                .map(({ price, size }, index) => (
+                                  <tr key={index}>
+                                    <td>{price}</td>
+                                    <td>{size}</td>
+                                  </tr>
+                                ))}
                             </tbody>
                           </table>
                         )}
@@ -455,6 +451,10 @@ export function TradeDesk({
       )}
       {view === 'terminal' && (
         <section id="depth" className="panel terminal-depth" aria-label="Độ sâu sổ lệnh">
+          <div className="spot-panel-header">
+            <h2>Biểu đồ</h2>
+            <span>Độ sâu · DeepBookV3</span>
+          </div>
           {marketError ? (
             <p role="status">Độ sâu chưa sẵn sàng. Dùng nút làm mới thị trường để thử lại.</p>
           ) : !market ? (
@@ -465,6 +465,42 @@ export function TradeDesk({
             <MarketDepthChart market={market} />
           )}
         </section>
+      )}
+      {view === 'terminal' && (
+        <aside className="terminal-market-rail" aria-label="Thông tin thị trường">
+          <section className="panel">
+            <h2>Thị trường Spot</h2>
+            <div className="spot-market-row">
+              <strong>SUI / DBUSDC</strong>
+              <span>Testnet</span>
+            </div>
+            <dl className="ticket-summary">
+              <div>
+                <dt>Mua tốt nhất</dt>
+                <dd className="spot-bid">
+                  {!marketError ? (market?.book.bid_prices[0] ?? '—') : '—'}
+                </dd>
+              </div>
+              <div>
+                <dt>Bán tốt nhất</dt>
+                <dd className="spot-ask">
+                  {!marketError ? (market?.book.ask_prices[0] ?? '—') : '—'}
+                </dd>
+              </div>
+            </dl>
+            <a
+              href={`https://suiscan.xyz/testnet/object/${MARKET.pool}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Pool trên Sui Explorer ↗
+            </a>
+          </section>
+          <section className="panel">
+            <h2>Khớp gần đây</h2>
+            <p className="data-empty">Chưa có nguồn lịch sử khớp Testnet đã xác minh.</p>
+          </section>
+        </aside>
       )}
     </>
   );
