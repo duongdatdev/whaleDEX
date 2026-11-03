@@ -216,6 +216,8 @@ describe('DeepBook open orders and cancellation', () => {
     expect(prepared.orderId).toBe(id.toString());
     expect(prepared.owner).toBe(owner);
     expect(prepared.managerId).toBe(managerId);
+    expect(prepared.order.filledQuantity).toBe(1_000n);
+    expect(prepared.order.remainingQuantity).toBe(9_999_999_000n);
     expect(prepared.gasEstimate).toBe(2_000n);
     expect(transactionData.sender).toBe(owner);
     expect(transactionData.gasData.budget).toBe('250000000');

@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => {
   const readPortfolio = vi.fn();
   const prepareDeposit = vi.fn();
   const prepareWithdrawal = vi.fn();
+  const readOpenOrders = vi.fn();
+  const prepareCancelOrder = vi.fn();
   return {
     firstOwner,
     firstManager,
@@ -34,6 +36,8 @@ const mocks = vi.hoisted(() => {
     readPortfolio,
     prepareDeposit,
     prepareWithdrawal,
+    readOpenOrders,
+    prepareCancelOrder,
   };
 });
 
@@ -55,6 +59,11 @@ vi.mock('../lib/balance-manager', () => ({
   prepareBalanceManagerDeposit: mocks.prepareDeposit,
   prepareBalanceManagerWithdrawal: mocks.prepareWithdrawal,
   readBalanceManagerPortfolio: mocks.readPortfolio,
+}));
+
+vi.mock('../lib/open-orders', () => ({
+  readOpenOrders: mocks.readOpenOrders,
+  prepareCancelOrder: mocks.prepareCancelOrder,
 }));
 
 function portfolio(owner = mocks.firstOwner, managerId = mocks.firstManager) {
@@ -136,6 +145,8 @@ beforeEach(() => {
       owner,
       managerId,
     }));
+  mocks.readOpenOrders.mockReset().mockResolvedValue([]);
+  mocks.prepareCancelOrder.mockReset();
 });
 
 it('shows verified wallet, available, locked, and settled balances by allowlisted asset', async () => {

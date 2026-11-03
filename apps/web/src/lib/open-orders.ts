@@ -35,6 +35,7 @@ export type PreparedCancelOrder = {
   owner: string;
   managerId: string;
   orderId: string;
+  order: OpenOrderSnapshot;
 };
 
 function normalizeOwner(owner: string) {
@@ -159,5 +160,6 @@ export async function prepareCancelOrder(
     owner,
     managerId,
     orderId,
+    order,
   };
 }
