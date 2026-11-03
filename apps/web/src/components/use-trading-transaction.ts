@@ -1,0 +1,133 @@
+'use client';
+
+import { useCurrentClient, useDAppKit } from '@mysten/dapp-kit-react';
+import { useRef, useState } from 'react';
+import type { Transaction } from '@mysten/sui/transactions';
+
+export type TxRecord = {
+  digest: string;
+  owner: string;
+  action?: string;
+  status: 'awaiting-signature' | 'submitted' | 'confirmed' | 'failed' | 'rejected' | 'unknown';
+};
+const STORAGE_KEY = 'whaledex:testnet:last-swap';
+export const TX_STATUS = {
+  'awaiting-signature': 'Đang chờ ký trong ví',
+  submitted: 'Đã gửi, đang chờ xác nhận',
+  confirmed: 'Đã xác nhận on-chain',
+  failed: 'Giao dịch thất bại on-chain',
+  rejected: 'Đã từ chối ký',
+  unknown: 'Chưa xác định kết quả. Kiểm tra digest trước khi tạo giao dịch mới.',
+};
+function restore(): TxRecord | null {
+  try {
+    const data = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
+    if (
+      data &&
+      /^[1-9A-HJ-NP-Za-km-z]{43,44}$/.test(data.digest) &&
+      /^0x[0-9a-f]{64}$/i.test(data.owner)
+    ) {
+      return {
+        digest: data.digest,
+        owner: data.owner,
+        action: typeof data.action === 'string' ? data.action : undefined,
+        status: ['confirmed', 'failed', 'rejected'].includes(data.status) ? data.status : 'unknown',
+      };
+    }
+  } catch {
+    /* Storage may be disabled. */
+  }
+  return null;
+}
+
+export function useTradingTransaction(onConfirmed: () => void) {
+  const client = useCurrentClient();
+  const kit = useDAppKit();
+  const [record, setRecord] = useState<TxRecord | null>(restore);
+  const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const lock = useRef(false);
+  const unresolved =
+    !!record && ['awaiting-signature', 'submitted', 'unknown'].includes(record.status);
+  function save(next: TxRecord) {
+    setRecord(next);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      /* Keep the digest visible even without storage. */
+    }
+  }
+  async function check(tx: TxRecord) {
+    setChecking(true);
+    try {
+      const result = await client.core.waitForTransaction({ digest: tx.digest, timeout: 20_000 });
+      const outcome = result.Transaction ?? result.FailedTransaction;
+      if (!outcome || outcome.digest !== tx.digest) throw new Error('Invalid transaction response');
+      save({ ...tx, status: result.FailedTransaction ? 'failed' : 'confirmed' });
+      if (!result.FailedTransaction) onConfirmed();
+    } catch {
+      save({ ...tx, status: 'unknown' });
+    } finally {
+      setChecking(false);
+    }
+  }
+  async function execute(prepared: {
+    transaction: Transaction;
+    digest: string;
+    owner: string;
+    expiresAt: number;
+    action: string;
+  }) {
+    if (lock.current || unresolved) return;
+    lock.current = true;
+    setBusy(true);
+    let pending: TxRecord | undefined;
+    try {
+      const active = kit.stores.$connection.get().account;
+      if (
+        !active ||
+        active.address !== prepared.owner ||
+        !active.chains.includes('sui:testnet') ||
+        client.network !== 'testnet'
+      )
+        throw new Error('Tài khoản hoặc mạng đã đổi. Xem lại giao dịch mới.');
+      if (Date.now() >= prepared.expiresAt)
+        throw new Error('Quote hoặc bản xem lại hết hạn. Chuẩn bị giao dịch mới.');
+      pending = {
+        digest: prepared.digest,
+        owner: active.address,
+        action: prepared.action,
+        status: 'awaiting-signature',
+      };
+      save(pending);
+      const result = await kit.signAndExecuteTransaction({
+        transaction: prepared.transaction,
+        account: active,
+        network: 'testnet',
+      });
+      const tx = result.Transaction ?? result.FailedTransaction;
+      pending = { ...pending, digest: tx.digest, status: 'submitted' };
+      save(pending);
+      await check(pending);
+    } catch (error) {
+      if (!pending) throw error;
+      const rejected =
+        typeof error === 'object' && error !== null && 'code' in error && error.code === 4001;
+      save({ ...pending, status: rejected ? 'rejected' : 'unknown' });
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  function forget() {
+    setRecord(null);
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      /* optional storage */
+    }
+  }
+  return { record, busy, checking, unresolved, execute, check, forget };
+}
+
+export type TradingTransaction = ReturnType<typeof useTradingTransaction>;
