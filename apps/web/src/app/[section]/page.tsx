@@ -1,0 +1,24 @@
+import { notFound } from 'next/navigation';
+import { productPreviews } from '../../lib/product-previews';
+import { PageHeading, SiteLayout } from '../../components/site-layout';
+import { PreviewTable } from '../../components/preview-table';
+
+export const dynamicParams = false;
+
+export function generateStaticParams() {
+  return productPreviews.map(({ slug }) => ({ section: slug }));
+}
+
+export default async function SectionPage({ params }: { params: Promise<{ section: string }> }) {
+  const { section } = await params;
+  const product = productPreviews.find(({ slug }) => slug === section);
+  if (!product) notFound();
+  return (
+    <SiteLayout active={section} demo>
+      <main id="main-content" className="container app-page">
+        <PageHeading title={product.title} description={product.description} />
+        <PreviewTable key={section} product={product} />
+      </main>
+    </SiteLayout>
+  );
+}

@@ -2150,3 +2150,111 @@ a.btn {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.header-inner {
+  width: min(96%, 1760px);
+}
+.header-inner .primary-nav {
+  min-width: 0;
+  overflow-x: auto;
+  gap: clamp(12px, 1.2vw, 22px);
+}
+.nav-more,
+.tools-menu a,
+.preview-panel button {
+  font: inherit;
+  cursor: pointer;
+}
+.nav-more {
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  min-height: 44px;
+  white-space: nowrap;
+  anchor-name: --more-menu;
+}
+.tools-menu {
+  position: fixed;
+  inset: auto;
+  top: 90px;
+  right: 3vw;
+  padding: 10px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  max-height: 65vh;
+  overflow: auto;
+}
+.tools-menu:popover-open {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@supports (top: anchor(bottom)) {
+  .tools-menu {
+    position-anchor: --more-menu;
+    top: anchor(bottom);
+    right: max(2vw, anchor(right));
+  }
+}
+.tools-menu a {
+  color: inherit;
+  text-decoration: none;
+  padding: 12px 16px;
+}
+.tools-menu a:hover,
+.tools-menu a[aria-current='page'] {
+  background: var(--color-surface-raised);
+  color: var(--color-primary);
+}
+.preview-panel {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  padding: clamp(16px, 3vw, 36px);
+  margin: 22px 0;
+}
+.preview-search {
+  display: grid;
+  gap: 8px;
+  max-width: 28rem;
+  font-size: 14px;
+}
+.preview-search input {
+  color: var(--color-text);
+  background: var(--color-background);
+  border: 1px solid var(--color-border-strong);
+  padding: 10px;
+  min-height: 44px;
+  font: inherit;
+}
+.preview-table-scroll {
+  overflow: auto;
+  margin-top: 20px;
+}
+.preview-panel table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.preview-panel caption {
+  text-align: left;
+  color: var(--color-text-muted);
+  padding: 12px 0;
+}
+.preview-panel td,
+.preview-panel th {
+  text-align: left;
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--color-border);
+}
+.preview-panel button {
+  background: none;
+  color: var(--color-primary);
+  border: 0;
+  padding: 8px 0;
+  text-align: left;
+}
+.preview-panel aside {
+  border-inline-start: 3px solid var(--color-primary);
+  padding: 8px 16px;
+  margin-top: 20px;
+}
