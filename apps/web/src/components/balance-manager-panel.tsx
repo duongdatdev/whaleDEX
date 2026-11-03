@@ -19,6 +19,7 @@ import {
   type PreparedBalanceManagerOperation,
   type VerifiedBalanceManager,
 } from '../lib/balance-manager';
+import { OpenOrdersPanel } from './open-orders-panel';
 
 const COINS = [
   { key: 'SUI', coin: MARKET.base },
@@ -383,294 +384,314 @@ function ConnectedBalanceManagerPanel({
   }
 
   return (
-    <section className="panel balance-manager-panel" aria-labelledby="balance-manager-heading">
-      <div className="row balance-manager-panel__heading">
-        <div>
-          <p className="panel-kicker">Sui Testnet · DeepBookV3</p>
-          <h2 id="balance-manager-heading">Tài khoản giao dịch</h2>
-          <p className="balance-manager-panel__intro">
-            Số dư ví và BalanceManager được đọc riêng; chỉ manager đã xác minh thuộc ví hiện tại mới
-            được dùng.
-          </p>
-        </div>
-        <button
-          className="wallet-secondary-action"
-          type="button"
-          onClick={() => {
-            invalidateReview();
-            setRefreshVersion((version) => version + 1);
-          }}
-          disabled={loadingManagers || loadingPortfolio || busy}
-        >
-          {loadingManagers || loadingPortfolio ? 'Đang cập nhật…' : 'Làm mới tài khoản'}
-        </button>
-      </div>
-
-      {error && (
-        <p className="wallet-error" role="alert">
-          {error}
-        </p>
-      )}
-      {loadingManagers ? (
-        <p role="status" aria-live="polite">
-          Đang tìm BalanceManager đã xác minh cho ví này…
-        </p>
-      ) : managers.length === 0 ? (
-        <div className="balance-manager-empty" role="status">
-          <strong>Ví chưa có BalanceManager đã đăng ký.</strong>
-          <p>
-            Tài sản vẫn ở trong ví. Cần tạo và đăng ký BalanceManager thuộc địa chỉ này trên Sui
-            Testnet trước khi nạp hoặc rút.
-          </p>
-        </div>
-      ) : (
-        <>
-          <div className="balance-manager-selector">
-            <label htmlFor="balance-manager-select">BalanceManager đã xác minh</label>
-            <select
-              id="balance-manager-select"
-              value={managerId}
-              disabled={busy || managers.length === 1}
-              onChange={(event) => {
-                setManagerSelection({ owner, id: event.target.value });
-                setAmount('');
-                invalidateReview();
-              }}
-            >
-              {managers.map((manager) => (
-                <option value={manager.id} key={manager.id}>
-                  {manager.id}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <p className="mono balance-manager-owner">Chủ sở hữu đã xác minh: {owner}</p>
-
-          {loadingPortfolio ? (
-            <p role="status" aria-live="polite">
-              Đang đọc số dư ví và DeepBook…
+    <>
+      <section className="panel balance-manager-panel" aria-labelledby="balance-manager-heading">
+        <div className="row balance-manager-panel__heading">
+          <div>
+            <p className="panel-kicker">Sui Testnet · DeepBookV3</p>
+            <h2 id="balance-manager-heading">Tài khoản giao dịch</h2>
+            <p className="balance-manager-panel__intro">
+              Số dư ví và BalanceManager được đọc riêng; chỉ manager đã xác minh thuộc ví hiện tại
+              mới được dùng.
             </p>
-          ) : portfolio ? (
-            <>
-              <div className="account-asset-grid" aria-label="Số dư theo tài sản">
-                {COINS.map(({ key, coin: asset }) => (
-                  <article
-                    className="account-asset-card"
-                    key={key}
-                    aria-labelledby={`asset-${key}`}
-                  >
-                    <h3 id={`asset-${key}`}>{asset.symbol}</h3>
-                    <dl>
-                      <div>
-                        <dt>Trong ví</dt>
-                        <dd className="mono">
-                          {formatAmount(portfolio.wallet[key], asset.decimals)}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>Khả dụng</dt>
-                        <dd className="mono">
-                          {formatAmount(portfolio.manager.available[key], asset.decimals)}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>Đang khóa · SUI/DBUSDC</dt>
-                        <dd className="mono">
-                          {formatAmount(portfolio.manager.locked[key], asset.decimals)}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>Đã quyết toán · SUI/DBUSDC</dt>
-                        <dd className="mono">
-                          {formatAmount(portfolio.manager.settled[key], asset.decimals)}
-                        </dd>
-                      </div>
-                    </dl>
-                  </article>
-                ))}
-              </div>
-              <p
-                className="balance-manager-freshness"
-                data-state={now - portfolio.manager.updatedAt >= 30_000 ? 'stale' : 'fresh'}
-              >
-                {now - portfolio.manager.updatedAt >= 30_000
-                  ? `Dữ liệu cũ · ${Math.floor((now - portfolio.manager.updatedAt) / 1000)} giây trước. Mô phỏng sẽ kiểm tra lại trước khi ký.`
-                  : `Cập nhật ${Math.floor((now - portfolio.manager.updatedAt) / 1000)} giây trước · Số dư trên pool SUI/DBUSDC.`}
-              </p>
-            </>
-          ) : null}
+          </div>
+          <button
+            className="wallet-secondary-action"
+            type="button"
+            onClick={() => {
+              invalidateReview();
+              setRefreshVersion((version) => version + 1);
+            }}
+            disabled={loadingManagers || loadingPortfolio || busy}
+          >
+            {loadingManagers || loadingPortfolio ? 'Đang cập nhật…' : 'Làm mới tài khoản'}
+          </button>
+        </div>
 
-          {portfolio && (
-            <form className="account-operation" onSubmit={prepareReview}>
-              <div className="account-operation__heading">
-                <h3>Nạp hoặc rút tài sản</h3>
-                <p>Số lượng nhập theo đơn vị coin; SUI nạp luôn giữ lại 0,1 SUI làm gas.</p>
-              </div>
-              <div className="account-operation__fields">
-                <label>
-                  Thao tác
-                  <select
-                    value={action}
-                    disabled={busy}
-                    onChange={(event) => {
-                      setAction(event.target.value as 'deposit' | 'withdraw');
-                      invalidateReview();
-                    }}
+        {error && (
+          <p className="wallet-error" role="alert">
+            {error}
+          </p>
+        )}
+        {loadingManagers ? (
+          <p role="status" aria-live="polite">
+            Đang tìm BalanceManager đã xác minh cho ví này…
+          </p>
+        ) : managers.length === 0 ? (
+          <div className="balance-manager-empty" role="status">
+            <strong>Ví chưa có BalanceManager đã đăng ký.</strong>
+            <p>
+              Tài sản vẫn ở trong ví. Cần tạo và đăng ký BalanceManager thuộc địa chỉ này trên Sui
+              Testnet trước khi nạp hoặc rút.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="balance-manager-selector">
+              <label htmlFor="balance-manager-select">BalanceManager đã xác minh</label>
+              <select
+                id="balance-manager-select"
+                value={managerId}
+                disabled={busy || managers.length === 1}
+                onChange={(event) => {
+                  setManagerSelection({ owner, id: event.target.value });
+                  setAmount('');
+                  invalidateReview();
+                }}
+              >
+                {managers.map((manager) => (
+                  <option value={manager.id} key={manager.id}>
+                    {manager.id}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <p className="mono balance-manager-owner">Chủ sở hữu đã xác minh: {owner}</p>
+
+            {loadingPortfolio ? (
+              <p role="status" aria-live="polite">
+                Đang đọc số dư ví và DeepBook…
+              </p>
+            ) : portfolio ? (
+              <>
+                <div className="account-asset-grid" aria-label="Số dư theo tài sản">
+                  {COINS.map(({ key, coin: asset }) => (
+                    <article
+                      className="account-asset-card"
+                      key={key}
+                      aria-labelledby={`asset-${key}`}
+                    >
+                      <h3 id={`asset-${key}`}>{asset.symbol}</h3>
+                      <dl>
+                        <div>
+                          <dt>Trong ví</dt>
+                          <dd className="mono">
+                            {formatAmount(portfolio.wallet[key], asset.decimals)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Khả dụng</dt>
+                          <dd className="mono">
+                            {formatAmount(portfolio.manager.available[key], asset.decimals)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Đang khóa · SUI/DBUSDC</dt>
+                          <dd className="mono">
+                            {formatAmount(portfolio.manager.locked[key], asset.decimals)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Đã quyết toán · SUI/DBUSDC</dt>
+                          <dd className="mono">
+                            {formatAmount(portfolio.manager.settled[key], asset.decimals)}
+                          </dd>
+                        </div>
+                      </dl>
+                    </article>
+                  ))}
+                </div>
+                <p
+                  className="balance-manager-freshness"
+                  data-state={now - portfolio.manager.updatedAt >= 30_000 ? 'stale' : 'fresh'}
+                >
+                  {now - portfolio.manager.updatedAt >= 30_000
+                    ? `Dữ liệu cũ · ${Math.floor((now - portfolio.manager.updatedAt) / 1000)} giây trước. Mô phỏng sẽ kiểm tra lại trước khi ký.`
+                    : `Cập nhật ${Math.floor((now - portfolio.manager.updatedAt) / 1000)} giây trước · Số dư trên pool SUI/DBUSDC.`}
+                </p>
+              </>
+            ) : null}
+
+            {portfolio && (
+              <form className="account-operation" onSubmit={prepareReview}>
+                <div className="account-operation__heading">
+                  <h3>Nạp hoặc rút tài sản</h3>
+                  <p>Số lượng nhập theo đơn vị coin; SUI nạp luôn giữ lại 0,1 SUI làm gas.</p>
+                </div>
+                <div className="account-operation__fields">
+                  <label>
+                    Thao tác
+                    <select
+                      value={action}
+                      disabled={busy}
+                      onChange={(event) => {
+                        setAction(event.target.value as 'deposit' | 'withdraw');
+                        invalidateReview();
+                      }}
+                    >
+                      <option value="deposit">Nạp vào tài khoản</option>
+                      <option value="withdraw">Rút về ví</option>
+                    </select>
+                  </label>
+                  <label>
+                    Tài sản
+                    <select
+                      value={coinKey}
+                      disabled={busy}
+                      onChange={(event) => {
+                        setCoinKey(event.target.value as BalanceManagerCoinKey);
+                        setAmount('');
+                        invalidateReview();
+                      }}
+                    >
+                      {COINS.map(({ key, coin: asset }) => (
+                        <option key={key} value={key}>
+                          {asset.symbol}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="account-operation__amount">
+                    Số lượng ({coin.coin.symbol})
+                    <input
+                      inputMode="decimal"
+                      autoComplete="off"
+                      value={amount}
+                      disabled={busy}
+                      onChange={(event) => {
+                        setAmount(event.target.value);
+                        invalidateReview();
+                      }}
+                      aria-describedby="account-amount-help"
+                    />
+                  </label>
+                  <button
+                    className="wallet-secondary-action"
+                    type="button"
+                    disabled={busy || unresolved}
+                    onClick={setMaximum}
                   >
-                    <option value="deposit">Nạp vào tài khoản</option>
-                    <option value="withdraw">Rút về ví</option>
-                  </select>
-                </label>
-                <label>
-                  Tài sản
-                  <select
-                    value={coinKey}
-                    disabled={busy}
-                    onChange={(event) => {
-                      setCoinKey(event.target.value as BalanceManagerCoinKey);
-                      setAmount('');
-                      invalidateReview();
-                    }}
+                    Tối đa
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busy || unresolved || !amount || loadingPortfolio}
                   >
-                    {COINS.map(({ key, coin: asset }) => (
-                      <option key={key} value={key}>
-                        {asset.symbol}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="account-operation__amount">
-                  Số lượng ({coin.coin.symbol})
-                  <input
-                    inputMode="decimal"
-                    autoComplete="off"
-                    value={amount}
-                    disabled={busy}
-                    onChange={(event) => {
-                      setAmount(event.target.value);
-                      invalidateReview();
-                    }}
-                    aria-describedby="account-amount-help"
-                  />
-                </label>
+                    {busy ? 'Đang xử lý…' : 'Xem lại giao dịch'}
+                  </button>
+                </div>
+                <p id="account-amount-help" className="account-operation__help">
+                  Ví: {formatAmount(portfolio.wallet[coinKey], coin.coin.decimals)}{' '}
+                  {coin.coin.symbol} · Khả dụng:{' '}
+                  {formatAmount(portfolio.manager.available[coinKey], coin.coin.decimals)}{' '}
+                  {coin.coin.symbol}
+                </p>
+              </form>
+            )}
+
+            {review && (
+              <section className="account-review" aria-labelledby="account-review-heading">
+                <h3 id="account-review-heading">Xem lại trước khi ký</h3>
+                <dl>
+                  <div>
+                    <dt>Thao tác</dt>
+                    <dd>{review.action === 'deposit' ? 'Nạp vào tài khoản' : 'Rút về ví'}</dd>
+                  </div>
+                  <div>
+                    <dt>Mạng</dt>
+                    <dd>Sui Testnet · DeepBookV3</dd>
+                  </div>
+                  <div>
+                    <dt>BalanceManager</dt>
+                    <dd className="mono">{review.managerId}</dd>
+                  </div>
+                  <div>
+                    <dt>Chủ sở hữu</dt>
+                    <dd className="mono">{review.owner}</dd>
+                  </div>
+                  <div>
+                    <dt>Tài sản và số lượng</dt>
+                    <dd>
+                      {formatAmount(review.amount, coin.coin.decimals)} {coin.coin.symbol}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Đích nhận</dt>
+                    <dd className="mono">
+                      {review.action === 'withdraw' ? review.owner : review.managerId}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Gas mô phỏng</dt>
+                    <dd>
+                      {formatAmount(review.gasEstimate, 9)} SUI · giới hạn{' '}
+                      {formatAmount(GAS_BUDGET, 9)} SUI
+                    </dd>
+                  </div>
+                </dl>
+                <p>
+                  Digest mô phỏng:{' '}
+                  <code className="mono account-review__digest">{review.digest}</code>
+                </p>
                 <button
-                  className="wallet-secondary-action"
                   type="button"
                   disabled={busy || unresolved}
-                  onClick={setMaximum}
+                  onClick={signReviewedTransaction}
                 >
-                  Tối đa
+                  Xác nhận và ký trong ví
                 </button>
-                <button type="submit" disabled={busy || unresolved || !amount || loadingPortfolio}>
-                  {busy ? 'Đang xử lý…' : 'Xem lại giao dịch'}
-                </button>
-              </div>
-              <p id="account-amount-help" className="account-operation__help">
-                Ví: {formatAmount(portfolio.wallet[coinKey], coin.coin.decimals)} {coin.coin.symbol}{' '}
-                · Khả dụng: {formatAmount(portfolio.manager.available[coinKey], coin.coin.decimals)}{' '}
-                {coin.coin.symbol}
-              </p>
-            </form>
-          )}
-
-          {review && (
-            <section className="account-review" aria-labelledby="account-review-heading">
-              <h3 id="account-review-heading">Xem lại trước khi ký</h3>
-              <dl>
-                <div>
-                  <dt>Thao tác</dt>
-                  <dd>{review.action === 'deposit' ? 'Nạp vào tài khoản' : 'Rút về ví'}</dd>
-                </div>
-                <div>
-                  <dt>Mạng</dt>
-                  <dd>Sui Testnet · DeepBookV3</dd>
-                </div>
-                <div>
-                  <dt>BalanceManager</dt>
-                  <dd className="mono">{review.managerId}</dd>
-                </div>
-                <div>
-                  <dt>Chủ sở hữu</dt>
-                  <dd className="mono">{review.owner}</dd>
-                </div>
-                <div>
-                  <dt>Tài sản và số lượng</dt>
-                  <dd>
-                    {formatAmount(review.amount, coin.coin.decimals)} {coin.coin.symbol}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Đích nhận</dt>
-                  <dd className="mono">
-                    {review.action === 'withdraw' ? review.owner : review.managerId}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Gas mô phỏng</dt>
-                  <dd>
-                    {formatAmount(review.gasEstimate, 9)} SUI · giới hạn{' '}
-                    {formatAmount(GAS_BUDGET, 9)} SUI
-                  </dd>
-                </div>
-              </dl>
-              <p>
-                Digest mô phỏng:{' '}
-                <code className="mono account-review__digest">{review.digest}</code>
-              </p>
-              <button type="button" disabled={busy || unresolved} onClick={signReviewedTransaction}>
-                Xác nhận và ký trong ví
-              </button>
-              <button
-                className="wallet-secondary-action"
-                type="button"
-                disabled={busy}
-                onClick={invalidateReview}
-              >
-                Hủy xem lại
-              </button>
-            </section>
-          )}
-
-          {record && (
-            <section
-              className="account-tx-status"
-              aria-labelledby="account-tx-heading"
-              aria-live="polite"
-              data-state={record.status}
-            >
-              <h3 id="account-tx-heading">Giao dịch tài khoản gần nhất</h3>
-              <p>{STATUS_LABEL[record.status]}</p>
-              <p>
-                {record.action === 'deposit' ? 'Nạp' : 'Rút'} {record.coinKey} · {record.amount} đơn
-                vị cơ sở
-              </p>
-              <p className="mono">Manager: {record.managerId}</p>
-              {record.status !== 'rejected' && (
-                <a
-                  className="mono account-review__digest"
-                  href={`https://suiscan.xyz/testnet/tx/${record.digest}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {record.digest} ↗
-                </a>
-              )}
-              {['submitted', 'unknown'].includes(record.status) && (
                 <button
                   className="wallet-secondary-action"
                   type="button"
                   disabled={busy}
-                  onClick={checkTransaction}
+                  onClick={invalidateReview}
                 >
-                  {busy ? 'Đang kiểm tra…' : 'Kiểm tra digest'}
+                  Hủy xem lại
                 </button>
-              )}
-            </section>
-          )}
-        </>
+              </section>
+            )}
+
+            {record && (
+              <section
+                className="account-tx-status"
+                aria-labelledby="account-tx-heading"
+                aria-live="polite"
+                data-state={record.status}
+              >
+                <h3 id="account-tx-heading">Giao dịch tài khoản gần nhất</h3>
+                <p>{STATUS_LABEL[record.status]}</p>
+                <p>
+                  {record.action === 'deposit' ? 'Nạp' : 'Rút'} {record.coinKey} · {record.amount}{' '}
+                  đơn vị cơ sở
+                </p>
+                <p className="mono">Manager: {record.managerId}</p>
+                {record.status !== 'rejected' && (
+                  <a
+                    className="mono account-review__digest"
+                    href={`https://suiscan.xyz/testnet/tx/${record.digest}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {record.digest} ↗
+                  </a>
+                )}
+                {['submitted', 'unknown'].includes(record.status) && (
+                  <button
+                    className="wallet-secondary-action"
+                    type="button"
+                    disabled={busy}
+                    onClick={checkTransaction}
+                  >
+                    {busy ? 'Đang kiểm tra…' : 'Kiểm tra digest'}
+                  </button>
+                )}
+              </section>
+            )}
+          </>
+        )}
+      </section>
+      {selectedManager && (
+        <OpenOrdersPanel
+          key={selectedManager.id}
+          client={client}
+          owner={owner}
+          managerId={selectedManager.id}
+          balanceRefreshVersion={balanceRefreshVersion}
+          onConfirmed={onConfirmed}
+        />
       )}
-    </section>
+    </>
   );
 }
 
