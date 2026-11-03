@@ -8,6 +8,15 @@ export const productPreviews = [
   },
   {
     slug: 'earn',
+    presentation: {
+      heading: 'Thị trường cho vay',
+      filterIndex: 1,
+      metrics: [
+        ['Tài sản cung cấp', '1.000 DBUSDC'],
+        ['Dư nợ mẫu', '200 DBUSDC'],
+      ],
+      view: 'table',
+    },
     title: 'Earn',
     description: 'Theo dõi tài sản cho vay, tài sản thế chấp và khoản vay.',
     columns: ['Tài sản', 'Vai trò', 'APY mẫu', 'Hệ số vay'],
@@ -24,6 +33,15 @@ export const productPreviews = [
   },
   {
     slug: 'vaults',
+    presentation: {
+      heading: 'Danh mục chiến lược',
+      filterIndex: 1,
+      metrics: [
+        ['Tổng vốn hai vault', '200.000 DBUSDC'],
+        ['Thời gian chờ rút', '24–48 giờ'],
+      ],
+      view: 'cards',
+    },
     title: 'Vaults',
     description: 'Khám phá chiến lược và xem điều kiện tham gia từng vault.',
     columns: ['Vault', 'Chiến lược', 'TVL mẫu', 'Kỳ rút'],
@@ -40,6 +58,15 @@ export const productPreviews = [
   },
   {
     slug: 'staking',
+    presentation: {
+      heading: 'Danh sách validator',
+      filterIndex: -1,
+      metrics: [
+        ['Tổng stake mẫu', '76.000 SUI'],
+        ['Validator hoạt động', '2 / 2'],
+      ],
+      view: 'table',
+    },
     title: 'Staking',
     description: 'Đối chiếu validator, phí và trạng thái ủy quyền.',
     columns: ['Validator', 'Hoa hồng', 'Trạng thái', 'Stake mẫu'],
@@ -56,6 +83,15 @@ export const productPreviews = [
   },
   {
     slug: 'referrals',
+    presentation: {
+      heading: 'Mã mời của bạn',
+      filterIndex: -1,
+      metrics: [
+        ['Người được giới thiệu', '4'],
+        ['Thưởng tích lũy', '16 DBUSDC'],
+      ],
+      view: 'cards',
+    },
     title: 'Giới thiệu',
     description: 'Theo dõi mã mời và phần thưởng giới thiệu.',
     columns: ['Mã mẫu', 'Người tham gia', 'Thưởng mẫu'],
@@ -72,6 +108,15 @@ export const productPreviews = [
   },
   {
     slug: 'leaderboard',
+    presentation: {
+      heading: 'Bảng thành tích',
+      filterIndex: -1,
+      metrics: [
+        ['Kỳ xếp hạng', '30 ngày'],
+        ['Chỉ tiêu xếp hạng', 'Lãi/lỗ (PnL)'],
+      ],
+      view: 'table',
+    },
     title: 'Xếp hạng',
     description: 'So sánh kết quả giao dịch trong kỳ 30 ngày.',
     columns: ['Hạng', 'Trader', 'PnL mẫu', 'ROI mẫu'],
@@ -88,6 +133,15 @@ export const productPreviews = [
   },
   {
     slug: 'explorer',
+    presentation: {
+      heading: 'Hoạt động gần nhất',
+      filterIndex: 1,
+      metrics: [
+        ['Khối mới nhất', '#1002'],
+        ['Giao dịch trong mẫu', '2'],
+      ],
+      view: 'table',
+    },
     title: 'Explorer',
     description: 'Tra cứu các khối và giao dịch mẫu.',
     columns: ['Khối', 'Loại giao dịch', 'Trạng thái'],
@@ -104,6 +158,15 @@ export const productPreviews = [
   },
   {
     slug: 'subAccounts',
+    presentation: {
+      heading: 'Phân bổ tài khoản',
+      filterIndex: 1,
+      metrics: [
+        ['Tổng vốn mẫu', '1.250 DBUSDC'],
+        ['Số tài khoản', '2'],
+      ],
+      view: 'cards',
+    },
     title: 'Tài khoản phụ',
     description: 'Xem phân bổ số dư giữa các tài khoản giao dịch.',
     columns: ['Tài khoản', 'Loại', 'Vốn mẫu'],
@@ -120,6 +183,15 @@ export const productPreviews = [
   },
   {
     slug: 'API',
+    presentation: {
+      heading: 'Danh sách ủy quyền',
+      filterIndex: 2,
+      metrics: [
+        ['Ví còn hiệu lực', '1'],
+        ['Ví hết hạn', '1'],
+      ],
+      view: 'table',
+    },
     title: 'Ví API',
     description: 'Kiểm tra phạm vi và thời hạn ủy quyền.',
     columns: ['Tên ví', 'Phạm vi', 'Trạng thái'],
@@ -136,6 +208,15 @@ export const productPreviews = [
   },
   {
     slug: 'builderCodes',
+    presentation: {
+      heading: 'Quyền thu phí',
+      filterIndex: 2,
+      metrics: [
+        ['Ứng dụng đã duyệt', '1'],
+        ['Quyền đã thu hồi', '1'],
+      ],
+      view: 'table',
+    },
     title: 'Phí ứng dụng',
     description: 'Kiểm tra ứng dụng được phép tính phí trên lệnh.',
     columns: ['Ứng dụng', 'Phí tối đa', 'Trạng thái'],
@@ -152,6 +233,15 @@ export const productPreviews = [
   },
   {
     slug: 'multiSig',
+    presentation: {
+      heading: 'Nhóm người ký',
+      filterIndex: -1,
+      metrics: [
+        ['Nhóm tài khoản', '2'],
+        ['Ngưỡng phê duyệt', '2/3 · 3/5'],
+      ],
+      view: 'cards',
+    },
     title: 'Đa chữ ký',
     description: 'Kiểm tra ngưỡng chữ ký cho từng nhóm tài khoản.',
     columns: ['Nhóm', 'Người ký', 'Ngưỡng'],
@@ -168,6 +258,15 @@ export const productPreviews = [
   },
   {
     slug: 'points',
+    presentation: {
+      heading: 'Lịch sử theo kỳ',
+      filterIndex: 2,
+      metrics: [
+        ['Điểm đã chốt', '95'],
+        ['Điểm đang tính', '120'],
+      ],
+      view: 'cards',
+    },
     title: 'Điểm',
     description: 'Xem điểm tích lũy theo kỳ.',
     columns: ['Kỳ', 'Điểm mẫu', 'Trạng thái'],
@@ -184,6 +283,15 @@ export const productPreviews = [
   },
   {
     slug: 'fundingComparison',
+    presentation: {
+      heading: 'Funding theo thị trường',
+      filterIndex: -1,
+      metrics: [
+        ['Chu kỳ so sánh', '8 giờ'],
+        ['Nguồn mô phỏng', '2 sàn'],
+      ],
+      view: 'table',
+    },
     title: 'So sánh funding',
     description: 'Đối chiếu tỷ lệ funding quy đổi về cùng kỳ 8 giờ.',
     columns: ['Thị trường', 'Sàn A', 'Sàn B'],
@@ -200,6 +308,15 @@ export const productPreviews = [
   },
   {
     slug: 'announcements',
+    presentation: {
+      heading: 'Bản tin thị trường',
+      filterIndex: 1,
+      metrics: [
+        ['Chủ đề', 'Niêm yết · Giao dịch'],
+        ['Số bản tin', '2'],
+      ],
+      view: 'articles',
+    },
     title: 'Thông báo',
     description: 'Đọc cập nhật về thị trường và sản phẩm.',
     columns: ['Tiêu đề', 'Chủ đề'],
