@@ -13,12 +13,14 @@ export function OpenOrders({
   version,
   now,
   tracker,
+  disabled = false,
 }: {
   owner: string;
   manager: string;
   version: number;
   now: number;
   tracker: TradingTransaction;
+  disabled?: boolean;
 }) {
   const client = useCurrentClient();
   const kit = useDAppKit();
@@ -31,7 +33,7 @@ export function OpenOrders({
   const [preparing, setPreparing] = useState(false);
   const request = useRef(0);
   const lock = useRef(false);
-  const busy = preparing || tracker.busy || tracker.unresolved;
+  const busy = disabled || preparing || tracker.busy || tracker.unresolved;
   useEffect(() => {
     let active = true;
     (async () => {

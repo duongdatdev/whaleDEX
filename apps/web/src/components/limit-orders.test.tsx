@@ -174,6 +174,17 @@ it('reviews exact limit details and submits only after confirmation', async () =
   await waitFor(() => expect(tracker.execute).toHaveBeenCalledOnce());
 });
 
+it('preserves typed order inputs while wallet balances refresh', async () => {
+  mount();
+  const price = await screen.findByLabelText('Giá giới hạn (DBUSDC/SUI)');
+  fireEvent.change(price, { target: { value: '1.25' } });
+  fireEvent.change(screen.getByLabelText('Số lượng lệnh (SUI)'), { target: { value: '2' } });
+  fireEvent.click(screen.getByText('Làm mới tài khoản'));
+  await waitFor(() => expect(mocks.read).toHaveBeenCalledTimes(2));
+  expect(screen.getByLabelText('Giá giới hạn (DBUSDC/SUI)')).toHaveValue('1.25');
+  expect(screen.getByLabelText('Số lượng lệnh (SUI)')).toHaveValue('2');
+});
+
 it('keeps signing closed after a post-only simulation rejection', async () => {
   mocks.limit.mockRejectedValue(new Error('Post-only không tạo lệnh chờ trong mô phỏng.'));
   mount();

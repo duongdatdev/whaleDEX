@@ -171,9 +171,9 @@ function TradingAccountDesk({
       <p>
         BalanceManager giữ tài sản đặt lệnh trên DeepBook. Bạn kiểm soát nạp và rút bằng ví cá nhân.
       </p>
-      {loading ? (
+      {loading && !data ? (
         <p role="status">Đang đọc tài khoản on-chain…</p>
-      ) : loadError ? (
+      ) : loadError && !data ? (
         <p role="alert">Không đọc được tài khoản. Hãy làm mới trước khi giao dịch.</p>
       ) : ids?.length === 0 ? (
         <>
@@ -293,19 +293,27 @@ function TradingAccountDesk({
                 Xem lại {kind === 'deposit' ? 'nạp' : 'rút'} token
               </button>
             </form>
+            {loading && <p role="status">Đang cập nhật số dư…</p>}
+            {loadError && (
+              <p role="alert">
+                Không cập nhật được số dư mới. Thao tác bị khóa đến khi làm mới thành công.
+              </p>
+            )}
             <LimitOrderForm
-              key={`${data.manager}:${data.updatedAt}`}
+              key={`limit:${data.manager}`}
               account={data}
               tracker={tracker}
               now={now}
+              disabled={loading || loadError}
             />
             <OpenOrders
-              key={data.manager}
+              key={`open:${data.manager}`}
               owner={owner}
               manager={data.manager}
               version={data.updatedAt}
               now={now}
               tracker={tracker}
+              disabled={loading || loadError}
             />
           </>
         )
