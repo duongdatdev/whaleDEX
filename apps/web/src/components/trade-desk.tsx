@@ -25,6 +25,13 @@ import type { SpotTrade } from '../lib/spot-market-data';
 
 export type TradeDeskView = 'all' | 'terminal' | 'trade' | 'markets' | 'orders' | 'funding';
 
+const bookTime = new Intl.DateTimeFormat('vi-VN', {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  timeZone: 'Asia/Ho_Chi_Minh',
+});
+
 export function TradeDesk({
   onConfirmed,
   view = 'all',
@@ -456,6 +463,18 @@ export function TradeDesk({
               <p role="alert">Không đọc được thị trường. Dữ liệu cũ không dùng để giao dịch.</p>
             ) : !market ? (
               <p role="status">Đang xác minh pool và tải sổ lệnh…</p>
+            ) : view === 'terminal' ? (
+              <p>
+                <strong className={live ? 'spot-bid' : undefined}>
+                  {live ? 'Luồng Testnet đã kết nối' : 'Làm mới dự phòng'}
+                </strong>
+                {' · Lần đọc gần nhất '}
+                <time dateTime={new Date(market.updatedAt).toISOString()}>
+                  {bookTime.format(market.updatedAt)}
+                </time>
+                {' UTC+7'}
+                {now - market.updatedAt > 30_000 ? ' · Dữ liệu cũ, hãy làm mới' : ''}
+              </p>
             ) : (
               <p>
                 Cập nhật {Math.max(0, Math.floor((now - market.updatedAt) / 1000))} giây trước{' '}
