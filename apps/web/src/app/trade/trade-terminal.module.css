@@ -251,6 +251,24 @@
 .terminal :global(.spot-chart-volume) {
   opacity: 0.64;
 }
+.terminal :global(.spot-candles .spot-last-price-label) {
+  fill: var(--color-on-primary);
+  font-weight: 700;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .terminal :global(.spot-last-price),
+  .terminal :global(.spot-new-fill) {
+    animation: spot-update 650ms ease-out;
+  }
+}
+@keyframes spot-update {
+  from {
+    opacity: 0.5;
+  }
+  to {
+    opacity: 1;
+  }
+}
 .terminal :global(.spot-trades) {
   width: 100%;
   margin-top: 6px;

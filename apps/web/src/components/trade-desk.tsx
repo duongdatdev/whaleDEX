@@ -20,6 +20,8 @@ import { LimitOrders } from './limit-orders';
 import { MarketDepthChart } from './market-depth-chart';
 import { SpotMarketPanels } from './spot-market-panels';
 import { SwapBalanceSummary } from './swap-balance-summary';
+import { subscribeSpot } from '../lib/spot-live';
+import type { SpotTrade } from '../lib/spot-market-data';
 
 export type TradeDeskView = 'all' | 'terminal' | 'trade' | 'markets' | 'orders' | 'funding';
 
@@ -38,6 +40,9 @@ export function TradeDesk({
   const [market, setMarket] = useState<MarketSnapshot>();
   const [marketError, setMarketError] = useState(false);
   const [marketVersion, setMarketVersion] = useState(0);
+  const [liveVersion, setLiveVersion] = useState(0);
+  const [live, setLive] = useState(false);
+  const [liveFills, setLiveFills] = useState<SpotTrade[]>([]);
   const [side, setSide] = useState<Side>('buy');
   const [amount, setAmount] = useState('');
   const [bps, setBps] = useState(50);
@@ -51,6 +56,7 @@ export function TradeDesk({
   const request = useRef(0);
   const [now, setNow] = useState(() => Date.now());
   const marketPanel = useRef<HTMLDetailsElement>(null);
+  const refreshBook = useRef<() => void>(() => {});
   const tracker = useTradingTransaction(() => {
     request.current++;
     setReview(undefined);
@@ -98,10 +104,61 @@ export function TradeDesk({
     });
   }, [kit]);
   useEffect(() => {
+    if (view !== 'terminal' || client.network !== 'testnet') return;
+    let active = true;
+    let reconnect: ReturnType<typeof setTimeout>;
+    let controller: AbortController;
+    function connect() {
+      controller = new AbortController();
+      void subscribeSpot(
+        client,
+        controller.signal,
+        () => {
+          if (!active) return;
+          setLive(true);
+          setLiveVersion((version) => version + 1);
+        },
+        (fills) => {
+          if (!active) return;
+          if (fills.length) {
+            setLiveFills((previous) =>
+              [...new Map([...previous, ...fills].map((fill) => [fill.id, fill])).values()].slice(
+                -250,
+              ),
+            );
+          }
+          refreshBook.current();
+        },
+      )
+        .catch(() => {})
+        .finally(() => {
+          controller.abort();
+          if (!active) return;
+          setLive(false);
+          reconnect = setTimeout(connect, 2000);
+        });
+    }
+    connect();
+    return () => {
+      active = false;
+      controller.abort();
+      clearTimeout(reconnect);
+    };
+  }, [client, view]);
+  useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
+    let refreshing = false;
+    let queued = false;
     if (view === 'funding') return;
     async function refresh() {
+      if (!active) return;
+      if (refreshing) {
+        queued = true;
+        return;
+      }
+      clearTimeout(timer);
+      refreshing = true;
       try {
         const data = await readMarket(client);
         if (!active) return;
@@ -110,15 +167,20 @@ export function TradeDesk({
       } catch {
         if (active) setMarketError(true);
       } finally {
-        if (active && view === 'terminal') timer = setTimeout(refresh, 5000);
+        refreshing = false;
+        if (active && view === 'terminal') {
+          timer = setTimeout(refresh, queued ? 0 : live ? 15000 : 5000);
+          queued = false;
+        }
       }
     }
+    refreshBook.current = () => void refresh();
     void refresh();
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [client, marketVersion, view]);
+  }, [client, live, marketVersion, view]);
 
   const supported = account?.chains.includes('sui:testnet') && client.network === 'testnet';
   const currentReview = review?.quote.owner === account?.address ? review : undefined;
@@ -457,6 +519,9 @@ export function TradeDesk({
       )}
       {view === 'terminal' && (
         <SpotMarketPanels
+          live={live}
+          liveFills={liveFills}
+          liveVersion={liveVersion}
           depth={
             marketError ? (
               <p role="status">Độ sâu chưa sẵn sàng. Dùng nút làm mới thị trường để thử lại.</p>
