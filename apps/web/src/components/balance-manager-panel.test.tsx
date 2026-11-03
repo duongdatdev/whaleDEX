@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => {
   const prepareWithdrawal = vi.fn();
   const readOpenOrders = vi.fn();
   const prepareCancelOrder = vi.fn();
+  const prepareLimitOrder = vi.fn();
   return {
     firstOwner,
     firstManager,
@@ -38,6 +39,7 @@ const mocks = vi.hoisted(() => {
     prepareWithdrawal,
     readOpenOrders,
     prepareCancelOrder,
+    prepareLimitOrder,
   };
 });
 
@@ -65,6 +67,9 @@ vi.mock('../lib/open-orders', () => ({
   readOpenOrders: mocks.readOpenOrders,
   prepareCancelOrder: mocks.prepareCancelOrder,
 }));
+
+vi.mock('../lib/limit-order', () => ({ prepareLimitOrder: mocks.prepareLimitOrder }));
+vi.mock('./limit-order-panel', () => ({ LimitOrderPanel: () => null }));
 
 function portfolio(owner = mocks.firstOwner, managerId = mocks.firstManager) {
   return {

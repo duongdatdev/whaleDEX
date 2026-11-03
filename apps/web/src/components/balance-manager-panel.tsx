@@ -19,6 +19,7 @@ import {
   type PreparedBalanceManagerOperation,
   type VerifiedBalanceManager,
 } from '../lib/balance-manager';
+import { LimitOrderPanel } from './limit-order-panel';
 import { OpenOrdersPanel } from './open-orders-panel';
 
 const COINS = [
@@ -682,14 +683,23 @@ function ConnectedBalanceManagerPanel({
         )}
       </section>
       {selectedManager && (
-        <OpenOrdersPanel
-          key={selectedManager.id}
-          client={client}
-          owner={owner}
-          managerId={selectedManager.id}
-          balanceRefreshVersion={balanceRefreshVersion}
-          onConfirmed={onConfirmed}
-        />
+        <>
+          <LimitOrderPanel
+            key={`limit:${selectedManager.id}`}
+            client={client}
+            owner={owner}
+            managerId={selectedManager.id}
+            onConfirmed={onConfirmed}
+          />
+          <OpenOrdersPanel
+            key={selectedManager.id}
+            client={client}
+            owner={owner}
+            managerId={selectedManager.id}
+            balanceRefreshVersion={balanceRefreshVersion}
+            onConfirmed={onConfirmed}
+          />
+        </>
       )}
     </>
   );
