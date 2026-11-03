@@ -437,7 +437,7 @@ function TradingAccountDesk({
         )}
       </section>
       {!fundingOnly && (data || spot) && (
-        <SpotActivity>
+        <SpotActivity manager={data?.manager} version={version}>
           {data ? (
             <OpenOrders
               key={`open:${data.manager}`}

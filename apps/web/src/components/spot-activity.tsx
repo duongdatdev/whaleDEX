@@ -1,10 +1,21 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
+import { SpotAccountHistoryPanel } from './spot-account-history';
 
 const views = ['Lệnh mở', 'Lịch sử lệnh', 'Lịch sử khớp'] as const;
 
-export function SpotActivity({ children, demo = false }: { children?: ReactNode; demo?: boolean }) {
+export function SpotActivity({
+  children,
+  demo = false,
+  manager,
+  version = 0,
+}: {
+  children?: ReactNode;
+  demo?: boolean;
+  manager?: string;
+  version?: number;
+}) {
   const [active, setActive] = useState<(typeof views)[number]>('Lệnh mở');
   return (
     <section id="open-orders" className="panel spot-open-orders" aria-label="Giao dịch của tôi">
@@ -66,8 +77,15 @@ export function SpotActivity({ children, demo = false }: { children?: ReactNode;
               <li>2 SUI × 1,56 DBUSDC</li>
             </ul>
           </details>
+        ) : manager ? (
+          <SpotAccountHistoryPanel
+            key={manager}
+            manager={manager}
+            view={active}
+            version={version}
+          />
         ) : (
-          <p className="data-empty">Chưa có nguồn lịch sử Testnet đã xác minh.</p>
+          <p className="data-empty">Kết nối ví và chọn BalanceManager để xem lịch sử Testnet.</p>
         ))}
     </section>
   );
