@@ -47,6 +47,7 @@ beforeEach(() => {
     checking: false,
     unresolved: false,
     record: null,
+    fillReceipt: undefined,
     execute: vi.fn(),
     check: vi.fn(),
     forget: vi.fn(),

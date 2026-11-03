@@ -134,7 +134,17 @@ export function LimitOrderForm({
     if (!currentReview || lock.current || busy) return;
     lock.current = true;
     try {
-      await tracker.execute(currentReview);
+      await tracker.execute({
+        ...currentReview,
+        ...(spot
+          ? {
+              spotOrder: {
+                manager: currentReview.intent.manager,
+                clientOrderId: currentReview.intent.clientOrderId,
+              },
+            }
+          : {}),
+      });
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Không thể yêu cầu ký.');
     } finally {
