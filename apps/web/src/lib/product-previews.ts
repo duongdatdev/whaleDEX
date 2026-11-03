@@ -3,17 +3,8 @@ export const productPreviews = [
     slug: 'outcomes',
     title: 'Dự đoán',
     description: 'Chọn thị trường để xem kết quả và điều kiện quyết toán.',
-    columns: ['Thị trường', 'Nhóm', 'Trạng thái', 'Kết quả'],
-    rows: [
-      {
-        cells: ['Giá đóng cửa SUI', 'Crypto', 'Đang mở', 'Có / Không'],
-        detail: 'Giá tham chiếu tại thời điểm đóng cửa quyết định kết quả.',
-      },
-      {
-        cells: ['Mốc tăng trưởng TVL', 'DeFi', 'Đang mở', 'Có / Không'],
-        detail: 'Kết quả được xác định theo TVL tại cuối kỳ.',
-      },
-    ],
+    columns: [],
+    rows: [],
   },
   {
     slug: 'earn',

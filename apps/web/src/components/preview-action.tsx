@@ -7,7 +7,6 @@ const operations: Record<string, Operation> = {
   earn: { actions: ['Cung cấp', 'Rút', 'Vay', 'Trả nợ'], field: 'Số lượng', numeric: true },
   vaults: { actions: ['Nạp vào vault', 'Rút khỏi vault'], field: 'Số lượng DBUSDC', numeric: true },
   staking: { actions: ['Ủy quyền', 'Hủy ủy quyền'], field: 'Số lượng SUI', numeric: true },
-  outcomes: { actions: ['Chọn Có', 'Chọn Không'], field: 'Số hợp đồng', numeric: true },
   referrals: { actions: ['Nhập mã', 'Tạo mã'], field: 'Mã giới thiệu' },
   subAccounts: { actions: ['Tạo tài khoản phụ'], field: 'Tên tài khoản' },
   API: { actions: ['Xem trước ủy quyền'], field: 'Địa chỉ ví API công khai' },
@@ -48,8 +47,8 @@ export function PreviewAction({ section, subject }: { section: string; subject: 
         <input
           required
           type={operation.numeric ? 'number' : 'text'}
-          step={section === 'outcomes' ? '1' : 'any'}
-          min={operation.numeric ? (section === 'outcomes' ? '1' : '0.000000001') : undefined}
+          step="any"
+          min={operation.numeric ? '0.000000001' : undefined}
           value={value}
           onChange={(event) => {
             setValue(event.target.value);
