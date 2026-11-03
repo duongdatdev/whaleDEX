@@ -182,81 +182,6 @@ export const productPreviews = [
     ],
   },
   {
-    slug: 'API',
-    presentation: {
-      heading: 'Danh sách ủy quyền',
-      filterIndex: 2,
-      metrics: [
-        ['Ví còn hiệu lực', '1'],
-        ['Ví hết hạn', '1'],
-      ],
-      view: 'table',
-    },
-    title: 'Ví API',
-    description: 'Kiểm tra phạm vi và thời hạn ủy quyền.',
-    columns: ['Tên ví', 'Phạm vi', 'Trạng thái'],
-    rows: [
-      {
-        cells: ['Terminal demo', 'Đặt và hủy lệnh', 'Có hiệu lực'],
-        detail: 'Quyền mẫu chỉ áp dụng cho hoạt động giao dịch.',
-      },
-      {
-        cells: ['Bot demo', 'Đặt và hủy lệnh', 'Hết hạn'],
-        detail: 'Cần cấp quyền mới khi hết hạn.',
-      },
-    ],
-  },
-  {
-    slug: 'builderCodes',
-    presentation: {
-      heading: 'Quyền thu phí',
-      filterIndex: 2,
-      metrics: [
-        ['Ứng dụng đã duyệt', '1'],
-        ['Quyền đã thu hồi', '1'],
-      ],
-      view: 'table',
-    },
-    title: 'Phí ứng dụng',
-    description: 'Kiểm tra ứng dụng được phép tính phí trên lệnh.',
-    columns: ['Ứng dụng', 'Phí tối đa', 'Trạng thái'],
-    rows: [
-      {
-        cells: ['Desk A', '0,01%', 'Đã duyệt'],
-        detail: 'Phí chỉ áp dụng với lệnh gửi từ ứng dụng này.',
-      },
-      {
-        cells: ['Desk B', '0,02%', 'Đã thu hồi'],
-        detail: 'Quyền tính phí của ứng dụng đã kết thúc.',
-      },
-    ],
-  },
-  {
-    slug: 'multiSig',
-    presentation: {
-      heading: 'Nhóm người ký',
-      filterIndex: -1,
-      metrics: [
-        ['Nhóm tài khoản', '2'],
-        ['Ngưỡng phê duyệt', '2/3 · 3/5'],
-      ],
-      view: 'cards',
-    },
-    title: 'Đa chữ ký',
-    description: 'Kiểm tra ngưỡng chữ ký cho từng nhóm tài khoản.',
-    columns: ['Nhóm', 'Người ký', 'Ngưỡng'],
-    rows: [
-      {
-        cells: ['Kho bạc', '3', '2 chữ ký'],
-        detail: 'Cần hai trong ba người ký để thông qua yêu cầu.',
-      },
-      {
-        cells: ['Vận hành', '5', '3 chữ ký'],
-        detail: 'Cần ba trong năm người ký để thông qua yêu cầu.',
-      },
-    ],
-  },
-  {
     slug: 'points',
     presentation: {
       heading: 'Lịch sử theo kỳ',
@@ -278,31 +203,6 @@ export const productPreviews = [
       {
         cells: ['Tuần 1', '95', 'Đã chốt'],
         detail: 'Điểm đã tổng kết khi kết thúc kỳ.',
-      },
-    ],
-  },
-  {
-    slug: 'fundingComparison',
-    presentation: {
-      heading: 'Funding theo thị trường',
-      filterIndex: -1,
-      metrics: [
-        ['Chu kỳ so sánh', '8 giờ'],
-        ['Nguồn mô phỏng', '2 sàn'],
-      ],
-      view: 'table',
-    },
-    title: 'So sánh funding',
-    description: 'Đối chiếu tỷ lệ funding quy đổi về cùng kỳ 8 giờ.',
-    columns: ['Thị trường', 'Sàn A', 'Sàn B'],
-    rows: [
-      {
-        cells: ['BTC', '0,010%', '0,008%'],
-        detail: 'Chênh lệch mẫu là 0,002 điểm phần trăm.',
-      },
-      {
-        cells: ['ETH', '0,006%', '0,009%'],
-        detail: 'Chênh lệch mẫu là 0,003 điểm phần trăm.',
       },
     ],
   },

@@ -9,9 +9,6 @@ const operations: Record<string, Operation> = {
   staking: { actions: ['Ủy quyền', 'Hủy ủy quyền'], field: 'Số lượng SUI', numeric: true },
   referrals: { actions: ['Nhập mã', 'Tạo mã'], field: 'Mã giới thiệu' },
   subAccounts: { actions: ['Tạo tài khoản phụ'], field: 'Tên tài khoản' },
-  API: { actions: ['Xem trước ủy quyền'], field: 'Địa chỉ ví API công khai' },
-  multiSig: { actions: ['Cập nhật người ký'], field: 'Địa chỉ công khai của người ký' },
-  builderCodes: { actions: ['Xem trước thu hồi quyền'], field: 'Tên ứng dụng' },
 };
 
 export function PreviewAction({ section, subject }: { section: string; subject: string }) {
