@@ -19,7 +19,7 @@ export default function WalletApp({ view }: { view: WalletAppView }) {
   }
   return (
     <DAppKitProvider dAppKit={dAppKit}>
-      <WalletPanel key={balanceVersion} />
+      {view !== 'terminal' && <WalletPanel key={balanceVersion} />}
       {view !== 'assets' && (
         <TradeDesk
           view={view}

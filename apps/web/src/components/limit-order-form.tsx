@@ -19,7 +19,7 @@ export function LimitOrderForm({
   disabled = false,
   spot = false,
 }: {
-  account: TradingAccount;
+  account?: TradingAccount;
   tracker: TradingTransaction;
   now: number;
   disabled?: boolean;
@@ -44,7 +44,7 @@ export function LimitOrderForm({
   const request = useRef(0);
   const lock = useRef(false);
   const busy = disabled || preparing || tracker.busy || tracker.unresolved;
-  const currentReview = review?.accountVersion === account.updatedAt ? review : undefined;
+  const currentReview = review?.accountVersion === account?.updatedAt ? review : undefined;
   function change(patch: Partial<LimitOrderInput>) {
     request.current++;
     setInput((value) => ({ ...value, ...patch }));
@@ -66,7 +66,7 @@ export function LimitOrderForm({
     };
   }, [kit]);
   async function preview() {
-    if (lock.current || busy) return;
+    if (!account || lock.current || busy) return;
     lock.current = true;
     setPreparing(true);
     setMessage('');
@@ -107,7 +107,11 @@ export function LimitOrderForm({
   }
   return (
     <div id="limit-order" className="limit-ticket" aria-labelledby="limit-heading">
-      <h3 id="limit-heading">{spot ? 'Đặt lệnh Spot' : 'Đặt lệnh giới hạn · SUI / DBUSDC'}</h3>
+      {spot && !account ? (
+        <h2 id="limit-heading">Đặt lệnh Spot</h2>
+      ) : (
+        <h3 id="limit-heading">{spot ? 'Đặt lệnh Spot' : 'Đặt lệnh giới hạn · SUI / DBUSDC'}</h3>
+      )}
       <p>
         {market
           ? 'Market khớp ngay trong giới hạn giá bảo vệ. Phần chưa khớp sẽ bị hủy.'
@@ -202,12 +206,14 @@ export function LimitOrderForm({
             </select>
           </label>
         )}
-        <button disabled={busy || (!market && !input.price) || !input.quantity}>
-          {preparing
-            ? 'Đang mô phỏng lệnh…'
-            : market
-              ? 'Xem lại lệnh Market'
-              : 'Xem lại lệnh giới hạn'}
+        <button disabled={!account || busy || (!market && !input.price) || !input.quantity}>
+          {!account
+            ? 'Cần kết nối ví Testnet'
+            : preparing
+              ? 'Đang mô phỏng lệnh…'
+              : market
+                ? 'Xem lại lệnh Market'
+                : 'Xem lại lệnh giới hạn'}
         </button>
       </form>
       {message && <p role="alert">{message}</p>}
@@ -258,7 +264,7 @@ export function LimitOrderForm({
             </div>
           </dl>
           <p className="mono address">
-            Ví sở hữu: {account.owner}
+            Ví sở hữu: {currentReview.intent.owner}
             <br />
             Manager ID: {currentReview.intent.manager}
             <br />

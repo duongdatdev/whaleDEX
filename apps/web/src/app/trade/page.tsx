@@ -30,10 +30,16 @@ export default async function TradePage({
           <DemoMarketChart />
         ) : (
           <div className={styles.layout}>
+            <nav className="spot-jumps" aria-label="Các vùng bàn Spot">
+              <a href="#account-heading">Đặt lệnh</a>
+              <a href="#markets">Sổ lệnh</a>
+              <a href="#depth">Biểu đồ</a>
+              <a href="#open-orders">Lệnh mở</a>
+            </nav>
             <div className="trading-workspace terminal-workspace">
               <WalletLoader view="terminal" />
             </div>
-            <section id="history" className="spot-history" aria-labelledby="history-heading">
+            <section id="spot-activity" className="spot-history" aria-labelledby="history-heading">
               <h2 id="history-heading">Lịch sử lệnh và khớp lệnh</h2>
               <p>Chưa có nguồn lịch sử Testnet đã xác minh. Xem lệnh đang chờ trong bàn Spot.</p>
               <p>

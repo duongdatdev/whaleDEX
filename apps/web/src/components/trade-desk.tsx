@@ -333,10 +333,10 @@ export function TradeDesk({
           className={`panel ${view === 'terminal' ? 'terminal-market' : ''}`}
           aria-labelledby="market-heading"
         >
-          {view === 'terminal' && <summary>Sổ lệnh và độ sâu · SUI / DBUSDC</summary>}
+          {view === 'terminal' && <summary>Sổ lệnh</summary>}
           <div className={view === 'terminal' ? 'terminal-market-content' : undefined}>
             <div className="row">
-              <h2 id="market-heading">SUI / DBUSDC</h2>
+              <h2 id="market-heading">{view === 'terminal' ? 'Sổ lệnh' : 'SUI / DBUSDC'}</h2>
               <button onClick={() => setMarketVersion((value) => value + 1)}>
                 Làm mới thị trường
               </button>
@@ -376,7 +376,7 @@ export function TradeDesk({
                 <>
                   {view === 'markets' && <MarketDepthChart market={market} />}
                   <div className="book-grid">
-                    {(['bid', 'ask'] as const).map((kind) => (
+                    {(['ask', 'bid'] as const).map((kind) => (
                       <div key={kind} className={`book-side book-${kind}`}>
                         <h3>{kind === 'bid' ? 'Bên mua' : 'Bên bán'}</h3>
                         {market.book[`${kind}_prices`].length === 0 ? (
@@ -408,21 +408,6 @@ export function TradeDesk({
                   </p>
                 </>
               )}
-              {view === 'terminal' && (
-                <section className="terminal-depth" aria-label="Độ sâu sổ lệnh">
-                  {marketError ? (
-                    <p role="status">
-                      Độ sâu chưa sẵn sàng. Dùng nút làm mới thị trường để thử lại.
-                    </p>
-                  ) : !market ? (
-                    <p role="status">Đang tải độ sâu sổ lệnh…</p>
-                  ) : market.book.bid_prices.length + market.book.ask_prices.length === 0 ? (
-                    <p role="status">Chưa có thanh khoản để dựng đồ thị độ sâu.</p>
-                  ) : (
-                    <MarketDepthChart market={market} />
-                  )}
-                </section>
-              )}
             </div>
             <details>
               <summary>Coin type được phép</summary>
@@ -434,6 +419,19 @@ export function TradeDesk({
             </details>
           </div>
         </MarketContainer>
+      )}
+      {view === 'terminal' && (
+        <section id="depth" className="panel terminal-depth" aria-label="Độ sâu sổ lệnh">
+          {marketError ? (
+            <p role="status">Độ sâu chưa sẵn sàng. Dùng nút làm mới thị trường để thử lại.</p>
+          ) : !market ? (
+            <p role="status">Đang tải độ sâu sổ lệnh…</p>
+          ) : market.book.bid_prices.length + market.book.ask_prices.length === 0 ? (
+            <p role="status">Chưa có thanh khoản để dựng đồ thị độ sâu.</p>
+          ) : (
+            <MarketDepthChart market={market} />
+          )}
+        </section>
       )}
     </>
   );
