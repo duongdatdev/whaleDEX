@@ -15,39 +15,7 @@ import {
   type SwapQuote,
 } from '../lib/deepbook';
 
-type TxRecord = {
-  digest: string;
-  owner: string;
-  status: 'awaiting-signature' | 'submitted' | 'confirmed' | 'failed' | 'rejected' | 'unknown';
-};
-const STORAGE_KEY = 'whaledex:testnet:last-swap';
-const STATUS = {
-  'awaiting-signature': 'Đang chờ ký trong ví',
-  submitted: 'Đã gửi, đang chờ xác nhận',
-  confirmed: 'Đã xác nhận on-chain',
-  failed: 'Giao dịch thất bại on-chain',
-  rejected: 'Đã từ chối ký',
-  unknown: 'Chưa xác định kết quả. Kiểm tra digest trước khi tạo giao dịch mới.',
-};
-function restore(): TxRecord | null {
-  try {
-    const data = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
-    if (
-      data &&
-      /^[1-9A-HJ-NP-Za-km-z]{43,44}$/.test(data.digest) &&
-      /^0x[0-9a-f]{64}$/i.test(data.owner)
-    ) {
-      return {
-        digest: data.digest,
-        owner: data.owner,
-        status: ['confirmed', 'failed', 'rejected'].includes(data.status) ? data.status : 'unknown',
-      };
-    }
-  } catch {
-    /* Storage may be disabled. */
-  }
-  return null;
-}
+import { TX_STATUS, useTradingTransaction } from './use-trading-transaction';
 
 export function TradeDesk({ onConfirmed }: { onConfirmed: () => void }) {
   const account = useCurrentAccount();
@@ -68,17 +36,12 @@ export function TradeDesk({ onConfirmed }: { onConfirmed: () => void }) {
   const lock = useRef(false);
   const request = useRef(0);
   const [now, setNow] = useState(() => Date.now());
-  const [record, setRecord] = useState<TxRecord | null>(restore);
-  const [checking, setChecking] = useState(false);
+  const tracker = useTradingTransaction(() => {
+    onConfirmed();
+    setMarketVersion((value) => value + 1);
+  });
+  const { record, checking, unresolved } = tracker;
 
-  function save(next: TxRecord) {
-    setRecord(next);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      /* Keep the digest visible even without storage. */
-    }
-  }
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
@@ -114,9 +77,6 @@ export function TradeDesk({ onConfirmed }: { onConfirmed: () => void }) {
   const supported = account?.chains.includes('sui:testnet') && client.network === 'testnet';
   const currentReview = review?.quote.owner === account?.address ? review : undefined;
   const fresh = currentReview && now < currentReview.quote.expiresAt;
-  const unresolved =
-    record && ['awaiting-signature', 'submitted', 'unknown'].includes(record.status);
-
   function invalidate() {
     request.current++;
     setReview(undefined);
@@ -147,62 +107,23 @@ export function TradeDesk({ onConfirmed }: { onConfirmed: () => void }) {
       setBusy(false);
     }
   }
-  async function checkTransaction(tx: TxRecord) {
-    setChecking(true);
-    try {
-      const result = await client.core.waitForTransaction({ digest: tx.digest, timeout: 20_000 });
-      const outcome = result.Transaction ?? result.FailedTransaction;
-      if (!outcome || outcome.digest !== tx.digest) throw new Error('Invalid transaction response');
-      save({ ...tx, status: result.FailedTransaction ? 'failed' : 'confirmed' });
-      if (!result.FailedTransaction) {
-        onConfirmed();
-        setMarketVersion((value) => value + 1);
-      }
-    } catch {
-      save({ ...tx, status: 'unknown' });
-    } finally {
-      setChecking(false);
-    }
-  }
   async function submit() {
     if (!currentReview || !account || !supported || lock.current || unresolved) return;
     lock.current = true;
     setBusy(true);
     setMessage('');
-    let pending: TxRecord | undefined;
     try {
-      const active = kit.stores.$connection.get().account;
-      if (
-        !active ||
-        active.address !== currentReview.quote.owner ||
-        !active.chains.includes('sui:testnet')
-      )
-        throw new Error('Tài khoản đã đổi. Lấy quote mới.');
-      assertFresh(currentReview.quote, active.address);
-      pending = {
-        digest: currentReview.prepared.digest,
-        owner: active.address,
-        status: 'awaiting-signature',
-      };
-      save(pending);
-      const result = await kit.signAndExecuteTransaction({
-        transaction: currentReview.prepared.transaction,
-        account: active,
-        network: 'testnet',
+      assertFresh(currentReview.quote, account.address);
+      await tracker.execute({
+        ...currentReview.prepared,
+        owner: currentReview.quote.owner,
+        expiresAt: currentReview.quote.expiresAt,
+        action: 'Đổi token',
       });
-      const tx = result.Transaction ?? result.FailedTransaction;
-      pending = { ...pending, digest: tx.digest, status: 'submitted' };
-      save(pending);
-      setReview(undefined);
-      await checkTransaction(pending);
     } catch (error) {
-      if (pending) {
-        const rejected =
-          typeof error === 'object' && error !== null && 'code' in error && error.code === 4001;
-        save({ ...pending, status: rejected ? 'rejected' : 'unknown' });
-      } else setMessage(error instanceof Error ? error.message : 'Không thể yêu cầu ký.');
-      setReview(undefined);
+      setMessage(error instanceof Error ? error.message : 'Không thể yêu cầu ký.');
     } finally {
+      setReview(undefined);
       lock.current = false;
       setBusy(false);
     }
@@ -369,7 +290,7 @@ export function TradeDesk({ onConfirmed }: { onConfirmed: () => void }) {
       {record && (
         <section className="panel" aria-label="Giao dịch gần nhất" aria-live="polite">
           <h2>Giao dịch gần nhất · Testnet</h2>
-          <p>{STATUS[record.status]}</p>
+          <p>{TX_STATUS[record.status]}</p>
           <p className="mono address">Ví: {record.owner}</p>
           <a
             className="mono address"
@@ -381,7 +302,7 @@ export function TradeDesk({ onConfirmed }: { onConfirmed: () => void }) {
           </a>
           {['unknown', 'submitted'].includes(record.status) && (
             <p>
-              <button disabled={checking || busy} onClick={() => checkTransaction(record)}>
+              <button disabled={checking || busy} onClick={() => tracker.check(record)}>
                 {checking ? 'Đang kiểm tra…' : 'Kiểm tra lại trạng thái'}
               </button>
             </p>
@@ -396,12 +317,7 @@ export function TradeDesk({ onConfirmed }: { onConfirmed: () => void }) {
                       'Chỉ tiếp tục sau khi đã kiểm tra Explorer và ví. Giao dịch cũ có thể vẫn được gửi. Bỏ theo dõi giao dịch này?',
                     )
                   ) {
-                    setRecord(null);
-                    try {
-                      localStorage.removeItem(STORAGE_KEY);
-                    } catch {
-                      /* optional storage */
-                    }
+                    tracker.forget();
                   }
                 }}
               >
