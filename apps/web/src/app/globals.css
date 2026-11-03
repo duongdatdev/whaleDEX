@@ -1,17 +1,17 @@
 :root {
   color-scheme: dark;
 
-  --color-background: #10161e;
-  --color-background-deep: #151e29;
-  --color-surface: #192330;
-  --color-surface-raised: #202d3c;
-  --color-surface-hover: #253446;
-  --color-border: #344557;
+  --color-background: #0b1419;
+  --color-background-deep: #111d24;
+  --color-surface: #14232a;
+  --color-surface-raised: #1b3038;
+  --color-surface-hover: #223841;
+  --color-border: #2c444e;
   --color-border-strong: #5a7187;
   --color-text: #edf4fb;
   --color-text-soft: #c5d3e0;
   --color-text-muted: #a6bbcf;
-  --color-primary: #79dbed;
+  --color-primary: #84e2de;
   --color-primary-hover: #a6efff;
   --color-primary-soft: #79dbed;
   --color-on-primary: #10212c;
@@ -22,7 +22,7 @@
   --color-sell: #ff8895;
   --color-header-text: #edf4fb;
   --color-header-muted: #a6bbcf;
-  --color-header-active: #f1bd78;
+  --color-header-active: #84e2de;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -1954,4 +1954,241 @@ a.btn {
 }
 .trade-page .section-nav {
   margin-bottom: 8px;
+}
+
+.home-market-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  gap: clamp(20px, 5vw, 64px);
+  align-items: center;
+}
+
+.home-market-grid .home-intro .btn {
+  margin: 0 8px 8px 0;
+}
+
+.home-pair,
+.pair-header,
+.help-steps li {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+.home-pair {
+  display: grid;
+  gap: 16px;
+  padding: clamp(18px, 3vw, 32px);
+  border-top: 2px solid var(--color-primary);
+}
+
+.home-pair h2,
+.pair-header h1 {
+  font-family: var(--font-family-mono);
+  font-size: clamp(20px, 3vw, 32px);
+  letter-spacing: -0.03em;
+}
+
+.home-pair h2 span,
+.pair-header h1 span {
+  color: var(--color-primary);
+}
+
+.pair-header,
+.funding-overview,
+.pair-network {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.pair-header {
+  padding: 12px 16px;
+  margin-bottom: 8px;
+}
+
+.pair-header p,
+.pair-network {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.pair-mode,
+.pair-network span {
+  color: var(--color-warning);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.home-pair a,
+.swap-funding a,
+.funding-overview a,
+.help-steps a,
+.funding-hint a {
+  color: var(--color-primary);
+  text-underline-offset: 4px;
+}
+
+.funding-overview,
+.swap-funding,
+.help-faq-title {
+  margin-block: 16px;
+}
+
+.swap-page {
+  max-width: 650px;
+}
+
+.swap-page .trade-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.help-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  list-style: none;
+  margin-block: 24px 32px;
+}
+
+.help-steps li {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 16px;
+}
+
+.help-steps p {
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+#get-testnet-tokens {
+  scroll-margin-top: 120px;
+}
+
+.activity-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  border-bottom: 1px solid var(--color-border);
+  margin-bottom: 12px;
+}
+
+.activity-switch button,
+.trading-workspace .activity-switch button {
+  padding: 8px 6px;
+  min-height: 44px;
+  color: var(--color-text-muted);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+}
+
+.activity-switch button[aria-pressed='true'],
+.trading-workspace .activity-switch button[aria-pressed='true'] {
+  border-bottom-color: var(--color-primary);
+  color: var(--color-text);
+}
+
+.trade-page > .spot-open-orders {
+  padding: 16px;
+  margin-top: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+.order-drilldown summary {
+  cursor: pointer;
+}
+.order-drilldown ul {
+  padding-inline-start: 22px;
+}
+
+.order-drilldown .order-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px 16px;
+  padding-block: 12px;
+}
+
+.order-drilldown dt {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.order-drilldown dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.trading-workspace .ticket-max {
+  min-height: 36px;
+  margin-inline-start: 6px;
+  padding: 4px 8px;
+  background: var(--color-surface-raised);
+  color: var(--color-primary);
+}
+
+.ticket-summary > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 13px;
+}
+
+.ticket-summary dt,
+.data-empty {
+  color: var(--color-text-muted);
+}
+
+.ticket-summary dd {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.funding-hint {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  margin-top: 10px;
+  border: 1px solid var(--color-border);
+  color: var(--color-warning);
+  font-size: 13px;
+}
+
+.demo-scenario {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.demo-scenario select {
+  min-height: 44px;
+  font: inherit;
+}
+.missing-page > * + * {
+  margin-top: 14px;
+}
+
+@media (max-width: 800px) {
+  .home-market-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .help-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 420px) {
+  .help-steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

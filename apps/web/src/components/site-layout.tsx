@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 import { WalletControlLoader } from './wallet-control-loader';
 
 const pages = [
-  { href: '/trade', label: 'Giao dịch', id: 'trade' },
+  { href: '/trade', label: 'Spot', id: 'trade' },
+  { href: '/swap', label: 'Swap', id: 'swap' },
   { href: '/assets', label: 'Tài sản', id: 'assets' },
   { href: '/help', label: 'Hướng dẫn', id: 'help' },
 ] as const;

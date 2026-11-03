@@ -278,6 +278,11 @@ export function TradeDesk({
           version={marketVersion}
           now={now}
           spot={view === 'terminal'}
+          lotSize={
+            market && !marketError && now - market.updatedAt <= 30_000
+              ? market.params.lotSize
+              : undefined
+          }
           fundingOnly={view === 'funding'}
         />
       )}

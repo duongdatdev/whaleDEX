@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { WalletLoader } from '../../components/wallet-loader';
-import { PageHeading, SiteLayout } from '../../components/site-layout';
+import { SiteLayout } from '../../components/site-layout';
 import { DemoMarketChart } from '../../components/demo-market-chart';
+import { SpotActivity } from '../../components/spot-activity';
 import styles from './trade-terminal.module.css';
 
 export default async function TradePage({
@@ -13,10 +14,15 @@ export default async function TradePage({
   return (
     <SiteLayout active="trade" demo={demo}>
       <main id="main-content" className="container app-page trade-page">
-        <PageHeading
-          title="SUI / DBUSDC"
-          description={demo ? 'Spot · Dữ liệu minh họa' : 'Spot · DeepBookV3 · Sui Testnet'}
-        />
+        <div className="pair-header">
+          <div>
+            <h1>
+              SUI <span>/</span> DBUSDC
+            </h1>
+            <p>Spot trên DeepBookV3</p>
+          </div>
+          <span className="pair-mode">{demo ? 'Dữ liệu Demo' : 'Sui Testnet'}</span>
+        </div>
         <nav className="section-nav" aria-label="Khu vực giao dịch">
           <Link href="/trade" aria-current={demo ? undefined : 'page'}>
             Spot
@@ -27,7 +33,10 @@ export default async function TradePage({
           </Link>
         </nav>
         {demo ? (
-          <DemoMarketChart />
+          <>
+            <DemoMarketChart />
+            <SpotActivity demo />
+          </>
         ) : (
           <div className={styles.layout}>
             <nav className="spot-jumps" aria-label="Các vùng bàn Spot">
@@ -39,13 +48,6 @@ export default async function TradePage({
             <div className="trading-workspace terminal-workspace">
               <WalletLoader view="terminal" />
             </div>
-            <section id="spot-activity" className="spot-history" aria-labelledby="history-heading">
-              <h2 id="history-heading">Lịch sử lệnh và khớp lệnh</h2>
-              <p>Chưa có nguồn lịch sử Testnet đã xác minh. Xem lệnh đang chờ trong bàn Spot.</p>
-              <p>
-                <Link href="/assets#account-heading">Quản lý tài sản giao dịch</Link>
-              </p>
-            </section>
           </div>
         )}
       </main>

@@ -1,4 +1,5 @@
 'use client';
+import { SpotFundingHint, type FundingShortfall } from './spot-funding-hint';
 import { useState } from 'react';
 const closes = [
   1.12, 1.15, 1.13, 1.18, 1.16, 1.21, 1.19, 1.17, 1.24, 1.26, 1.22, 1.28, 1.25, 1.31, 1.29, 1.27,
@@ -25,6 +26,7 @@ const slot = (width - left - right) / closes.length;
 const y = (price: number) => top + ((max - price) / (max - min)) * chartHeight;
 
 export function DemoMarketChart() {
+  const [shortfall, setShortfall] = useState<FundingShortfall | ''>('');
   const [range, setRange] = useState('40');
   const [preview, setPreview] = useState<{
     side: string;
@@ -173,6 +175,24 @@ export function DemoMarketChart() {
       </section>
       <section className="spot-history" aria-labelledby="demo-order-title">
         <h2 id="demo-order-title">Thử đặt lệnh Spot</h2>
+        <label className="demo-scenario">
+          Tình huống Demo
+          <select
+            value={shortfall}
+            onChange={(e) => {
+              setShortfall(e.target.value as FundingShortfall | '');
+              setPreview(undefined);
+            }}
+          >
+            <option value="">Đủ số dư</option>
+            <option value="input">Thiếu token đặt lệnh</option>
+            <option value="fee">Thiếu DEEP trả phí</option>
+            <option value="gas">Thiếu SUI trả gas</option>
+          </select>
+        </label>
+        {shortfall && (
+          <SpotFundingHint kind={shortfall} token="DBUSDC" canDeposit={shortfall === 'input'} />
+        )}
         <form
           className="trade-form"
           onChange={() => setPreview(undefined)}
@@ -217,7 +237,7 @@ export function DemoMarketChart() {
               required
             />
           </label>
-          <button>Xem lại lệnh mẫu</button>
+          <button disabled={!!shortfall}>Xem lại lệnh mẫu</button>
         </form>
         {preview && (
           <p role="status">

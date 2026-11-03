@@ -158,7 +158,23 @@ export function OpenOrders({
                         <th scope="row">
                           <span>{order.side === 'buy' ? 'Mua' : 'Bán'}</span>
                           <br />
-                          <span className="mono order-id">{order.id}</span>
+                          <details className="order-drilldown">
+                            <summary>Chi tiết lệnh</summary>
+                            <span className="mono order-id">{order.id}</span>
+                            <p>
+                              Đặt {formatUnits(order.quantity, 9)} SUI · Khớp{' '}
+                              {formatUnits(order.filled, 9)} SUI · Còn{' '}
+                              {formatUnits(order.remaining, 9)} SUI
+                            </p>
+                            <p>Chưa có dữ liệu từng lần khớp và phí.</p>
+                            <a
+                              href={`https://suiscan.xyz/testnet/object/${manager}`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              Tài khoản trên Explorer
+                            </a>
+                          </details>
                         </th>
                         <td>{formatUnits(order.price, PRICE_DECIMALS)}</td>
                         <td>{formatUnits(order.quantity, 9)}</td>

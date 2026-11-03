@@ -2,15 +2,25 @@
 
 import { useCurrentClient, useDAppKit } from '@mysten/dapp-kit-react';
 import { useEffect, useRef, useState } from 'react';
-import { formatUnits } from '../lib/amounts';
+import { formatUnits, parseUnits } from '../lib/amounts';
 import { GAS_BUDGET } from '../lib/deepbook';
 import {
   prepareLimitOrder,
+  OrderFundingError,
   PRICE_DECIMALS,
   type LimitOrderInput,
   type TradingAccount,
 } from '../lib/deepbook-orders';
 import type { TradingTransaction } from './use-trading-transaction';
+import { SpotFundingHint, type FundingShortfall } from './spot-funding-hint';
+
+function decimal(value: string, places: number) {
+  try {
+    return parseUnits(value, places);
+  } catch {
+    return undefined;
+  }
+}
 
 export function LimitOrderForm({
   account,
@@ -18,12 +28,14 @@ export function LimitOrderForm({
   now,
   disabled = false,
   spot = false,
+  lotSize,
 }: {
   account?: TradingAccount;
   tracker: TradingTransaction;
   now: number;
   disabled?: boolean;
   spot?: boolean;
+  lotSize?: number;
 }) {
   const client = useCurrentClient();
   const kit = useDAppKit();
@@ -38,6 +50,7 @@ export function LimitOrderForm({
     Awaited<ReturnType<typeof prepareLimitOrder>> & { accountVersion: number }
   >();
   const [message, setMessage] = useState('');
+  const [shortfall, setShortfall] = useState<{ kind: FundingShortfall; canDeposit: boolean }>();
   const [market, setMarket] = useState(false);
   const [slippageBps, setSlippageBps] = useState(50);
   const [preparing, setPreparing] = useState(false);
@@ -45,11 +58,30 @@ export function LimitOrderForm({
   const lock = useRef(false);
   const busy = disabled || preparing || tracker.busy || tracker.unresolved;
   const currentReview = review?.accountVersion === account?.updatedAt ? review : undefined;
+  const token = input.side === 'buy' ? 'DBUSDC' : 'SUI';
+  const balance = account?.available[token];
+  const price = market ? undefined : decimal(input.price, PRICE_DECIMALS);
+  const quantity = decimal(input.quantity, 9);
+  const total =
+    price !== undefined && quantity !== undefined
+      ? (price * quantity + 999999999n) / 1000000000n
+      : undefined;
+  const rawMax =
+    balance === undefined
+      ? undefined
+      : input.side === 'sell'
+        ? balance
+        : price
+          ? (balance * 1000000000n) / price
+          : undefined;
+  const lot = lotSize === undefined ? undefined : decimal(lotSize.toFixed(9), 9);
+  const maxQuantity = rawMax !== undefined && lot ? (rawMax / lot) * lot : undefined;
   function change(patch: Partial<LimitOrderInput>) {
     request.current++;
     setInput((value) => ({ ...value, ...patch }));
     setReview(undefined);
     setMessage('');
+    setShortfall(undefined);
   }
   useEffect(() => {
     const generation = request;
@@ -59,6 +91,7 @@ export function LimitOrderForm({
       previous = account;
       generation.current++;
       setReview(undefined);
+      setShortfall(undefined);
     });
     return () => {
       generation.current++;
@@ -70,6 +103,7 @@ export function LimitOrderForm({
     lock.current = true;
     setPreparing(true);
     setMessage('');
+    setShortfall(undefined);
     setReview(undefined);
     const id = ++request.current;
     try {
@@ -82,12 +116,15 @@ export function LimitOrderForm({
       if (id === request.current && kit.stores.$connection.get().account?.address === account.owner)
         setReview({ ...prepared, accountVersion: account.updatedAt });
     } catch (error) {
-      if (id === request.current)
+      if (id === request.current) {
+        if (spot && error instanceof OrderFundingError)
+          setShortfall({ kind: error.kind, canDeposit: error.canDeposit });
         setMessage(
           error instanceof Error && !/https?:/.test(error.message)
             ? error.message
             : 'Không thể mô phỏng lệnh. Làm mới tài khoản và thử lại.',
         );
+      }
     } finally {
       lock.current = false;
       setPreparing(false);
@@ -216,7 +253,40 @@ export function LimitOrderForm({
                 : 'Xem lại lệnh giới hạn'}
         </button>
       </form>
+      {spot && (
+        <dl className="ticket-summary">
+          <div>
+            <dt>Khả dụng</dt>
+            <dd>
+              {balance === undefined
+                ? '—'
+                : `${formatUnits(balance, token === 'SUI' ? 9 : 6)} ${token}`}
+              {!market && maxQuantity !== undefined && maxQuantity > 0n && (
+                <button
+                  type="button"
+                  className="ticket-max"
+                  disabled={busy}
+                  onClick={() => change({ quantity: formatUnits(maxQuantity, 9) })}
+                >
+                  Tối đa theo số dư
+                </button>
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>Tổng theo giá Limit</dt>
+            <dd>{total === undefined ? '—' : `${formatUnits(total, PRICE_DECIMALS)} DBUSDC`}</dd>
+          </div>
+          <div>
+            <dt>Phí mạng và phí lệnh</dt>
+            <dd>Xem khi mô phỏng</dd>
+          </div>
+        </dl>
+      )}
       {message && <p role="alert">{message}</p>}
+      {shortfall && (
+        <SpotFundingHint kind={shortfall.kind} token={token} canDeposit={shortfall.canDeposit} />
+      )}
       {currentReview && (
         <div className="review" aria-label="Xem lại lệnh giới hạn">
           <h3>{currentReview.action} · Sui Testnet</h3>
