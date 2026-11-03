@@ -19,7 +19,13 @@ const dateTime = new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh',
 });
 
-export function SpotCandlestickChart({ candles }: { candles: SpotCandle[] }) {
+export function SpotCandlestickChart({
+  candles,
+  lastTradeId,
+}: {
+  candles: SpotCandle[];
+  lastTradeId?: string;
+}) {
   const plot = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ width: 680, height: 360 });
   const [activeTime, setActiveTime] = useState<number>();
@@ -171,6 +177,27 @@ export function SpotCandlestickChart({ candles }: { candles: SpotCandle[] }) {
           y1={y(last.close)}
           y2={y(last.close)}
         />
+        <g
+          key={lastTradeId}
+          className={last.close >= last.open ? 'spot-candle-up' : 'spot-candle-down'}
+        >
+          <rect
+            className="spot-last-price"
+            x={right}
+            y={y(last.close) - 8}
+            width={57}
+            height={16}
+            rx={3}
+          />
+          <text
+            className="spot-last-price-label"
+            x={right + 28}
+            y={y(last.close) + 3.5}
+            textAnchor="middle"
+          >
+            {spotNumber.format(last.close)}
+          </text>
+        </g>
       </svg>
     </figure>
   );

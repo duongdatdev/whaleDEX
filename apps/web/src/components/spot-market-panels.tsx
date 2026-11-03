@@ -1,7 +1,13 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { spotIntervals, type SpotInterval, type SpotMarketData } from '../lib/spot-market-data';
+import {
+  applySpotFills,
+  spotIntervals,
+  type SpotInterval,
+  type SpotMarketData,
+  type SpotTrade,
+} from '../lib/spot-market-data';
 import { SpotCandlestickChart, spotNumber } from './spot-candlestick-chart';
 
 const refreshMs = 5_000;
@@ -12,7 +18,19 @@ const tradeTime = new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh',
 });
 
-export function SpotMarketPanels({ depth, market }: { depth: ReactNode; market: ReactNode }) {
+export function SpotMarketPanels({
+  depth,
+  market,
+  live = false,
+  liveFills = [],
+  liveVersion = 0,
+}: {
+  depth: ReactNode;
+  market: ReactNode;
+  live?: boolean;
+  liveFills?: SpotTrade[];
+  liveVersion?: number;
+}) {
   const [interval, setInterval] = useState<SpotInterval>('1d');
   const [showDepth, setShowDepth] = useState(false);
   const [snapshot, setSnapshot] = useState<SpotMarketData & { interval: SpotInterval }>();
@@ -36,10 +54,15 @@ export function SpotMarketPanels({ depth, market }: { depth: ReactNode; market: 
       setStatus({ ...data, interval });
       setSnapshot((previous) => ({
         interval,
-        candles: data.candles ?? (previous?.interval === interval ? previous.candles : null),
-        trades: data.trades ?? previous?.trades ?? null,
+        candles:
+          data.candles && data.trades
+            ? data.candles
+            : previous?.interval === interval
+              ? previous.candles
+              : null,
+        trades: data.candles && data.trades ? data.trades : (previous?.trades ?? null),
       }));
-      timer = setTimeout(refresh, refreshMs);
+      timer = setTimeout(refresh, live ? 30_000 : refreshMs);
     }
 
     void refresh();
@@ -47,10 +70,22 @@ export function SpotMarketPanels({ depth, market }: { depth: ReactNode; market: 
       controller.abort();
       clearTimeout(timer);
     };
-  }, [interval]);
+  }, [interval, live, liveVersion]);
 
-  const candles = snapshot?.interval === interval ? snapshot.candles : null;
-  const trades = snapshot?.trades;
+  const history = snapshot?.interval === interval ? snapshot.candles : null;
+  const indexedTrades = snapshot?.trades;
+  const indexedIds = new Set(indexedTrades?.map((trade) => trade.id));
+  const indexedTime = indexedTrades?.[0]?.time ?? 0;
+  const pendingFills = liveFills.filter(
+    (fill) => fill.time >= indexedTime && !indexedIds.has(fill.id),
+  );
+  const candles = history && applySpotFills(history, pendingFills, interval);
+  const trades =
+    indexedTrades || pendingFills.length
+      ? [...pendingFills.slice().reverse(), ...(indexedTrades ?? [])]
+          .sort((a, b) => b.time - a.time)
+          .slice(0, 15)
+      : null;
   const candleStatus = status?.interval === interval ? status : undefined;
 
   return (
@@ -58,7 +93,9 @@ export function SpotMarketPanels({ depth, market }: { depth: ReactNode; market: 
       <section id="depth" className="panel terminal-depth" aria-label="Biểu đồ thị trường">
         <div className="spot-panel-header">
           <h2>Biểu đồ SUI / DBUSDC</h2>
-          <span>DeepBook Testnet</span>
+          <span className={live ? 'spot-bid' : undefined}>
+            {live ? 'Live · DeepBook Testnet' : 'DeepBook Testnet'}
+          </span>
         </div>
         <div className="spot-chart-toolbar">
           <div className="spot-chart-controls" role="group" aria-label="Loại biểu đồ">
@@ -89,7 +126,7 @@ export function SpotMarketPanels({ depth, market }: { depth: ReactNode; market: 
         ) : (
           <>
             {candles?.length ? (
-              <SpotCandlestickChart candles={candles} />
+              <SpotCandlestickChart candles={candles} lastTradeId={trades?.[0]?.id} />
             ) : (
               <p className="spot-chart-empty">
                 {!candleStatus
@@ -100,9 +137,11 @@ export function SpotMarketPanels({ depth, market }: { depth: ReactNode; market: 
               </p>
             )}
             <p className="spot-feed-note" role="status">
-              {candleStatus && !candleStatus.candles
+              {candleStatus && (!candleStatus.candles || !candleStatus.trades)
                 ? 'Mất kết nối nguồn nến · Đang thử lại'
-                : 'Tự làm mới mỗi 5 giây'}
+                : live
+                  ? 'Cập nhật theo lượt khớp on-chain'
+                  : 'Đang kết nối luồng · Làm mới mỗi 5 giây'}
               {Boolean(candles?.length) && ' · Chỉ hiện các kỳ có giao dịch · UTC+7'}
             </p>
           </>
@@ -123,7 +162,14 @@ export function SpotMarketPanels({ depth, market }: { depth: ReactNode; market: 
               </thead>
               <tbody>
                 {trades.map((trade) => (
-                  <tr key={trade.id}>
+                  <tr
+                    key={trade.id}
+                    className={
+                      pendingFills.some((fill) => fill.id === trade.id)
+                        ? 'spot-new-fill'
+                        : undefined
+                    }
+                  >
                     <td
                       className={trade.side === 'buy' ? 'spot-bid' : 'spot-ask'}
                       aria-label={`${trade.side === 'buy' ? 'Mua' : 'Bán'} ${spotNumber.format(trade.price)} DBUSDC`}

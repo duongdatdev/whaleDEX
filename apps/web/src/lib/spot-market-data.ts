@@ -19,6 +19,39 @@ export type SpotTrade = {
 };
 export type SpotMarketData = { candles: SpotCandle[] | null; trades: SpotTrade[] | null };
 
+const intervalSeconds: Record<SpotInterval, number> = {
+  '1m': 60,
+  '5m': 300,
+  '15m': 900,
+  '1h': 3600,
+  '4h': 14400,
+  '1d': 86400,
+  '1w': 604800,
+};
+
+export function applySpotFills(
+  history: SpotCandle[],
+  fills: SpotTrade[],
+  interval: SpotInterval,
+): SpotCandle[] {
+  const duration = intervalSeconds[interval] * 1000;
+  const monday = interval === '1w' ? 4 * 86_400_000 : 0;
+  const candles = new Map(history.map((candle) => [candle.time, candle]));
+  for (const fill of fills) {
+    const time = Math.floor((fill.time - monday) / duration) * duration + monday;
+    const candle = candles.get(time);
+    candles.set(time, {
+      time,
+      open: candle?.open ?? fill.price,
+      high: Math.max(candle?.high ?? fill.price, fill.price),
+      low: Math.min(candle?.low ?? fill.price, fill.price),
+      close: fill.price,
+      volume: (candle?.volume ?? 0) + fill.size,
+    });
+  }
+  return [...candles.values()].sort((a, b) => a.time - b.time).slice(-120);
+}
+
 const number = z.number().finite();
 const timestamp = z.number().int().positive().max(8_640_000_000_000_000);
 const asMilliseconds = (time: number) => (time < 1e12 ? time * 1000 : time);
