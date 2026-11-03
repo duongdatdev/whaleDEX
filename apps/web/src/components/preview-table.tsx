@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import type { productPreviews } from '../lib/product-previews';
+import { PreviewAction } from './preview-action';
 
 export function PreviewTable({ product }: { product: (typeof productPreviews)[number] }) {
   const [query, setQuery] = useState('');
@@ -56,6 +57,7 @@ export function PreviewTable({ product }: { product: (typeof productPreviews)[nu
         <aside aria-live="polite">
           <h2>{detail.cells[0]}</h2>
           <p>{detail.detail}</p>
+          <PreviewAction key={selected} section={product.slug} subject={selected} />
         </aside>
       )}
     </section>

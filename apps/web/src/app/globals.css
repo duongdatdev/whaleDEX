@@ -2258,3 +2258,44 @@ a.btn {
   padding: 8px 16px;
   margin-top: 20px;
 }
+
+.preview-action {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding-block: 8px;
+}
+.preview-action label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  min-width: 0;
+}
+.preview-action select,
+.preview-action input {
+  width: 100%;
+  max-width: 100%;
+  min-height: 44px;
+  background: var(--color-background);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-strong);
+  padding: 8px;
+  font: inherit;
+}
+.preview-action button {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  min-height: 44px;
+  padding: 8px 16px;
+}
+.preview-action button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.preview-action output {
+  width: 100%;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--color-border);
+  padding-top: 12px;
+}
