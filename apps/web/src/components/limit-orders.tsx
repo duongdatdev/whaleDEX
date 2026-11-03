@@ -239,14 +239,40 @@ function TradingAccountDesk({
                 </select>
               </label>
               {spot ? (
-                <p className="spot-funds">
-                  Khả dụng:{' '}
-                  {TRADING_COINS.map(
-                    (coin) =>
-                      formatUnits(data.available[coin.symbol], coin.decimals) + ' ' + coin.symbol,
-                  ).join(' · ')}{' '}
-                  <Link href="/assets#account-heading">Nạp / rút</Link>
-                </p>
+                <>
+                  <div
+                    className="table-scroll spot-funds"
+                    role="region"
+                    aria-label="Số dư Spot"
+                    tabIndex={0}
+                  >
+                    <table>
+                      <caption>Số dư tài khoản Spot</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">Token</th>
+                          <th scope="col">Khả dụng</th>
+                          <th scope="col">Đang khóa</th>
+                          <th scope="col">Đã quyết toán</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {TRADING_COINS.map(({ symbol, decimals }) => (
+                          <tr key={symbol}>
+                            <th scope="row">{symbol}</th>
+                            <td>{formatUnits(data.available[symbol], decimals)}</td>
+                            <td>{formatUnits(data.locked[symbol], decimals)}</td>
+                            <td>{formatUnits(data.settled[symbol], decimals)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="spot-funds">
+                    Số dư đang khóa và đã quyết toán thuộc pool SUI/DBUSDC.{' '}
+                    <Link href="/assets#account-heading">Nạp / rút</Link>
+                  </p>
+                </>
               ) : (
                 <>
                   {' '}
