@@ -16,10 +16,12 @@ export function LimitOrderForm({
   account,
   tracker,
   now,
+  disabled = false,
 }: {
   account: TradingAccount;
   tracker: TradingTransaction;
   now: number;
+  disabled?: boolean;
 }) {
   const client = useCurrentClient();
   const kit = useDAppKit();
@@ -30,12 +32,15 @@ export function LimitOrderForm({
     postOnly: false,
     hours: 24,
   });
-  const [review, setReview] = useState<Awaited<ReturnType<typeof prepareLimitOrder>>>();
+  const [review, setReview] = useState<
+    Awaited<ReturnType<typeof prepareLimitOrder>> & { accountVersion: number }
+  >();
   const [message, setMessage] = useState('');
   const [preparing, setPreparing] = useState(false);
   const request = useRef(0);
   const lock = useRef(false);
-  const busy = preparing || tracker.busy || tracker.unresolved;
+  const busy = disabled || preparing || tracker.busy || tracker.unresolved;
+  const currentReview = review?.accountVersion === account.updatedAt ? review : undefined;
   function change(patch: Partial<LimitOrderInput>) {
     request.current++;
     setInput((value) => ({ ...value, ...patch }));
@@ -66,7 +71,7 @@ export function LimitOrderForm({
     try {
       const prepared = await prepareLimitOrder(client, account.owner, account.manager, input);
       if (id === request.current && kit.stores.$connection.get().account?.address === account.owner)
-        setReview(prepared);
+        setReview({ ...prepared, accountVersion: account.updatedAt });
     } catch (error) {
       if (id === request.current)
         setMessage(
@@ -80,10 +85,10 @@ export function LimitOrderForm({
     }
   }
   async function sign() {
-    if (!review || lock.current || busy) return;
+    if (!currentReview || lock.current || busy) return;
     lock.current = true;
     try {
-      await tracker.execute(review);
+      await tracker.execute(currentReview);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Không thể yêu cầu ký.');
     } finally {
@@ -164,50 +169,51 @@ export function LimitOrderForm({
         </button>
       </form>
       {message && <p role="alert">{message}</p>}
-      {review && (
+      {currentReview && (
         <div className="review" aria-label="Xem lại lệnh giới hạn">
-          <h3>{review.action} · Sui Testnet</h3>
+          <h3>{currentReview.action} · Sui Testnet</h3>
           <dl className="order-details">
             <div>
               <dt>Giá giới hạn</dt>
-              <dd>{formatUnits(review.intent.price, PRICE_DECIMALS)} DBUSDC/SUI</dd>
+              <dd>{formatUnits(currentReview.intent.price, PRICE_DECIMALS)} DBUSDC/SUI</dd>
             </div>
             <div>
               <dt>Số lượng</dt>
-              <dd>{formatUnits(review.intent.quantity, 9)} SUI</dd>
+              <dd>{formatUnits(currentReview.intent.quantity, 9)} SUI</dd>
             </div>
             <div>
               <dt>Giá trị tại giá giới hạn</dt>
-              <dd>{formatUnits(review.quoteAmount, 6)} DBUSDC</dd>
+              <dd>{formatUnits(currentReview.quoteAmount, 6)} DBUSDC</dd>
             </div>
             <div>
-              <dt>DEEP dự phòng phí {review.intent.postOnly ? 'maker' : 'maker/taker'}</dt>
-              <dd>{formatUnits(review.deepFee, 6)} DEEP</dd>
+              <dt>DEEP dự phòng phí {currentReview.intent.postOnly ? 'maker' : 'maker/taker'}</dt>
+              <dd>{formatUnits(currentReview.deepFee, 6)} DEEP</dd>
             </div>
             <div>
               <dt>Gas mô phỏng / giới hạn</dt>
               <dd>
-                {formatUnits(review.gasEstimate, 9)} / {formatUnits(GAS_BUDGET, 9)} SUI
+                {formatUnits(currentReview.gasEstimate, 9)} / {formatUnits(GAS_BUDGET, 9)} SUI
               </dd>
             </div>
             <div>
               <dt>Hết hạn lệnh</dt>
-              <dd>{new Date(review.intent.expiration).toLocaleString('vi-VN')}</dd>
+              <dd>{new Date(currentReview.intent.expiration).toLocaleString('vi-VN')}</dd>
             </div>
             <div>
               <dt>Tick / lot / minimum</dt>
               <dd>
-                {formatUnits(review.rules.tick, PRICE_DECIMALS)} DBUSDC /{' '}
-                {formatUnits(review.rules.lot, 9)} / {formatUnits(review.rules.minimum, 9)} SUI
+                {formatUnits(currentReview.rules.tick, PRICE_DECIMALS)} DBUSDC /{' '}
+                {formatUnits(currentReview.rules.lot, 9)} /{' '}
+                {formatUnits(currentReview.rules.minimum, 9)} SUI
               </dd>
             </div>
           </dl>
           <p className="mono address">
             Ví sở hữu: {account.owner}
             <br />
-            Manager ID: {review.intent.manager}
+            Manager ID: {currentReview.intent.manager}
             <br />
-            Client order ID: {review.intent.clientOrderId}
+            Client order ID: {currentReview.intent.clientOrderId}
           </p>
           <p>
             Không tự khớp với lệnh của cùng tài khoản (Cancel Taker). Phí thực tế do DeepBook xác
@@ -215,12 +221,12 @@ export function LimitOrderForm({
             và Explorer sau khi ký.
           </p>
           <p>
-            {now < review.expiresAt
-              ? `Bản xem lại còn ${Math.ceil((review.expiresAt - now) / 1000)} giây.`
+            {now < currentReview.expiresAt
+              ? `Bản xem lại còn ${Math.ceil((currentReview.expiresAt - now) / 1000)} giây.`
               : 'Bản xem lại hết hạn. Mô phỏng lại trước khi ký.'}
           </p>
           <div className="row">
-            <button disabled={busy || now >= review.expiresAt} onClick={sign}>
+            <button disabled={busy || now >= currentReview.expiresAt} onClick={sign}>
               Xác nhận đặt lệnh & ký
             </button>
             <button disabled={preparing || tracker.busy} onClick={() => setReview(undefined)}>
