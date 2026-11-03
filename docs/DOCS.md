@@ -13,7 +13,7 @@ Tài liệu này quy định thứ tự triển khai cho [PRD 3.0](prd-whaledex.
 
 ## 2. Trạng thái hiện tại
 
-Đã có monorepo, Sui gRPC/env, health/readiness/catalog API, landing page tích hợp kết nối ví Sui, số dư SUI, sổ lệnh SUI/DBUSDC và luồng swap DeepBook Testnet: quote → mô phỏng → review → yêu cầu ký → theo dõi digest. Pool và quote đã kiểm tra lại chỉ đọc trên Testnet ngày 2026-11-03; xem [bằng chứng Testnet](testnet-verification.md). Test tự động kiểm tra các trạng thái giao dịch, vô hiệu quote khi đổi account và response xác nhận thiếu/sai digest. CI kiểm tra PR đã được cấu hình. Chưa kiểm thử chữ ký/giao dịch end-to-end bằng ví thật và chưa kiểm tra trực quan trình duyệt. Limit order, BalanceManager, cancel và lịch sử đầy đủ chưa triển khai; MVP chưa đạt release gate.
+Đã có monorepo, Sui gRPC/env, health/readiness/catalog API, landing page tích hợp kết nối ví Sui, số dư SUI, sổ lệnh SUI/DBUSDC và luồng swap DeepBook Testnet: quote → mô phỏng → review → yêu cầu ký → theo dõi digest. Pool và quote đã kiểm tra lại chỉ đọc trên Testnet ngày 2026-11-03; xem [bằng chứng Testnet](testnet-verification.md). Test tự động kiểm tra các trạng thái giao dịch, vô hiệu quote khi đổi account và response xác nhận thiếu/sai digest. CI kiểm tra PR đã được cấu hình. Hiện đã có code/test cho BalanceManager, nạp/rút, limit/post-only, lệnh mở, khớp một phần và hủy lệnh. Chưa kiểm thử chữ ký/giao dịch limit order end-to-end bằng ví thật, chưa kiểm tra trực quan trình duyệt và chưa triển khai lịch sử giao dịch đầy đủ; MVP chưa đạt release gate.
 
 ## 3. Kiến trúc mục tiêu
 
@@ -97,14 +97,14 @@ Commit dự kiến: `feat(trade): support DeepBook market orders`
 
 ### Giai đoạn 5 — Limit order và trading account
 
-- [ ] Tích hợp BalanceManager/deposit/withdraw nếu luồng DeepBook yêu cầu.
-- [ ] Limit và post-only order với tick/lot validation.
-- [ ] Open orders, partial fills và cancel.
-- [ ] Tách rõ wallet balance, available, locked và settled balance.
+- [x] Tích hợp BalanceManager/deposit/withdraw; số lượng dùng integer, kiểm tra chủ ví và giữ SUI dự phòng gas.
+- [x] Limit và post-only order với tick/lot/minimum validation; giới hạn thời hạn 1 giờ, 24 giờ hoặc 7 ngày.
+- [x] Open orders, partial fills và cancel; huỷ có review, kiểm tra lại lệnh on-chain và thu phần đã quyết toán về Manager.
+- [x] Tách wallet balance, available, locked và settled balance trong UI.
 
-Nghiệm thu: người dùng tạo và hủy limit order; số dư/locked amount khớp on-chain state.
+Đã kiểm tra bằng unit/component tests và build. Chưa ký giao dịch thật trên Testnet; việc triển khai code không tự đóng acceptance end-to-end. Tiền được nạp vào BalanceManager sẽ nằm trong shared object cho đến khi người dùng rút; ticket Testnet beta còn mở ở giai đoạn 7.
 
-Commit dự kiến: `feat(orders): add DeepBook limit order management`
+Các commit đã tạo riêng cho slice giao dịch: `2a22e7b`, `89de006`, `df0c5f4`, `4f3f6f7`.
 
 ### Giai đoạn 6 — History, chart và API read model
 
