@@ -18,6 +18,7 @@ import {
 import { TX_STATUS, useTradingTransaction } from './use-trading-transaction';
 import { LimitOrders } from './limit-orders';
 import { MarketDepthChart } from './market-depth-chart';
+import { SpotMarketPanels } from './spot-market-panels';
 import { SwapBalanceSummary } from './swap-balance-summary';
 
 export type TradeDeskView = 'all' | 'terminal' | 'trade' | 'markets' | 'orders' | 'funding';
@@ -98,19 +99,24 @@ export function TradeDesk({
   }, [kit]);
   useEffect(() => {
     let active = true;
+    let timer: ReturnType<typeof setTimeout>;
     if (view === 'funding') return;
-    readMarket(client)
-      .then((data) => {
-        if (active) {
-          setMarket(data);
-          setMarketError(false);
-        }
-      })
-      .catch(() => {
+    async function refresh() {
+      try {
+        const data = await readMarket(client);
+        if (!active) return;
+        setMarket(data);
+        setMarketError(false);
+      } catch {
         if (active) setMarketError(true);
-      });
+      } finally {
+        if (active && view === 'terminal') timer = setTimeout(refresh, 5000);
+      }
+    }
+    void refresh();
     return () => {
       active = false;
+      clearTimeout(timer);
     };
   }, [client, marketVersion, view]);
 
@@ -450,57 +456,49 @@ export function TradeDesk({
         </MarketContainer>
       )}
       {view === 'terminal' && (
-        <section id="depth" className="panel terminal-depth" aria-label="Độ sâu sổ lệnh">
-          <div className="spot-panel-header">
-            <h2>Biểu đồ</h2>
-            <span>Độ sâu · DeepBookV3</span>
-          </div>
-          {marketError ? (
-            <p role="status">Độ sâu chưa sẵn sàng. Dùng nút làm mới thị trường để thử lại.</p>
-          ) : !market ? (
-            <p role="status">Đang tải độ sâu sổ lệnh…</p>
-          ) : market.book.bid_prices.length + market.book.ask_prices.length === 0 ? (
-            <p role="status">Chưa có thanh khoản để dựng đồ thị độ sâu.</p>
-          ) : (
-            <MarketDepthChart market={market} />
-          )}
-        </section>
-      )}
-      {view === 'terminal' && (
-        <aside className="terminal-market-rail" aria-label="Thông tin thị trường">
-          <section className="panel">
-            <h2>Thị trường Spot</h2>
-            <div className="spot-market-row">
-              <strong>SUI / DBUSDC</strong>
-              <span>Testnet</span>
-            </div>
-            <dl className="ticket-summary">
-              <div>
-                <dt>Mua tốt nhất</dt>
-                <dd className="spot-bid">
-                  {!marketError ? (market?.book.bid_prices[0] ?? '—') : '—'}
-                </dd>
+        <SpotMarketPanels
+          depth={
+            marketError ? (
+              <p role="status">Độ sâu chưa sẵn sàng. Dùng nút làm mới thị trường để thử lại.</p>
+            ) : !market ? (
+              <p role="status">Đang tải độ sâu sổ lệnh…</p>
+            ) : market.book.bid_prices.length + market.book.ask_prices.length === 0 ? (
+              <p role="status">Chưa có thanh khoản để dựng đồ thị độ sâu.</p>
+            ) : (
+              <MarketDepthChart market={market} />
+            )
+          }
+          market={
+            <section className="panel">
+              <h2>Thị trường Spot</h2>
+              <div className="spot-market-row">
+                <strong>SUI / DBUSDC</strong>
+                <span>Testnet</span>
               </div>
-              <div>
-                <dt>Bán tốt nhất</dt>
-                <dd className="spot-ask">
-                  {!marketError ? (market?.book.ask_prices[0] ?? '—') : '—'}
-                </dd>
-              </div>
-            </dl>
-            <a
-              href={`https://suiscan.xyz/testnet/object/${MARKET.pool}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Pool trên Sui Explorer ↗
-            </a>
-          </section>
-          <section className="panel">
-            <h2>Khớp gần đây</h2>
-            <p className="data-empty">Chưa có nguồn lịch sử khớp Testnet đã xác minh.</p>
-          </section>
-        </aside>
+              <dl className="ticket-summary">
+                <div>
+                  <dt>Mua tốt nhất</dt>
+                  <dd className="spot-bid">
+                    {!marketError ? (market?.book.bid_prices[0] ?? '—') : '—'}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Bán tốt nhất</dt>
+                  <dd className="spot-ask">
+                    {!marketError ? (market?.book.ask_prices[0] ?? '—') : '—'}
+                  </dd>
+                </div>
+              </dl>
+              <a
+                href={`https://suiscan.xyz/testnet/object/${MARKET.pool}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Pool trên Sui Explorer ↗
+              </a>
+            </section>
+          }
+        />
       )}
     </>
   );

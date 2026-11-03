@@ -160,6 +160,113 @@
   fill: var(--color-text-muted);
 }
 
+.terminal :global(.spot-chart-toolbar),
+.terminal :global(.spot-chart-controls),
+.terminal :global(.spot-ohlcv) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.terminal :global(.spot-chart-toolbar) {
+  border-bottom: 1px solid var(--color-border);
+  padding-block: 2px;
+}
+.terminal :global(.spot-chart-controls) {
+  gap: 0 2px;
+}
+.terminal :global(.spot-chart-controls button) {
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  min-height: 40px;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 12px;
+}
+.terminal :global(.trading-workspace .spot-chart-controls button:hover:not(:disabled)),
+.terminal :global(.spot-chart-controls button[aria-pressed='true']) {
+  color: var(--color-primary);
+  background: var(--color-surface-raised);
+}
+.terminal :global(.spot-chart-controls button[aria-pressed='true']) {
+  border-bottom-color: var(--color-primary);
+}
+.terminal :global(.spot-candles) {
+  margin: 0;
+}
+.terminal :global(.spot-ohlcv),
+.terminal :global(.spot-feed-note) {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  margin: 7px 0 2px;
+}
+.terminal :global(.spot-ohlcv strong) {
+  color: var(--color-text);
+}
+.terminal :global(.spot-candles svg),
+.terminal :global(.spot-chart-empty) {
+  display: block;
+  width: 100%;
+  height: clamp(230px, 26vw, 390px);
+}
+.terminal :global(.spot-chart-empty) {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  color: var(--color-text-muted);
+  margin: 0;
+}
+.terminal :global(.spot-candles text) {
+  fill: var(--color-text-muted);
+  font:
+    10px ui-monospace,
+    monospace;
+}
+.terminal :global(.spot-chart-grid) {
+  stroke: var(--color-border);
+  stroke-opacity: 0.65;
+}
+.terminal :global(.spot-chart-crosshair) {
+  stroke: var(--color-text-muted);
+  stroke-dasharray: 3 4;
+}
+.terminal :global(.spot-candle-up) {
+  color: var(--color-buy);
+}
+.terminal :global(.spot-candle-down) {
+  color: var(--color-sell);
+}
+.terminal :global(.spot-candle-up line),
+.terminal :global(.spot-candle-down line) {
+  stroke: currentColor;
+}
+.terminal :global(.spot-candle-up rect),
+.terminal :global(.spot-candle-down rect) {
+  fill: currentColor;
+}
+.terminal :global(.spot-chart-volume) {
+  opacity: 0.64;
+}
+.terminal :global(.spot-trades) {
+  width: 100%;
+  margin-top: 6px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.terminal :global(.spot-trades th),
+.terminal :global(.spot-trades td) {
+  padding: 3px 4px;
+  text-align: right;
+}
+.terminal :global(.spot-trades th:first-child),
+.terminal :global(.spot-trades td:first-child) {
+  text-align: left;
+}
+
 .layout :global(.spot-account .account-form),
 .terminal :global(.demo-ticket .trade-form) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
