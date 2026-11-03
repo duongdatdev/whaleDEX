@@ -97,7 +97,7 @@ export function LimitOrderForm({
     }
   }
   return (
-    <div className="limit-ticket" aria-labelledby="limit-heading">
+    <div id="limit-order" className="limit-ticket" aria-labelledby="limit-heading">
       <h3 id="limit-heading">Đặt lệnh giới hạn · SUI / DBUSDC</h3>
       <p>
         Limit có thể khớp ngay ở giá đã chọn hoặc tốt hơn; phần còn lại chờ trên sổ lệnh. Post-only

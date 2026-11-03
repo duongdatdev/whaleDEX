@@ -18,7 +18,15 @@ import {
 import { TX_STATUS, useTradingTransaction } from './use-trading-transaction';
 import { LimitOrders } from './limit-orders';
 
-export function TradeDesk({ onConfirmed }: { onConfirmed: () => void }) {
+export type TradeDeskView = 'all' | 'trade' | 'markets' | 'orders';
+
+export function TradeDesk({
+  onConfirmed,
+  view = 'all',
+}: {
+  onConfirmed: () => void;
+  view?: TradeDeskView;
+}) {
   const account = useCurrentAccount();
   const client = useCurrentClient();
   const kit = useDAppKit();
@@ -135,164 +143,172 @@ export function TradeDesk({ onConfirmed }: { onConfirmed: () => void }) {
 
   return (
     <>
-      <section className="panel" aria-labelledby="market-heading">
-        <div className="row">
-          <h2 id="market-heading">SUI / DBUSDC</h2>
-          <button onClick={() => setMarketVersion((value) => value + 1)}>Làm mới thị trường</button>
-        </div>
-        <p>
-          DeepBookV3 · Testnet ·{' '}
-          <a
-            href={`https://suiscan.xyz/testnet/object/${MARKET.pool}`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Pool đã đối chiếu SDK ↗
-          </a>
-        </p>
-        {marketError ? (
-          <p role="alert">Không đọc được thị trường. Dữ liệu cũ không dùng để giao dịch.</p>
-        ) : !market ? (
-          <p role="status">Đang xác minh pool và tải sổ lệnh…</p>
-        ) : (
-          <>
-            <p>
-              Cập nhật {Math.floor((now - market.updatedAt) / 1000)} giây trước{' '}
-              {now - market.updatedAt > 30_000 ? '· Dữ liệu cũ, hãy làm mới' : ''}
-            </p>
-            <div className="book-grid">
-              {(['bid', 'ask'] as const).map((kind) => (
-                <div key={kind}>
-                  <h3>{kind === 'bid' ? 'Bên mua' : 'Bên bán'}</h3>
-                  {market.book[`${kind}_prices`].length === 0 ? (
-                    <p>Chưa có thanh khoản.</p>
-                  ) : (
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Giá (DBUSDC)</th>
-                          <th>Số lượng (SUI)</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {market.book[`${kind}_prices`].map((price, index) => (
-                          <tr key={index}>
-                            <td>{price}</td>
-                            <td>{market.book[`${kind}_quantities`][index]}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )}
-                </div>
-              ))}
-            </div>
-            <p>
-              Lot size: {market.params.lotSize} SUI · Minimum size: {market.params.minSize} SUI
-            </p>
-          </>
-        )}
-        <details>
-          <summary>Coin type được phép</summary>
-          {[MARKET.base, MARKET.quote, MARKET.fee].map((coin) => (
-            <p className="mono address" key={coin.symbol}>
-              {coin.symbol}: {coin.type}
-            </p>
-          ))}
-        </details>
-      </section>
-      <section className="panel" aria-labelledby="swap-heading">
-        <h2 id="swap-heading">Đổi token</h2>
-        <p>Swap qua sổ lệnh DeepBook. Phí giao dịch trả bằng DEEP Testnet; cần SUI để trả gas.</p>
-        <div className="trade-form">
-          <label>
-            Chiều giao dịch
-            <select
-              value={side}
-              disabled={busy}
-              onChange={(event) => {
-                setSide(event.target.value as Side);
-                invalidate();
-              }}
-            >
-              <option value="buy">DBUSDC → SUI</option>
-              <option value="sell">SUI → DBUSDC</option>
-            </select>
-          </label>
-          <label>
-            Số lượng {side === 'sell' ? 'SUI' : 'DBUSDC'}
-            <input
-              inputMode="decimal"
-              value={amount}
-              disabled={busy}
-              onChange={(event) => {
-                setAmount(event.target.value);
-                invalidate();
-              }}
-              placeholder="0.00"
-            />
-          </label>
-          <label>
-            Trượt giá tối đa
-            <select
-              value={bps}
-              disabled={busy}
-              onChange={(event) => {
-                setBps(Number(event.target.value));
-                invalidate();
-              }}
-            >
-              <option value={10}>0,1%</option>
-              <option value={50}>0,5%</option>
-              <option value={100}>1%</option>
-            </select>
-          </label>
-          <button onClick={preview} disabled={!supported || busy || !!unresolved || !amount}>
-            {busy ? 'Đang xử lý…' : 'Lấy quote & mô phỏng'}
-          </button>
-        </div>
-        {!supported && <p>Kết nối ví hỗ trợ Sui Testnet để tiếp tục.</p>}
-        {message && <p role="alert">{message}</p>}
-        {currentReview && (
-          <div className="review" aria-label="Xem lại giao dịch">
-            <h3>Xem lại trước khi ký</h3>
-            <p>
-              Gửi tối đa: {formatUnits(currentReview.quote.amount, side === 'sell' ? 9 : 6)}{' '}
-              {side === 'sell' ? 'SUI' : 'DBUSDC'}; phần dư được trả về ví.
-            </p>
-            <p>
-              Ước tính nhận: {formatUnits(currentReview.quote.output, side === 'sell' ? 6 : 9)}{' '}
-              {side === 'sell' ? 'DBUSDC' : 'SUI'}
-            </p>
-            <p>
-              Nhận tối thiểu:{' '}
-              <strong>
-                {formatUnits(currentReview.quote.minimum, side === 'sell' ? 6 : 9)}{' '}
-                {side === 'sell' ? 'DBUSDC' : 'SUI'}
-              </strong>
-            </p>
-            <p>
-              DEEP cấp cho phí: {formatUnits(currentReview.quote.deepFee, 6)} DEEP (phần dư trả về
-              ví).
-            </p>
-            <p>
-              Gas mô phỏng: {formatUnits(currentReview.prepared.gasEstimate, 9)} SUI · Giới hạn gas:{' '}
-              {formatUnits(GAS_BUDGET, 9)} SUI
-            </p>
-            <p className="mono address">Người nhận: {currentReview.quote.owner}</p>
-            <p>
-              {fresh
-                ? `Quote còn ${Math.ceil((currentReview.quote.expiresAt - now) / 1000)} giây`
-                : 'Quote hết hạn. Lấy quote mới.'}
-            </p>
-            <button onClick={submit} disabled={!fresh || busy || !supported || !!unresolved}>
-              Xác nhận & ký trong ví
+      {(view === 'all' || view === 'markets') && (
+        <section id="markets" className="panel" aria-labelledby="market-heading">
+          <div className="row">
+            <h2 id="market-heading">SUI / DBUSDC</h2>
+            <button onClick={() => setMarketVersion((value) => value + 1)}>
+              Làm mới thị trường
             </button>
           </div>
-        )}
-      </section>
-      <LimitOrders tracker={tracker} version={marketVersion} now={now} />
-      {record && (
+          <p>
+            DeepBookV3 · Testnet ·{' '}
+            <a
+              href={`https://suiscan.xyz/testnet/object/${MARKET.pool}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Pool đã đối chiếu SDK ↗
+            </a>
+          </p>
+          {marketError ? (
+            <p role="alert">Không đọc được thị trường. Dữ liệu cũ không dùng để giao dịch.</p>
+          ) : !market ? (
+            <p role="status">Đang xác minh pool và tải sổ lệnh…</p>
+          ) : (
+            <>
+              <p>
+                Cập nhật {Math.floor((now - market.updatedAt) / 1000)} giây trước{' '}
+                {now - market.updatedAt > 30_000 ? '· Dữ liệu cũ, hãy làm mới' : ''}
+              </p>
+              <div className="book-grid">
+                {(['bid', 'ask'] as const).map((kind) => (
+                  <div key={kind}>
+                    <h3>{kind === 'bid' ? 'Bên mua' : 'Bên bán'}</h3>
+                    {market.book[`${kind}_prices`].length === 0 ? (
+                      <p>Chưa có thanh khoản.</p>
+                    ) : (
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Giá (DBUSDC)</th>
+                            <th>Số lượng (SUI)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {market.book[`${kind}_prices`].map((price, index) => (
+                            <tr key={index}>
+                              <td>{price}</td>
+                              <td>{market.book[`${kind}_quantities`][index]}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <p>
+                Lot size: {market.params.lotSize} SUI · Minimum size: {market.params.minSize} SUI
+              </p>
+            </>
+          )}
+          <details>
+            <summary>Coin type được phép</summary>
+            {[MARKET.base, MARKET.quote, MARKET.fee].map((coin) => (
+              <p className="mono address" key={coin.symbol}>
+                {coin.symbol}: {coin.type}
+              </p>
+            ))}
+          </details>
+        </section>
+      )}
+      {(view === 'all' || view === 'trade') && (
+        <section id="swap" className="panel" aria-labelledby="swap-heading">
+          <h2 id="swap-heading">Đổi token</h2>
+          <p>Swap qua sổ lệnh DeepBook. Phí giao dịch trả bằng DEEP Testnet; cần SUI để trả gas.</p>
+          <div className="trade-form">
+            <label>
+              Chiều giao dịch
+              <select
+                value={side}
+                disabled={busy}
+                onChange={(event) => {
+                  setSide(event.target.value as Side);
+                  invalidate();
+                }}
+              >
+                <option value="buy">DBUSDC → SUI</option>
+                <option value="sell">SUI → DBUSDC</option>
+              </select>
+            </label>
+            <label>
+              Số lượng {side === 'sell' ? 'SUI' : 'DBUSDC'}
+              <input
+                inputMode="decimal"
+                value={amount}
+                disabled={busy}
+                onChange={(event) => {
+                  setAmount(event.target.value);
+                  invalidate();
+                }}
+                placeholder="0.00"
+              />
+            </label>
+            <label>
+              Trượt giá tối đa
+              <select
+                value={bps}
+                disabled={busy}
+                onChange={(event) => {
+                  setBps(Number(event.target.value));
+                  invalidate();
+                }}
+              >
+                <option value={10}>0,1%</option>
+                <option value={50}>0,5%</option>
+                <option value={100}>1%</option>
+              </select>
+            </label>
+            <button onClick={preview} disabled={!supported || busy || !!unresolved || !amount}>
+              {busy ? 'Đang xử lý…' : 'Lấy quote & mô phỏng'}
+            </button>
+          </div>
+          {!supported && <p>Kết nối ví hỗ trợ Sui Testnet để tiếp tục.</p>}
+          {message && <p role="alert">{message}</p>}
+          {currentReview && (
+            <div className="review" aria-label="Xem lại giao dịch">
+              <h3>Xem lại trước khi ký</h3>
+              <p>
+                Gửi tối đa: {formatUnits(currentReview.quote.amount, side === 'sell' ? 9 : 6)}{' '}
+                {side === 'sell' ? 'SUI' : 'DBUSDC'}; phần dư được trả về ví.
+              </p>
+              <p>
+                Ước tính nhận: {formatUnits(currentReview.quote.output, side === 'sell' ? 6 : 9)}{' '}
+                {side === 'sell' ? 'DBUSDC' : 'SUI'}
+              </p>
+              <p>
+                Nhận tối thiểu:{' '}
+                <strong>
+                  {formatUnits(currentReview.quote.minimum, side === 'sell' ? 6 : 9)}{' '}
+                  {side === 'sell' ? 'DBUSDC' : 'SUI'}
+                </strong>
+              </p>
+              <p>
+                DEEP cấp cho phí: {formatUnits(currentReview.quote.deepFee, 6)} DEEP (phần dư trả về
+                ví).
+              </p>
+              <p>
+                Gas mô phỏng: {formatUnits(currentReview.prepared.gasEstimate, 9)} SUI · Giới hạn
+                gas: {formatUnits(GAS_BUDGET, 9)} SUI
+              </p>
+              <p className="mono address">Người nhận: {currentReview.quote.owner}</p>
+              <p>
+                {fresh
+                  ? `Quote còn ${Math.ceil((currentReview.quote.expiresAt - now) / 1000)} giây`
+                  : 'Quote hết hạn. Lấy quote mới.'}
+              </p>
+              <button onClick={submit} disabled={!fresh || busy || !supported || !!unresolved}>
+                Xác nhận & ký trong ví
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+      {(view === 'all' || view === 'orders') && (
+        <LimitOrders tracker={tracker} version={marketVersion} now={now} />
+      )}
+      {record && (view === 'all' || view === 'trade' || view === 'orders') && (
         <section className="panel full-width" aria-label="Giao dịch gần nhất" aria-live="polite">
           <h2>Giao dịch gần nhất · Testnet</h2>
           {record.action && <p>{record.action}</p>}

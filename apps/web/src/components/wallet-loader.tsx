@@ -1,12 +1,13 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import type { TradeDeskView } from './trade-desk';
 
 const WalletApp = dynamic(() => import('./wallet-app'), {
   ssr: false,
   loading: () => <p role="status">Đang tải ví…</p>,
 });
 
-export function WalletLoader() {
-  return <WalletApp />;
+export function WalletLoader({ view }: { view: TradeDeskView }) {
+  return <WalletApp view={view} />;
 }
