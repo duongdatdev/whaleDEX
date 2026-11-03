@@ -235,6 +235,14 @@ summary:focus-visible,
 .trading-workspace .table-scroll table {
   min-width: 540px;
 }
+.trading-workspace .orders-table {
+  min-width: 840px;
+}
+.trading-workspace .order-id {
+  display: inline-block;
+  max-width: 160px;
+  font-size: 12px;
+}
 .trading-workspace caption {
   text-align: left;
   padding-bottom: var(--space-3);

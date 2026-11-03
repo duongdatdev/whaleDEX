@@ -15,6 +15,7 @@ import {
 } from '../lib/deepbook-orders';
 import type { TradingTransaction } from './use-trading-transaction';
 import { LimitOrderForm } from './limit-order-form';
+import { OpenOrders } from './open-orders';
 
 export function LimitOrders({
   tracker,
@@ -297,6 +298,14 @@ function TradingAccountDesk({
               account={data}
               tracker={tracker}
               now={now}
+            />
+            <OpenOrders
+              key={data.manager}
+              owner={owner}
+              manager={data.manager}
+              version={data.updatedAt}
+              now={now}
+              tracker={tracker}
             />
           </>
         )
