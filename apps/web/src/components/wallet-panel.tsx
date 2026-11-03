@@ -10,7 +10,7 @@ export function WalletPanel() {
   const client = useCurrentClient();
   const network = useCurrentNetwork();
   return (
-    <section className="panel" aria-label="Ví Sui">
+    <section id="wallet" className="panel wallet-panel" aria-label="Ví Sui">
       <div className="row">
         <h2>Ví của bạn</h2>
         <ConnectButton />

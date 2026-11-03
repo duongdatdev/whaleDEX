@@ -30,8 +30,8 @@ export function LimitOrders({
   const client = useCurrentClient();
   if (!account || !account.chains.includes('sui:testnet') || client.network !== 'testnet')
     return (
-      <section className="panel full-width">
-        <h2>Lệnh giới hạn</h2>
+      <section id="limit-order" className="panel full-width">
+        <h2 id="limit-heading">Lệnh giới hạn</h2>
         <p>Kết nối ví Sui Testnet để tạo tài khoản giao dịch và đặt lệnh.</p>
       </section>
     );
