@@ -21,6 +21,14 @@ export default function Home() {
           </Link>
           <p className="home-note">Sui Testnet · Token thử nghiệm, không có giá trị tiền thật.</p>
         </section>
+        <section className="home-pages">
+          <nav aria-label="Các khu vực WhaleDEX">
+            <Link href="/trade">Giao dịch</Link>
+            <Link href="/markets">Thị trường</Link>
+            <Link href="/orders">Lệnh của tôi</Link>
+            <Link href="/help">Hướng dẫn</Link>
+          </nav>
+        </section>
       </main>
     </SiteLayout>
   );

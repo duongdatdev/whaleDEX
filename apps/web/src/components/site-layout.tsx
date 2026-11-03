@@ -9,13 +9,15 @@ const pages = [
 
 export function SiteLayout({
   active,
+  terminal = false,
   children,
 }: {
   active?: (typeof pages)[number]['id'];
+  terminal?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="app-shell">
+    <div className={`app-shell${terminal ? ' trade-shell' : ''}`}>
       <a className="skip-link" href="#main-content">
         Chuyển đến nội dung chính
       </a>

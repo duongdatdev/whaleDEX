@@ -46,6 +46,7 @@ export function TradeDesk({
   const lock = useRef(false);
   const request = useRef(0);
   const [now, setNow] = useState(() => Date.now());
+  const marketPanel = useRef<HTMLDetailsElement>(null);
   const tracker = useTradingTransaction(() => {
     request.current++;
     setReview(undefined);
@@ -54,10 +55,21 @@ export function TradeDesk({
   });
   const { record, checking, unresolved } = tracker;
   const busy = preparing || tracker.busy;
+  const MarketContainer = view === 'terminal' ? 'details' : 'section';
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    if (!marketPanel.current || typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia('(max-width: 820px)');
+    const setMarketOpen = () => {
+      if (marketPanel.current) marketPanel.current.open = !query.matches;
+    };
+    setMarketOpen();
+    query.addEventListener('change', setMarketOpen);
+    return () => query.removeEventListener('change', setMarketOpen);
   }, []);
   useEffect(() => {
     let previousAccount = kit.stores.$connection.get().account;
@@ -144,103 +156,12 @@ export function TradeDesk({
 
   return (
     <>
-      {(view === 'all' || view === 'terminal' || view === 'markets') && (
-        <section
-          id="markets"
-          className={`panel ${view === 'terminal' ? 'terminal-market' : ''}`}
-          aria-labelledby="market-heading"
-        >
-          <div className="row">
-            <h2 id="market-heading">SUI / DBUSDC</h2>
-            <button onClick={() => setMarketVersion((value) => value + 1)}>
-              Làm mới thị trường
-            </button>
-          </div>
-          <p>
-            DeepBookV3 · Testnet ·{' '}
-            <a
-              href={`https://suiscan.xyz/testnet/object/${MARKET.pool}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Pool đã đối chiếu SDK ↗
-            </a>
-          </p>
-          {view === 'terminal' && market && !marketError && (
-            <div className="market-summary" aria-label="Giá tốt nhất từ sổ lệnh">
-              <span>
-                Mua tốt nhất <strong>{market.book.bid_prices[0] ?? '—'}</strong>
-              </span>
-              <span>
-                Bán tốt nhất <strong>{market.book.ask_prices[0] ?? '—'}</strong>
-              </span>
-            </div>
-          )}
-          {marketError ? (
-            <p role="alert">Không đọc được thị trường. Dữ liệu cũ không dùng để giao dịch.</p>
-          ) : !market ? (
-            <p role="status">Đang xác minh pool và tải sổ lệnh…</p>
-          ) : (
-            <>
-              <p>
-                Cập nhật {Math.max(0, Math.floor((now - market.updatedAt) / 1000))} giây trước{' '}
-                {now - market.updatedAt > 30_000 ? '· Dữ liệu cũ, hãy làm mới' : ''}
-              </p>
-              {view === 'terminal' && <MarketDepthChart market={market} />}
-              <div className="book-grid">
-                {(['bid', 'ask'] as const).map((kind) => (
-                  <div key={kind} className={`book-side book-${kind}`}>
-                    <h3>{kind === 'bid' ? 'Bên mua' : 'Bên bán'}</h3>
-                    {market.book[`${kind}_prices`].length === 0 ? (
-                      <p>Chưa có thanh khoản.</p>
-                    ) : (
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Giá (DBUSDC)</th>
-                            <th>Số lượng (SUI)</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {market.book[`${kind}_prices`].map((price, index) => (
-                            <tr key={index}>
-                              <td>{price}</td>
-                              <td>{market.book[`${kind}_quantities`][index]}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )}
-                  </div>
-                ))}
-              </div>
-              <p>
-                Lot size: {market.params.lotSize} SUI · Minimum size: {market.params.minSize} SUI
-              </p>
-            </>
-          )}
-          <details>
-            <summary>Coin type được phép</summary>
-            {[MARKET.base, MARKET.quote, MARKET.fee].map((coin) => (
-              <p className="mono address" key={coin.symbol}>
-                {coin.symbol}: {coin.type}
-              </p>
-            ))}
-          </details>
-        </section>
-      )}
       {(view === 'all' || view === 'terminal' || view === 'trade') && (
         <section
           id="swap"
           className={`panel ${view === 'terminal' ? 'terminal-order-form' : ''}`}
           aria-labelledby="swap-heading"
         >
-          {view === 'terminal' && (
-            <nav className="order-type-tabs" aria-label="Loại giao dịch">
-              <span aria-current="page">Swap</span>
-              <a href="/orders">Limit / Post-only</a>
-            </nav>
-          )}
           <h2 id="swap-heading">Đổi token</h2>
           <p>Swap qua sổ lệnh DeepBook. Phí giao dịch trả bằng DEEP Testnet; cần SUI để trả gas.</p>
           <div className="trade-form">
@@ -336,7 +257,11 @@ export function TradeDesk({
       )}
       {record &&
         (view === 'all' || view === 'terminal' || view === 'trade' || view === 'orders') && (
-          <section className="panel full-width" aria-label="Giao dịch gần nhất" aria-live="polite">
+          <section
+            className={`panel full-width ${view === 'terminal' ? 'terminal-status' : ''}`}
+            aria-label="Giao dịch gần nhất"
+            aria-live="polite"
+          >
             <h2>Giao dịch gần nhất · Testnet</h2>
             {record.action && <p>{record.action}</p>}
             <p>{TX_STATUS[record.status]}</p>
@@ -376,6 +301,115 @@ export function TradeDesk({
             )}
           </section>
         )}
+      {(view === 'all' || view === 'terminal' || view === 'markets') && (
+        <MarketContainer
+          id="markets"
+          ref={view === 'terminal' ? marketPanel : undefined}
+          className={`panel ${view === 'terminal' ? 'terminal-market' : ''}`}
+          aria-labelledby="market-heading"
+        >
+          {view === 'terminal' && <summary>Sổ lệnh và độ sâu · SUI / DBUSDC</summary>}
+          <div className={view === 'terminal' ? 'terminal-market-content' : undefined}>
+            <div className="row">
+              <h2 id="market-heading">SUI / DBUSDC</h2>
+              <button onClick={() => setMarketVersion((value) => value + 1)}>
+                Làm mới thị trường
+              </button>
+            </div>
+            <p>
+              DeepBookV3 · Testnet ·{' '}
+              <a
+                href={`https://suiscan.xyz/testnet/object/${MARKET.pool}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Pool đã đối chiếu SDK ↗
+              </a>
+            </p>
+            {view === 'terminal' && market && !marketError && (
+              <div className="market-summary" aria-label="Giá tốt nhất từ sổ lệnh">
+                <span>
+                  Mua tốt nhất <strong>{market.book.bid_prices[0] ?? '—'}</strong>
+                </span>
+                <span>
+                  Bán tốt nhất <strong>{market.book.ask_prices[0] ?? '—'}</strong>
+                </span>
+              </div>
+            )}
+            {marketError ? (
+              <p role="alert">Không đọc được thị trường. Dữ liệu cũ không dùng để giao dịch.</p>
+            ) : !market ? (
+              <p role="status">Đang xác minh pool và tải sổ lệnh…</p>
+            ) : (
+              <p>
+                Cập nhật {Math.max(0, Math.floor((now - market.updatedAt) / 1000))} giây trước{' '}
+                {now - market.updatedAt > 30_000 ? '· Dữ liệu cũ, hãy làm mới' : ''}
+              </p>
+            )}
+            <div className={view === 'terminal' ? 'terminal-market-data' : undefined}>
+              {market && !marketError && (
+                <>
+                  {view === 'markets' && <MarketDepthChart market={market} />}
+                  <div className="book-grid">
+                    {(['bid', 'ask'] as const).map((kind) => (
+                      <div key={kind} className={`book-side book-${kind}`}>
+                        <h3>{kind === 'bid' ? 'Bên mua' : 'Bên bán'}</h3>
+                        {market.book[`${kind}_prices`].length === 0 ? (
+                          <p>Chưa có thanh khoản.</p>
+                        ) : (
+                          <table>
+                            <thead>
+                              <tr>
+                                <th>Giá (DBUSDC)</th>
+                                <th>Số lượng (SUI)</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {market.book[`${kind}_prices`].map((price, index) => (
+                                <tr key={index}>
+                                  <td>{price}</td>
+                                  <td>{market.book[`${kind}_quantities`][index]}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  <p>
+                    Lot size: {market.params.lotSize} SUI · Minimum size: {market.params.minSize}{' '}
+                    SUI
+                  </p>
+                </>
+              )}
+              {view === 'terminal' && (
+                <section className="terminal-depth" aria-label="Độ sâu sổ lệnh">
+                  {marketError ? (
+                    <p role="status">
+                      Độ sâu chưa sẵn sàng. Dùng nút làm mới thị trường để thử lại.
+                    </p>
+                  ) : !market ? (
+                    <p role="status">Đang tải độ sâu sổ lệnh…</p>
+                  ) : market.book.bid_prices.length + market.book.ask_prices.length === 0 ? (
+                    <p role="status">Chưa có thanh khoản để dựng đồ thị độ sâu.</p>
+                  ) : (
+                    <MarketDepthChart market={market} />
+                  )}
+                </section>
+              )}
+            </div>
+            <details>
+              <summary>Coin type được phép</summary>
+              {[MARKET.base, MARKET.quote, MARKET.fee].map((coin) => (
+                <p className="mono address" key={coin.symbol}>
+                  {coin.symbol}: {coin.type}
+                </p>
+              ))}
+            </details>
+          </div>
+        </MarketContainer>
+      )}
     </>
   );
 }
