@@ -1,158 +1,102 @@
 'use client';
+
+import { useEffect, useState } from 'react';
+import { advanceDemoMarket, demoBook, demoTickMs, startDemoMarket } from '../lib/demo-spot-market';
+import { SpotCandlestickChart } from './spot-candlestick-chart';
 import { SpotFundingHint, type FundingShortfall } from './spot-funding-hint';
-import { useState } from 'react';
-const closes = [
-  1.12, 1.15, 1.13, 1.18, 1.16, 1.21, 1.19, 1.17, 1.24, 1.26, 1.22, 1.28, 1.25, 1.31, 1.29, 1.27,
-  1.33, 1.3, 1.35, 1.32, 1.28, 1.34, 1.39, 1.36, 1.4, 1.37, 1.43, 1.41, 1.38, 1.45, 1.42, 1.48,
-  1.44, 1.47, 1.43, 1.5, 1.46, 1.52, 1.49, 1.55,
-];
 
-const tape = [
-  { time: '14:36:08', price: '1.5500', size: '42.80', side: 'buy' },
-  { time: '14:35:52', price: '1.4900', size: '18.25', side: 'sell' },
-  { time: '14:35:31', price: '1.5200', size: '63.10', side: 'buy' },
-] as const;
-
-const width = 720;
-const height = 280;
-const left = 52;
-const right = 12;
-const top = 14;
-const chartHeight = 208;
-const volumeHeight = 34;
-const min = Math.min(...closes) - 0.04;
-const max = Math.max(...closes) + 0.04;
-const slot = (width - left - right) / closes.length;
-const y = (price: number) => top + ((max - price) / (max - min)) * chartHeight;
+const demoTime = new Intl.DateTimeFormat('vi-VN', {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  timeZone: 'Asia/Ho_Chi_Minh',
+});
+const demoPrice = new Intl.NumberFormat('vi-VN', {
+  minimumFractionDigits: 4,
+  maximumFractionDigits: 4,
+});
+const demoSize = new Intl.NumberFormat('vi-VN', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
 
 export function DemoMarketChart() {
+  const [market, setMarket] = useState(startDemoMarket);
+  const [paused, setPaused] = useState(false);
   const [shortfall, setShortfall] = useState<FundingShortfall | ''>('');
-  const [range, setRange] = useState('40');
   const [preview, setPreview] = useState<{
     side: string;
     type: string;
     quantity: string;
     price: string;
   }>();
+
+  useEffect(() => {
+    if (paused) return;
+    const timer = window.setInterval(() => setMarket(advanceDemoMarket), demoTickMs);
+    return () => window.clearInterval(timer);
+  }, [paused]);
+
+  const last = market.trades[0]!;
+  const asks = demoBook(market, 'sell');
+  const bids = demoBook(market, 'buy');
+  const priceClass = last.side === 'buy' ? 'spot-bid' : 'spot-ask';
+
   return (
     <div className="spot-demo">
-      <section className="spot-history demo-book" aria-labelledby="demo-book-title">
-        <h2 id="demo-book-title">Sổ lệnh mẫu</h2>
-        <table>
+      <section className="panel demo-book" aria-labelledby="demo-book-title">
+        <div className="spot-panel-header">
+          <h2 id="demo-book-title">Sổ lệnh</h2>
+          <span>Demo</span>
+        </div>
+        <table className="spot-trades demo-orderbook" aria-label="Sổ lệnh giả lập">
           <thead>
             <tr>
-              <th>Chiều</th>
-              <th>Giá (DBUSDC)</th>
-              <th>Số lượng (SUI)</th>
+              <th scope="col">Giá (DBUSDC)</th>
+              <th scope="col">SL (SUI)</th>
             </tr>
           </thead>
+          <tbody aria-label="Lệnh bán mẫu">
+            {asks
+              .slice()
+              .reverse()
+              .map((level, index) => (
+                <tr key={index} className="demo-ask-level">
+                  <td className="spot-ask">{demoPrice.format(level.price)}</td>
+                  <td>{demoSize.format(level.size)}</td>
+                </tr>
+              ))}
+          </tbody>
           <tbody>
             <tr>
-              <td>Bán</td>
-              <td>1.5600</td>
-              <td>32.50</td>
-            </tr>
-            <tr>
-              <td>Bán</td>
-              <td>1.5550</td>
-              <td>51.75</td>
-            </tr>
-            <tr>
-              <td>Mua</td>
-              <td>1.5450</td>
-              <td>47.30</td>
-            </tr>
-            <tr>
-              <td>Mua</td>
-              <td>1.5400</td>
-              <td>75.00</td>
+              <td colSpan={2} className="demo-book-last">
+                <strong className={priceClass}>{demoPrice.format(last.price)}</strong>
+                <span>Giá khớp mẫu</span>
+              </td>
             </tr>
           </tbody>
+          <tbody aria-label="Lệnh mua mẫu">
+            {bids.map((level, index) => (
+              <tr key={index} className="demo-bid-level">
+                <td className="spot-bid">{demoPrice.format(level.price)}</td>
+                <td>{demoSize.format(level.size)}</td>
+              </tr>
+            ))}
+          </tbody>
         </table>
-        <h3>Tài sản mẫu</h3>
-        <p>100 SUI · 500 DBUSDC · 10 DEEP</p>
       </section>
       <section className="panel terminal-chart-panel" aria-labelledby="demo-chart-title">
-        <div className="terminal-panel-heading">
-          <div>
-            <h2 id="demo-chart-title">Biểu đồ giá</h2>
-            <p>Nến 1 ngày · minh họa giao diện</p>
-          </div>
-          <span className="demo-badge">DEMO · dữ liệu giả lập</span>
+        <div className="spot-panel-header">
+          <h2 id="demo-chart-title">Biểu đồ SUI / DBUSDC</h2>
+          <strong className="demo-badge">DEMO · Dữ liệu giả lập</strong>
         </div>
-        <label>
-          Khoảng hiển thị{' '}
-          <select value={range} onChange={(event) => setRange(event.target.value)}>
-            <option value="40">40 ngày</option>
-            <option value="20">20 ngày</option>
-            <option value="10">10 ngày</option>
-          </select>
-        </label>
-        <figure className="demo-chart">
-          <svg
-            viewBox={`0 0 ${width} ${height}`}
-            role="img"
-            aria-label="Biểu đồ nến dùng dữ liệu giả lập để minh họa giao diện; không phải giá hoặc lịch sử on-chain."
-          >
-            {[0, 1, 2, 3].map((line) => {
-              const yPos = top + (chartHeight / 3) * line;
-              const price = max - ((max - min) / 3) * line;
-              return (
-                <g key={line}>
-                  <line
-                    className="demo-grid-line"
-                    x1={left}
-                    x2={width - right}
-                    y1={yPos}
-                    y2={yPos}
-                  />
-                  <text className="demo-axis-label" x={left - 7} y={yPos + 4} textAnchor="end">
-                    {price.toFixed(3)}
-                  </text>
-                </g>
-              );
-            })}
-            {closes.map((close, index) => {
-              const first = closes.length - Number(range);
-              if (index < first) return null;
-              const previous = closes[index - 1] ?? close - 0.02;
-              const open = previous + (index % 3 === 0 ? 0.012 : index % 3 === 1 ? -0.008 : 0.004);
-              const high = Math.max(open, close) + 0.014 + (index % 4) * 0.003;
-              const low = Math.min(open, close) - 0.013 - (index % 3) * 0.003;
-              const rising = close >= open;
-              const x = left + ((index - first + 0.5) * slot * closes.length) / Number(range);
-              const bodyTop = Math.min(y(open), y(close));
-              const bodyHeight = Math.max(2, Math.abs(y(open) - y(close)));
-              const volume = 8 + ((index * 17) % 25);
-              return (
-                <g key={index} className={rising ? 'demo-candle-up' : 'demo-candle-down'}>
-                  <line x1={x} x2={x} y1={y(high)} y2={y(low)} />
-                  <rect x={x - 3.2} y={bodyTop} width="6.4" height={bodyHeight} />
-                  <rect
-                    className="demo-volume-bar"
-                    x={x - 3.2}
-                    y={height - volume}
-                    width="6.4"
-                    height={volume - 2}
-                  />
-                </g>
-              );
-            })}
-            <line
-              className="demo-volume-line"
-              x1={left}
-              x2={width - right}
-              y1={height - volumeHeight}
-              y2={height - volumeHeight}
-            />
-            <text className="demo-axis-label" x={left} y={height - 2}>
-              Dữ liệu minh họa
-            </text>
-            <text className="demo-axis-label" x={width - right} y={height - 2} textAnchor="end">
-              Không phải giá thật
-            </text>
-          </svg>
-        </figure>
+        <div className="spot-chart-toolbar demo-chart-toolbar">
+          <span>Nến 1 phút · Đồng hồ mô phỏng UTC+7</span>
+          <button type="button" onClick={() => setPaused((previous) => !previous)}>
+            {paused ? 'Tiếp tục mô phỏng' : 'Tạm dừng mô phỏng'}
+          </button>
+        </div>
+        <SpotCandlestickChart candles={market.candles} lastTradeId={last.id} demo />
       </section>
       <section className="spot-history demo-ticket" aria-labelledby="demo-order-title">
         <h2 id="demo-order-title">Thử đặt lệnh Spot</h2>
@@ -227,35 +171,54 @@ export function DemoMarketChart() {
           </p>
         )}
       </section>
-      <aside className="terminal-market-rail demo-rail" aria-label="Thị trường mẫu">
+
+      <aside className="terminal-market-rail demo-rail" aria-label="Thị trường giả lập">
         <section className="panel">
-          <h2>Thị trường mẫu</h2>
+          <h2>Thị trường Demo</h2>
           <div className="spot-market-row">
             <strong>SUI / DBUSDC</strong>
-            <span>Demo</span>
+            <span className={priceClass}>{demoPrice.format(last.price)}</span>
           </div>
+          <dl className="ticket-summary">
+            <div>
+              <dt>Mua tốt nhất</dt>
+              <dd className="spot-bid">{demoPrice.format(bids[0]!.price)}</dd>
+            </div>
+            <div>
+              <dt>Bán tốt nhất</dt>
+              <dd className="spot-ask">{demoPrice.format(asks[0]!.price)}</dd>
+            </div>
+          </dl>
         </section>
         <section className="panel">
-          {' '}
-          <div className="demo-tape">
-            <div className="terminal-panel-heading">
-              <h3>Khớp gần đây</h3>
-              <span className="demo-badge">DEMO</span>
-            </div>
-            <div className="demo-tape-head" aria-hidden="true">
-              <span>Giá (DBUSDC)</span>
-              <span>Số lượng (SUI)</span>
-              <span>Giờ</span>
-            </div>
-            {tape.map((trade) => (
-              <div className="demo-tape-row" key={trade.time}>
-                <span className={`demo-tape-price ${trade.side}`}>{trade.price}</span>
-                <span>{trade.size}</span>
-                <time>{trade.time}</time>
-              </div>
-            ))}
-            <p>Toàn bộ bảng này là dữ liệu giả lập, không phản ánh lệnh trên DeepBook.</p>
+          <div className="spot-panel-header">
+            <h2>Khớp gần đây</h2>
+            <span>Demo</span>
           </div>
+          <table className="spot-trades" aria-label="Lượt khớp giả lập">
+            <thead>
+              <tr>
+                <th scope="col">Giá (DBUSDC)</th>
+                <th scope="col">SL (SUI)</th>
+                <th scope="col">Giờ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {market.trades.map((trade) => (
+                <tr key={trade.id} className="spot-new-fill">
+                  <td className={trade.side === 'buy' ? 'spot-bid' : 'spot-ask'}>
+                    {demoPrice.format(trade.price)}
+                  </td>
+                  <td>{demoSize.format(trade.size)}</td>
+                  <td>
+                    <time dateTime={new Date(trade.time).toISOString()}>
+                      {demoTime.format(trade.time)}
+                    </time>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </section>
       </aside>
     </div>

@@ -348,10 +348,57 @@
   margin-top: 0;
 }
 
-.terminal :global(.demo-tape) {
+.terminal :global(.spot-demo .spot-panel-header h2) {
   margin: 0;
-  padding: 0;
+}
+
+.terminal :global(.demo-chart-toolbar) {
+  justify-content: space-between;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.terminal :global(.demo-chart-toolbar button) {
   border: 0;
+  padding: 4px 8px;
+  min-height: 44px;
+  background: transparent;
+  color: var(--color-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.terminal :global(.demo-chart-toolbar button:hover) {
+  background: var(--color-surface-raised);
+}
+
+.terminal :global(.demo-orderbook .demo-book-last) {
+  padding: 9px 4px;
+  border-block: 1px solid var(--color-border);
+  font-size: 16px;
+}
+
+.terminal :global(.demo-book-last span) {
+  display: inline-block;
+  margin-inline-start: 8px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+.terminal :global(.demo-ask-level) {
+  background: color-mix(in srgb, var(--color-sell) 4%, transparent);
+}
+
+.terminal :global(.demo-bid-level) {
+  background: color-mix(in srgb, var(--color-buy) 4%, transparent);
+}
+
+.terminal :global(.demo-rail .spot-market-row .spot-bid) {
+  color: var(--color-buy);
+}
+
+.terminal :global(.demo-rail .spot-market-row .spot-ask) {
+  color: var(--color-sell);
 }
 
 .layout :global(.spot-jumps) {
@@ -388,6 +435,9 @@
   .terminal :global(.spot-demo) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'form' 'book' 'depth' 'orders' 'status' 'rail';
+  }
+  .terminal :global(.spot-demo) {
+    grid-template-areas: 'depth' 'book' 'rail' 'form';
   }
   .layout :global(.spot-jumps) {
     display: flex;
