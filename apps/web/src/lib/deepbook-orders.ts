@@ -1,4 +1,11 @@
-import { Account, deepbook, testnetPackageIds } from '@mysten/deepbook-v3';
+import {
+  Account,
+  deepbook,
+  Order,
+  OrderType,
+  SelfMatchingOptions,
+  testnetPackageIds,
+} from '@mysten/deepbook-v3';
 import { bcs } from '@mysten/sui/bcs';
 import type { SuiGrpcClient } from '@mysten/sui/grpc';
 import { coinWithBalance, Transaction } from '@mysten/sui/transactions';
@@ -150,7 +157,7 @@ export async function prepareTradingTransaction(
   const bytes = await tx.build({ client });
   const result = await client.core.simulateTransaction({
     transaction: bytes,
-    include: { effects: true },
+    include: { effects: true, commandResults: true },
   });
   if (result.FailedTransaction || !result.Transaction.effects)
     throw new Error('Mô phỏng thất bại. Làm mới số dư, kiểm tra điều kiện lệnh và thử lại.');
@@ -165,7 +172,137 @@ export async function prepareTradingTransaction(
     action,
     gasEstimate: gasEstimate > 0n ? gasEstimate : 0n,
     expiresAt: Date.now() + QUOTE_TTL,
+    commandResults: result.commandResults,
   };
+}
+
+// DeepBook prices use 1e9 * quote scalar / base scalar: SUI/DBUSDC has six decimals.
+export const PRICE_DECIMALS = 6;
+export type LimitOrderInput = {
+  side: 'buy' | 'sell';
+  price: string;
+  quantity: string;
+  postOnly: boolean;
+  hours: 1 | 24 | 168;
+};
+export type LimitOrderIntent = {
+  owner: string;
+  manager: string;
+  side: 'buy' | 'sell';
+  price: bigint;
+  quantity: bigint;
+  postOnly: boolean;
+  expiration: number;
+  clientOrderId: string;
+};
+export type BookRules = { tick: bigint; lot: bigint; minimum: bigint };
+
+export function validateLimitOrder(input: LimitOrderInput, rules: BookRules) {
+  const price = parseUnits(input.price, PRICE_DECIMALS);
+  const quantity = parseUnits(input.quantity, MARKET.base.decimals);
+  if (
+    !['buy', 'sell'].includes(input.side) ||
+    ![1, 24, 168].includes(input.hours) ||
+    typeof input.postOnly !== 'boolean'
+  )
+    throw new Error('Chiều lệnh, loại lệnh hoặc thời hạn không hợp lệ.');
+  if (price >= 1n << 63n || rules.tick <= 0n || price % rules.tick !== 0n)
+    throw new Error('Giá không khớp tick size hoặc vượt giới hạn DeepBook.');
+  if (rules.lot <= 0n || quantity < rules.minimum || quantity % rules.lot !== 0n)
+    throw new Error('Số lượng không khớp lot size hoặc nhỏ hơn minimum size.');
+  const quoteAmount = (price * quantity + 999999999n) / 1000000000n;
+  if (quoteAmount <= 0n || quoteAmount > 18446744073709551615n)
+    throw new Error('Giá trị lệnh DBUSDC ngoài giới hạn.');
+  return { price, quantity, quoteAmount };
+}
+
+export function buildLimitOrder(client: SuiGrpcClient, intent: LimitOrderIntent) {
+  const db = adapter(client, intent.owner, intent.manager);
+  const tx = new Transaction();
+  tx.setSender(intent.owner);
+  tx.setGasBudget(GAS_BUDGET);
+  tx.add(
+    db.deepBook.placeLimitOrder({
+      poolKey: MARKET.key,
+      balanceManagerKey: MANAGER_KEY,
+      clientOrderId: intent.clientOrderId,
+      price: intent.price,
+      quantity: intent.quantity,
+      isBid: intent.side === 'buy',
+      expiration: intent.expiration,
+      orderType: intent.postOnly ? OrderType.POST_ONLY : OrderType.NO_RESTRICTION,
+      selfMatchingOption: SelfMatchingOptions.CANCEL_TAKER,
+      payWithDeep: true,
+    }),
+  );
+  // Inspect the simulated resting order: POST_ONLY can succeed as a transaction without placing an order.
+  if (intent.postOnly) tx.add(db.deepBook.getAccountOrderDetails(MARKET.key, MANAGER_KEY));
+  return tx;
+}
+
+export async function prepareLimitOrder(
+  client: SuiGrpcClient,
+  owner: string,
+  manager: string,
+  input: LimitOrderInput,
+) {
+  const account = await readTradingAccount(client, owner, manager);
+  const db = adapter(client, owner, manager);
+  const tx = new Transaction();
+  tx.setSender(owner);
+  tx.add(db.deepBook.poolBookParams(MARKET.key));
+  const rulesResult = await simulateReads(client, tx);
+  const params = rulesResult[0]!.returnValues.map((v) => BigInt(bcs.U64.parse(v.bcs)));
+  const rules = { tick: params[0]!, lot: params[1]!, minimum: params[2]! };
+  const { price, quantity, quoteAmount } = validateLimitOrder(input, rules);
+  const feesTx = new Transaction();
+  feesTx.setSender(owner);
+  feesTx.add(db.deepBook.getOrderDeepRequired(MARKET.key, quantity, price));
+  const fees = (await simulateReads(client, feesTx))[0]!.returnValues.map((v) =>
+    BigInt(bcs.U64.parse(v.bcs)),
+  );
+  const deepFee = input.postOnly ? fees[1]! : fees[0]! > fees[1]! ? fees[0]! : fees[1]!;
+  const inputBalance = input.side === 'buy' ? account.available.DBUSDC : account.available.SUI;
+  if (inputBalance < (input.side === 'buy' ? quoteAmount : quantity))
+    throw new Error(
+      'Thiếu tiền khả dụng trong BalanceManager. Nạp token hoặc rút phần đã quyết toán trước.',
+    );
+  if (account.available.DEEP < deepFee)
+    throw new Error('Thiếu DEEP trong BalanceManager để dự phòng phí. Nạp thêm DEEP.');
+  const intent: LimitOrderIntent = {
+    owner,
+    manager,
+    side: input.side,
+    price,
+    quantity,
+    postOnly: input.postOnly,
+    expiration: Date.now() + input.hours * 3600000,
+    clientOrderId: crypto.getRandomValues(new BigUint64Array(1))[0]!.toString(),
+  };
+  const prepared = await prepareTradingTransaction(
+    client,
+    owner,
+    buildLimitOrder(client, intent),
+    `${input.side === 'buy' ? 'Mua' : 'Bán'} SUI · ${input.postOnly ? 'Post-only' : 'Limit'}`,
+  );
+  if (input.postOnly) {
+    const value = prepared.commandResults?.at(-1)?.returnValues[0];
+    if (
+      !value ||
+      !bcs
+        .vector(Order)
+        .parse(value.bcs)
+        .some(
+          (order) =>
+            order.client_order_id === intent.clientOrderId &&
+            normalizeSuiAddress(order.balance_manager_id) === normalizeSuiAddress(manager),
+        )
+    )
+      throw new Error(
+        'Post-only không tạo lệnh chờ trong mô phỏng. Giá có thể khớp ngay hoặc trùng lệnh của bạn; hãy đổi giá.',
+      );
+  }
+  return { ...prepared, intent, rules, quoteAmount, deepFee };
 }
 
 export async function prepareAccountAction(

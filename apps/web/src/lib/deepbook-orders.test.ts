@@ -1,12 +1,162 @@
-import { Account } from '@mysten/deepbook-v3';
+import { Account, Order } from '@mysten/deepbook-v3';
+import { Transaction } from '@mysten/sui/transactions';
 import { bcs } from '@mysten/sui/bcs';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { describe, expect, it, vi } from 'vitest';
 import { MARKET } from './deepbook';
-import { buildAccountAction, prepareAccountAction, readTradingAccount } from './deepbook-orders';
+import {
+  buildAccountAction,
+  prepareAccountAction,
+  readTradingAccount,
+  validateLimitOrder,
+  buildLimitOrder,
+  prepareLimitOrder,
+} from './deepbook-orders';
 
 const owner = `0x${'1'.repeat(64)}`;
 const manager = `0x${'2'.repeat(64)}`;
+
+describe('limit order constraints', () => {
+  const rules = { tick: 1000n, lot: 100000000n, minimum: 1000000000n };
+  const input = {
+    side: 'buy' as const,
+    price: '1.001',
+    quantity: '1.1',
+    postOnly: false,
+    hours: 24 as const,
+  };
+  it('scales prices and quantities exactly and rounds quote requirements up', () => {
+    expect(validateLimitOrder(input, rules)).toEqual({
+      price: 1001000n,
+      quantity: 1100000000n,
+      quoteAmount: 1101100n,
+    });
+    expect(
+      validateLimitOrder(
+        { ...input, price: '0.000001', quantity: '1.000000001' },
+        { tick: 1n, lot: 1n, minimum: 1n },
+      ).quoteAmount,
+    ).toBe(2n);
+    expect(
+      validateLimitOrder({ ...input, quantity: '9007199.254740993' }, { ...rules, lot: 1n })
+        .quantity,
+    ).toBe(9007199254740993n);
+  });
+  it.each([
+    { price: '1.0001' },
+    { price: '0' },
+    { quantity: '0.9' },
+    { quantity: '1.01' },
+    { quantity: '1.0000000001' },
+  ])('rejects invalid tick, lot, minimum or precision: %j', (patch) => {
+    expect(() => validateLimitOrder({ ...input, ...patch }, rules)).toThrow();
+  });
+  it.each([false, true])(
+    'builds exact limit arguments with post-only=%s and prevents self matching',
+    (postOnly) => {
+      const { client } = fixture();
+      const data = buildLimitOrder(client, {
+        owner,
+        manager,
+        side: 'buy',
+        price: 1001000n,
+        quantity: 9007199254740993n,
+        postOnly,
+        expiration: 1900000000000,
+        clientOrderId: '9007199254740994',
+      }).getData();
+      const call = data.commands.find(
+        (c) => c.MoveCall?.function === 'place_limit_order',
+      )!.MoveCall!;
+      const value = (index: number) =>
+        data.inputs[(call.arguments[index] as { Input: number }).Input]!.Pure!.bytes;
+      expect(value(3)).toBe(bcs.U64.serialize(9007199254740994n).toBase64());
+      expect(value(4)).toBe(bcs.U8.serialize(postOnly ? 3 : 0).toBase64());
+      expect(value(5)).toBe(bcs.U8.serialize(1).toBase64());
+      expect(value(6)).toBe(bcs.U64.serialize(1001000n).toBase64());
+      expect(value(7)).toBe(bcs.U64.serialize(9007199254740993n).toBase64());
+      expect(value(10)).toBe(bcs.U64.serialize(1900000000000n).toBase64());
+    },
+  );
+  it('rejects insufficient manager funds before requesting a signature', async () => {
+    const { client, simulate, registry, ownership } = fixture();
+    simulate
+      .mockResolvedValueOnce(registry)
+      .mockResolvedValueOnce(ownership)
+      .mockResolvedValueOnce(result([[{ bcs: bcs.bool().serialize(false).toBytes() }]]))
+      .mockResolvedValueOnce(result([[u64(0n)], [u64(0n)], [u64(0n)]]))
+      .mockResolvedValueOnce(result([[u64(1000n), u64(100000000n), u64(1000000000n)]]))
+      .mockResolvedValueOnce(result([[u64(10n), u64(5n)]]));
+    await expect(prepareLimitOrder(client, owner, manager, input)).rejects.toThrow(
+      'Thiếu tiền khả dụng',
+    );
+  });
+  it.each([false, true])(
+    'requires a simulated resting order for post-only: resting=%s',
+    async (resting) => {
+      const { client, simulate, registry, ownership } = fixture();
+      const build = vi.spyOn(Transaction.prototype, 'build').mockResolvedValue(new Uint8Array([1]));
+      const parsed = new Transaction();
+      vi.spyOn(parsed, 'getDigest').mockResolvedValue('A'.repeat(44));
+      const from = vi.spyOn(Transaction, 'from').mockReturnValue(parsed);
+      const random = vi.spyOn(crypto, 'getRandomValues').mockImplementation(((
+        array: BigUint64Array,
+      ) => {
+        array[0] = 123n;
+        return array;
+      }) as typeof crypto.getRandomValues);
+      try {
+        const order = {
+          balance_manager_id: manager,
+          order_id: '1',
+          client_order_id: '123',
+          quantity: '1100000000',
+          filled_quantity: '0',
+          fee_is_deep: true,
+          order_deep_price: { asset_is_base: true, deep_per_asset: '1' },
+          epoch: '1',
+          status: 0,
+          expire_timestamp: '1900000000000',
+        };
+        simulate
+          .mockResolvedValueOnce(registry)
+          .mockResolvedValueOnce(ownership)
+          .mockResolvedValueOnce(result([[{ bcs: bcs.bool().serialize(false).toBytes() }]]))
+          .mockResolvedValueOnce(
+            result([[u64(999999999999n)], [u64(999999999999n)], [u64(999999999999n)]]),
+          )
+          .mockResolvedValueOnce(result([[u64(1000n), u64(100000000n), u64(1000000000n)]]))
+          .mockResolvedValueOnce(result([[u64(10n), u64(5n)]]))
+          .mockResolvedValueOnce({
+            Transaction: {
+              effects: {
+                gasUsed: { computationCost: '10', storageCost: '20', storageRebate: '5' },
+              },
+            },
+            commandResults: [
+              {
+                returnValues: [
+                  {
+                    bcs: bcs
+                      .vector(Order)
+                      .serialize(resting ? [order] : [])
+                      .toBytes(),
+                  },
+                ],
+              },
+            ],
+          } as never);
+        const promise = prepareLimitOrder(client, owner, manager, { ...input, postOnly: true });
+        if (resting) expect((await promise).deepFee).toBe(5n);
+        else await expect(promise).rejects.toThrow('Post-only không tạo lệnh');
+      } finally {
+        build.mockRestore();
+        from.mockRestore();
+        random.mockRestore();
+      }
+    },
+  );
+});
 const u64 = (value: bigint) => ({ bcs: bcs.U64.serialize(value).toBytes() });
 const result = (values: { bcs: Uint8Array }[][]) =>
   ({ Transaction: {}, commandResults: values.map((returnValues) => ({ returnValues })) }) as never;
