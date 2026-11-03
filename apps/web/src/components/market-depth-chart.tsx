@@ -107,6 +107,9 @@ export function MarketDepthChart({ market }: { market: MarketSnapshot }) {
         role="img"
         aria-label="Đồ thị độ sâu từ các mức giá trong sổ lệnh hiện tại"
       >
+        {[24, 56, 89].map((y) => (
+          <line key={y} className="depth-gridline" x1="16" x2="384" y1={y} y2={y} />
+        ))}
         <path className="depth-axis" d="M 16 122 H 384" />
         {bidPaths && (
           <>
