@@ -1,0 +1,166 @@
+'use client';
+
+import { useEffect, useState, type ReactNode } from 'react';
+import { spotIntervals, type SpotInterval, type SpotMarketData } from '../lib/spot-market-data';
+import { SpotCandlestickChart, spotNumber } from './spot-candlestick-chart';
+
+const refreshMs = 5_000;
+const tradeTime = new Intl.DateTimeFormat('vi-VN', {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  timeZone: 'Asia/Ho_Chi_Minh',
+});
+
+export function SpotMarketPanels({ depth, market }: { depth: ReactNode; market: ReactNode }) {
+  const [interval, setInterval] = useState<SpotInterval>('1d');
+  const [showDepth, setShowDepth] = useState(false);
+  const [snapshot, setSnapshot] = useState<SpotMarketData & { interval: SpotInterval }>();
+  const [status, setStatus] = useState<SpotMarketData & { interval: SpotInterval }>();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+
+    async function refresh() {
+      let data: SpotMarketData = { candles: null, trades: null };
+      try {
+        const response = await fetch(`/api/spot-market?interval=${interval}`, {
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
+        });
+        if (response.ok) data = await response.json();
+      } catch {
+        // Preserve the previous series through transient fetch and indexer errors.
+      }
+      if (controller.signal.aborted) return;
+      setStatus({ ...data, interval });
+      setSnapshot((previous) => ({
+        interval,
+        candles: data.candles ?? (previous?.interval === interval ? previous.candles : null),
+        trades: data.trades ?? previous?.trades ?? null,
+      }));
+      timer = setTimeout(refresh, refreshMs);
+    }
+
+    void refresh();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [interval]);
+
+  const candles = snapshot?.interval === interval ? snapshot.candles : null;
+  const trades = snapshot?.trades;
+  const candleStatus = status?.interval === interval ? status : undefined;
+
+  return (
+    <>
+      <section id="depth" className="panel terminal-depth" aria-label="Biểu đồ thị trường">
+        <div className="spot-panel-header">
+          <h2>Biểu đồ SUI / DBUSDC</h2>
+          <span>DeepBook Testnet</span>
+        </div>
+        <div className="spot-chart-toolbar">
+          <div className="spot-chart-controls" role="group" aria-label="Loại biểu đồ">
+            <button type="button" aria-pressed={!showDepth} onClick={() => setShowDepth(false)}>
+              Nến
+            </button>
+            <button type="button" aria-pressed={showDepth} onClick={() => setShowDepth(true)}>
+              Độ sâu
+            </button>
+          </div>
+          {!showDepth && (
+            <div className="spot-chart-controls" role="group" aria-label="Khung thời gian">
+              {spotIntervals.map((period) => (
+                <button
+                  key={period}
+                  type="button"
+                  aria-pressed={interval === period}
+                  onClick={() => setInterval(period)}
+                >
+                  {period}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        {showDepth ? (
+          depth
+        ) : (
+          <>
+            {candles?.length ? (
+              <SpotCandlestickChart candles={candles} />
+            ) : (
+              <p className="spot-chart-empty">
+                {!candleStatus
+                  ? 'Đang tải biểu đồ nến…'
+                  : candleStatus.candles
+                    ? 'Chưa có giao dịch trong khung dữ liệu này.'
+                    : 'Chưa tải được biểu đồ nến.'}
+              </p>
+            )}
+            <p className="spot-feed-note" role="status">
+              {candleStatus && !candleStatus.candles
+                ? 'Mất kết nối nguồn nến · Đang thử lại'
+                : 'Tự làm mới mỗi 5 giây'}
+              {Boolean(candles?.length) && ' · Chỉ hiện các kỳ có giao dịch · UTC+7'}
+            </p>
+          </>
+        )}
+      </section>
+      <aside className="terminal-market-rail" aria-label="Thông tin thị trường">
+        {market}
+        <section className="panel">
+          <h2>Khớp gần đây</h2>
+          {trades?.length ? (
+            <table className="spot-trades">
+              <thead>
+                <tr>
+                  <th scope="col">Giá</th>
+                  <th scope="col">SL (SUI)</th>
+                  <th scope="col">Giờ</th>
+                </tr>
+              </thead>
+              <tbody>
+                {trades.map((trade) => (
+                  <tr key={trade.id}>
+                    <td
+                      className={trade.side === 'buy' ? 'spot-bid' : 'spot-ask'}
+                      aria-label={`${trade.side === 'buy' ? 'Mua' : 'Bán'} ${spotNumber.format(trade.price)} DBUSDC`}
+                    >
+                      {spotNumber.format(trade.price)}
+                    </td>
+                    <td>{spotNumber.format(trade.size)}</td>
+                    <td>
+                      <time
+                        dateTime={new Date(trade.time).toISOString()}
+                        title={new Date(trade.time).toLocaleString('vi-VN', {
+                          timeZone: 'Asia/Ho_Chi_Minh',
+                        })}
+                      >
+                        {tradeTime.format(trade.time)}
+                      </time>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className="data-empty">
+              {!status
+                ? 'Đang tải lượt khớp…'
+                : trades
+                  ? 'Chưa có lượt khớp.'
+                  : 'Chưa tải được lượt khớp.'}
+            </p>
+          )}
+          {status && !status.trades && (
+            <p className="spot-feed-note" role="status">
+              Mất kết nối nguồn khớp · Đang thử lại
+            </p>
+          )}
+        </section>
+      </aside>
+    </>
+  );
+}
