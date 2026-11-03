@@ -3,8 +3,7 @@ import type { ReactNode } from 'react';
 
 const pages = [
   { href: '/trade', label: 'Giao dịch', id: 'trade' },
-  { href: '/markets', label: 'Thị trường', id: 'markets' },
-  { href: '/orders', label: 'Lệnh của tôi', id: 'orders' },
+  { href: '/assets', label: 'Tài sản', id: 'assets' },
   { href: '/help', label: 'Hướng dẫn', id: 'help' },
 ] as const;
 
@@ -28,10 +27,12 @@ export function SiteLayout({
         <div className="container header-inner">
           <Link className="brand-group" href="/" aria-label="Trang chủ WhaleDEX">
             <span className="brand-monogram" aria-hidden="true">
-              W
+              <svg viewBox="0 0 36 20" focusable="false">
+                <path d="M1 11c5 0 5-7 10-7s5 12 10 12 5-8 10-8h4" />
+                <circle cx="34" cy="8" r="1.5" />
+              </svg>
             </span>
             <span className="brand-name">WhaleDEX</span>
-            <span className="network-label">Sui Testnet</span>
           </Link>
           <nav className="primary-nav" aria-label="Điều hướng chính">
             {pages.map((page) => (
@@ -46,7 +47,7 @@ export function SiteLayout({
             ))}
           </nav>
           <Link className="btn btn-header" href="/trade#wallet">
-            Ví Sui
+            Kết nối ví
           </Link>
         </div>
       </header>
@@ -55,7 +56,7 @@ export function SiteLayout({
         <div className="container footer-inner">
           <div>
             <div className="footer-brand">WhaleDEX</div>
-            <p>Sàn giao dịch spot không lưu ký trên Sui Testnet.</p>
+            <p>Spot DEX không lưu ký trên Sui Testnet, chạy trên sổ lệnh DeepBookV3.</p>
           </div>
           <div className="footer-links">
             {pages.map((page) => (
