@@ -1,0 +1,342 @@
+'use client';
+
+import { useCurrentAccount, useCurrentClient, useDAppKit } from '@mysten/dapp-kit-react';
+import { useEffect, useRef, useState } from 'react';
+import { formatUnits } from '../lib/amounts';
+import { GAS_BUDGET } from '../lib/deepbook';
+import {
+  prepareAccountAction,
+  readManagerIds,
+  readTradingAccount,
+  TRADING_COINS,
+  type AccountAction,
+  type TradingAccount,
+  type TradingCoin,
+} from '../lib/deepbook-orders';
+import type { TradingTransaction } from './use-trading-transaction';
+
+export function LimitOrders({
+  tracker,
+  version,
+  now,
+}: {
+  tracker: TradingTransaction;
+  version: number;
+  now: number;
+}) {
+  const account = useCurrentAccount();
+  const client = useCurrentClient();
+  if (!account || !account.chains.includes('sui:testnet') || client.network !== 'testnet')
+    return (
+      <section className="panel full-width">
+        <h2>Lệnh giới hạn</h2>
+        <p>Kết nối ví Sui Testnet để tạo tài khoản giao dịch và đặt lệnh.</p>
+      </section>
+    );
+  return (
+    <TradingAccountDesk
+      key={`${account.address}:${client.network}`}
+      owner={account.address}
+      tracker={tracker}
+      version={version}
+      now={now}
+    />
+  );
+}
+
+function TradingAccountDesk({
+  owner,
+  tracker,
+  version,
+  now,
+}: {
+  owner: string;
+  tracker: TradingTransaction;
+  version: number;
+  now: number;
+}) {
+  const client = useCurrentClient();
+  const kit = useDAppKit();
+  const [ids, setIds] = useState<string[]>();
+  const [manager, setManager] = useState('');
+  const [data, setData] = useState<TradingAccount>();
+  const [refresh, setRefresh] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [kind, setKind] = useState<'deposit' | 'withdraw'>('deposit');
+  const [coin, setCoin] = useState<TradingCoin>('SUI');
+  const [amount, setAmount] = useState('');
+  const [message, setMessage] = useState('');
+  const [preparing, setPreparing] = useState(false);
+  const [review, setReview] = useState<{
+    prepared: Awaited<ReturnType<typeof prepareAccountAction>>;
+    action: AccountAction;
+  }>();
+  const request = useRef(0);
+  const lock = useRef(false);
+  const busy = preparing || tracker.busy || tracker.unresolved;
+
+  function invalidate() {
+    request.current++;
+    setReview(undefined);
+    setMessage('');
+  }
+  useEffect(() => {
+    let previous = kit.stores.$connection.get().account;
+    return kit.stores.$connection.subscribe(({ account }) => {
+      if (previous === account) return;
+      previous = account;
+      request.current++;
+      setReview(undefined);
+    });
+  }, [kit]);
+  useEffect(() => {
+    let active = true;
+    const generation = request;
+    (async () => {
+      setLoading(true);
+      setLoadError(false);
+      setReview(undefined);
+      try {
+        const managers = await readManagerIds(client, owner);
+        const selected = managers.includes(manager) ? manager : (managers[0] ?? '');
+        const account = selected ? await readTradingAccount(client, owner, selected) : undefined;
+        if (active) {
+          setIds(managers);
+          setData(account);
+        }
+      } catch {
+        if (active) setLoadError(true);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+      generation.current++;
+    };
+  }, [client, owner, manager, refresh, version]);
+
+  async function preview(action: AccountAction) {
+    if (lock.current || busy) return;
+    lock.current = true;
+    setPreparing(true);
+    invalidate();
+    const id = request.current;
+    try {
+      const prepared = await prepareAccountAction(client, owner, action);
+      if (request.current === id && kit.stores.$connection.get().account?.address === owner)
+        setReview({ prepared, action });
+    } catch (error) {
+      if (request.current === id)
+        setMessage(
+          error instanceof Error && !/https?:/.test(error.message)
+            ? error.message
+            : 'Không thể chuẩn bị giao dịch. Làm mới và thử lại.',
+        );
+    } finally {
+      lock.current = false;
+      setPreparing(false);
+    }
+  }
+  async function sign() {
+    if (!review || lock.current || busy) return;
+    lock.current = true;
+    try {
+      await tracker.execute(review.prepared);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Không thể yêu cầu ký.');
+    } finally {
+      setReview(undefined);
+      lock.current = false;
+    }
+  }
+
+  return (
+    <section className="panel full-width" aria-labelledby="account-heading">
+      <div className="row">
+        <h2 id="account-heading">Tài khoản giao dịch</h2>
+        <button
+          disabled={loading || preparing || tracker.busy}
+          onClick={() => {
+            invalidate();
+            setRefresh((n) => n + 1);
+          }}
+        >
+          Làm mới tài khoản
+        </button>
+      </div>
+      <p>
+        BalanceManager giữ tài sản đặt lệnh trên DeepBook. Bạn kiểm soát nạp và rút bằng ví cá nhân.
+      </p>
+      {loading ? (
+        <p role="status">Đang đọc tài khoản on-chain…</p>
+      ) : loadError ? (
+        <p role="alert">Không đọc được tài khoản. Hãy làm mới trước khi giao dịch.</p>
+      ) : ids?.length === 0 ? (
+        <>
+          <p>Ví chưa có BalanceManager đã đăng ký. Tạo tài khoản rồi nạp token để đặt lệnh.</p>
+          <p>
+            <button disabled={busy} onClick={() => preview({ kind: 'create' })}>
+              Xem lại tạo tài khoản
+            </button>
+          </p>
+        </>
+      ) : (
+        data && (
+          <>
+            <label className="manager-picker">
+              BalanceManager
+              <select
+                value={data.manager}
+                disabled={busy}
+                onChange={(e) => {
+                  invalidate();
+                  setData(undefined);
+                  setManager(e.target.value);
+                }}
+              >
+                {ids?.map((id) => (
+                  <option key={id} value={id}>
+                    {id}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="mono address">Manager ID: {data.manager}</p>
+            <p>
+              Cập nhật {Math.max(0, Math.floor((now - data.updatedAt) / 1000))} giây trước
+              {now - data.updatedAt > 30000 ? ' · Dữ liệu cũ, hãy làm mới.' : ''}. Số dư khóa và
+              quyết toán bên dưới thuộc SUI/DBUSDC.
+            </p>
+            <div className="table-scroll" role="region" aria-label="Số dư tài khoản" tabIndex={0}>
+              <table>
+                <caption>Số dư ví và DeepBook</caption>
+                <thead>
+                  <tr>
+                    <th>Token</th>
+                    <th>Trong ví</th>
+                    <th>Khả dụng</th>
+                    <th>Đang khóa</th>
+                    <th>Đã quyết toán</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {TRADING_COINS.map((coin, index) => (
+                    <tr key={coin.symbol}>
+                      <th scope="row">{coin.symbol}</th>
+                      <td>{formatUnits(data.wallet[index]!, coin.decimals)}</td>
+                      <td>{formatUnits(data.available[coin.symbol], coin.decimals)}</td>
+                      <td>{formatUnits(data.locked[coin.symbol], coin.decimals)}</td>
+                      <td>{formatUnits(data.settled[coin.symbol], coin.decimals)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p>
+              Khả dụng là tiền trong Manager; đã quyết toán là tiền tại pool, được thu về Manager
+              khi rút. Tài sản đang khóa cần hủy lệnh trước khi rút.
+            </p>
+            <form
+              className="trade-form account-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                preview({ kind, manager: data.manager, coin, amount });
+              }}
+            >
+              <label>
+                Thao tác tài sản
+                <select
+                  value={kind}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setKind(e.target.value as typeof kind);
+                    invalidate();
+                  }}
+                >
+                  <option value="deposit">Nạp vào tài khoản</option>
+                  <option value="withdraw">Rút về ví</option>
+                </select>
+              </label>
+              <label>
+                Token nạp/rút
+                <select
+                  value={coin}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setCoin(e.target.value as TradingCoin);
+                    invalidate();
+                  }}
+                >
+                  {TRADING_COINS.map((coin) => (
+                    <option key={coin.symbol}>{coin.symbol}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Số lượng nạp/rút
+                <input
+                  inputMode="decimal"
+                  value={amount}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setAmount(e.target.value);
+                    invalidate();
+                  }}
+                  required
+                />
+              </label>
+              <button disabled={busy || !amount}>
+                Xem lại {kind === 'deposit' ? 'nạp' : 'rút'} token
+              </button>
+            </form>
+          </>
+        )
+      )}
+      {message && <p role="alert">{message}</p>}
+      {review && (
+        <div className="review" aria-label="Xem lại thao tác tài khoản">
+          <h3>{review.prepared.action} · Sui Testnet</h3>
+          {review.action.kind !== 'create' && (
+            <>
+              <p className="mono address">Manager ID: {review.action.manager}</p>
+              <p>
+                {review.action.kind === 'deposit' ? 'Nạp' : 'Rút'}: {review.action.amount}{' '}
+                {review.action.coin}
+              </p>
+              <p className="mono address">
+                Coin type:{' '}
+                {
+                  TRADING_COINS.find(
+                    (coin) => review.action.kind !== 'create' && coin.symbol === review.action.coin,
+                  )?.type
+                }
+              </p>
+            </>
+          )}
+          <p className="mono address">
+            {review.action.kind === 'withdraw' ? 'Ví nhận' : 'Ví sở hữu'}: {owner}
+          </p>
+          <p>
+            Gas mô phỏng: {formatUnits(review.prepared.gasEstimate, 9)} SUI · Giới hạn gas:{' '}
+            {formatUnits(GAS_BUDGET, 9)} SUI. Không có phí giao dịch sổ lệnh cho thao tác này.
+          </p>
+          <p>
+            {now < review.prepared.expiresAt
+              ? 'Kiểm tra thông tin trước khi mở ví ký.'
+              : 'Bản xem lại hết hạn. Chuẩn bị giao dịch mới.'}
+          </p>
+          <div className="row">
+            <button disabled={busy || now >= review.prepared.expiresAt} onClick={sign}>
+              Xác nhận thao tác & ký
+            </button>
+            <button disabled={preparing || tracker.busy} onClick={invalidate}>
+              Đóng bản xem lại
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

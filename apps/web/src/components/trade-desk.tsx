@@ -16,6 +16,7 @@ import {
 } from '../lib/deepbook';
 
 import { TX_STATUS, useTradingTransaction } from './use-trading-transaction';
+import { LimitOrders } from './limit-orders';
 
 export function TradeDesk({ onConfirmed }: { onConfirmed: () => void }) {
   const account = useCurrentAccount();
@@ -32,15 +33,18 @@ export function TradeDesk({ onConfirmed }: { onConfirmed: () => void }) {
     prepared: Awaited<ReturnType<typeof prepareSwap>>;
   }>();
   const [message, setMessage] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [preparing, setBusy] = useState(false);
   const lock = useRef(false);
   const request = useRef(0);
   const [now, setNow] = useState(() => Date.now());
   const tracker = useTradingTransaction(() => {
+    request.current++;
+    setReview(undefined);
     onConfirmed();
     setMarketVersion((value) => value + 1);
   });
   const { record, checking, unresolved } = tracker;
+  const busy = preparing || tracker.busy;
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -83,7 +87,7 @@ export function TradeDesk({ onConfirmed }: { onConfirmed: () => void }) {
     setMessage('');
   }
   async function preview() {
-    if (!account || !supported || lock.current || unresolved) return;
+    if (!account || !supported || lock.current || unresolved || tracker.busy) return;
     lock.current = true;
     setBusy(true);
     setMessage('');
@@ -287,9 +291,11 @@ export function TradeDesk({ onConfirmed }: { onConfirmed: () => void }) {
           </div>
         )}
       </section>
+      <LimitOrders tracker={tracker} version={marketVersion} now={now} />
       {record && (
-        <section className="panel" aria-label="Giao dịch gần nhất" aria-live="polite">
+        <section className="panel full-width" aria-label="Giao dịch gần nhất" aria-live="polite">
           <h2>Giao dịch gần nhất · Testnet</h2>
+          {record.action && <p>{record.action}</p>}
           <p>{TX_STATUS[record.status]}</p>
           <p className="mono address">Ví: {record.owner}</p>
           <a
