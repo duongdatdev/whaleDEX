@@ -12,9 +12,14 @@ const guides = [
       'Post-only chỉ đặt lệnh khi lệnh có thể nằm chờ trên sổ lệnh. Nếu giá có thể khớp ngay, giao dịch sẽ bị từ chối thay vì khớp.',
   },
   {
+    question: 'Số dư trong ví và tài khoản giao dịch khác nhau thế nào?',
+    answer:
+      'Số dư trong ví vẫn thuộc quyền kiểm soát của ví. Tài sản nạp vào BalanceManager nằm trong tài khoản giao dịch on-chain cho đến khi bạn rút; số dư khả dụng, đã khóa và đã quyết toán có thể khác nhau.',
+  },
+  {
     question: 'Tôi cần làm gì trước khi ký?',
     answer:
-      'Kiểm tra mạng, chiều mua hoặc bán, giá, số lượng và phần xem lại trong ví. Chỉ xác nhận giao dịch bạn chủ động tạo.',
+      'Kiểm tra mạng Sui Testnet, chiều mua hoặc bán, số lượng, mức nhận tối thiểu, phí và phần xem lại trong ví. Chỉ xác nhận giao dịch bạn chủ động tạo; trạng thái đã gửi khác với đã xác nhận on-chain.',
   },
 ] as const;
 
@@ -23,8 +28,8 @@ export default function HelpPage() {
     <SiteLayout active="help">
       <main id="main-content" className="container app-page help-page">
         <PageHeading
-          title="Hướng dẫn & an toàn"
-          description="Thông tin nhanh trước khi giao dịch trên Testnet."
+          title="Hướng dẫn"
+          description="Cách dùng WhaleDEX trên Sui Testnet và kiểm tra giao dịch trước khi ký."
         />
         <div className="faq-list">
           {guides.map((guide) => (

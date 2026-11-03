@@ -18,9 +18,8 @@ const jetBrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'WhaleDEX | Spot DEX trên Sui Testnet',
-  description:
-    'Giao diện thử nghiệm cho Spot DEX không lưu ký trên Sui Testnet, sử dụng sổ lệnh DeepBookV3.',
+  title: 'WhaleDEX · Sui Testnet',
+  description: 'Spot DEX không lưu ký trên Sui Testnet, dùng sổ lệnh DeepBookV3.',
   keywords: ['WhaleDEX', 'Sui', 'DeepBookV3', 'DEX', 'Spot', 'Testnet', 'Crypto'],
 };
 
