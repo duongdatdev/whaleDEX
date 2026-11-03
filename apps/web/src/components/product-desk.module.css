@@ -92,3 +92,70 @@
     padding: 12px 16px;
   }
 }
+.heading,
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.heading h2 {
+  margin: 0;
+}
+.heading a {
+  color: var(--color-primary);
+}
+.toolbar {
+  align-items: end;
+  justify-content: start;
+  margin-block: 20px;
+}
+.toolbar select {
+  min-height: 44px;
+  padding: 8px;
+  font: inherit;
+  background: var(--color-background);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-strong);
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 12px;
+}
+.cards article {
+  padding: 20px;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+}
+.cards h3 {
+  margin: 0 0 16px;
+}
+.cards dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--color-border);
+  padding-block: 8px;
+}
+.cards dt,
+.news small {
+  color: var(--color-text-muted);
+}
+.cards dd {
+  margin: 0;
+  text-align: end;
+}
+.news details {
+  border-top: 1px solid var(--color-border);
+  padding-block: 16px;
+}
+.news summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.news small {
+  margin-inline: 8px 16px;
+  font-weight: 400;
+}

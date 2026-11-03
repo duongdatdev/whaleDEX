@@ -16,8 +16,16 @@ const previewLinks = productPreviews.map(({ slug, title }) => ({
   id: slug,
   label: title,
 }));
-const primaryLinks = [pages[0], previewLinks[0]!, pages[3], ...previewLinks.slice(1, 6)];
-const moreLinks = [pages[1], pages[2], ...previewLinks.slice(6), pages[4]];
+const productLinks = new Map(previewLinks.map((page) => [page.id, page]));
+const primaryLinks = [pages[0], pages[1], productLinks.get('outcomes')!, pages[3]];
+const exploreLinks = ['leaderboard', 'vaults', 'earn', 'staking'].map((id) =>
+  productLinks.get(id)!,
+);
+const moreLinks = [
+  pages[2],
+  ...['explorer', 'referrals', 'subAccounts', 'announcements'].map((id) => productLinks.get(id)!),
+  pages[4],
+];
 
 export function SiteLayout({
   active,
@@ -63,6 +71,20 @@ export function SiteLayout({
                 {page.label}
               </Link>
             ))}
+            <button type="button" className="nav-more" popoverTarget="explore-menu">
+              Khám phá ▾
+            </button>
+            <div popover="auto" id="explore-menu" className="tools-menu">
+              {exploreLinks.map((page) => (
+                <Link
+                  key={page.id}
+                  href={page.href}
+                  aria-current={active === page.id ? 'page' : undefined}
+                >
+                  {page.label}
+                </Link>
+              ))}
+            </div>
             <button type="button" className="nav-more" popoverTarget="tools-menu">
               Thêm ▾
             </button>
