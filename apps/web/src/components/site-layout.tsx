@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { WalletControlLoader } from './wallet-control-loader';
 
 const pages = [
   { href: '/trade', label: 'Giao dịch', id: 'trade' },
@@ -48,9 +49,7 @@ export function SiteLayout({
               </Link>
             ))}
           </nav>
-          <Link className="btn btn-header" href="/trade#wallet">
-            Kết nối ví
-          </Link>
+          <WalletControlLoader />
         </div>
       </header>
       {children}

@@ -14,7 +14,7 @@ export default function AssetsPage() {
           <a href="#balances" aria-current="page">
             Số dư
           </a>
-          <Link href="/orders">Tài khoản &amp; lệnh</Link>
+          <Link href="/orders#account-heading">Tài khoản &amp; lệnh</Link>
           <a href="#activity">Hoạt động</a>
         </nav>
         <section id="balances" className="asset-section" aria-labelledby="balances-title">

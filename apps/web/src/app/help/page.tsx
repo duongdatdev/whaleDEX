@@ -43,6 +43,39 @@ export default function HelpPage() {
               <p>{guide.answer}</p>
             </details>
           ))}
+          <details id="get-testnet-tokens" className="faq-item">
+            <summary>
+              <span>Nhận token Sui Testnet ở đâu?</span>
+              <span className="faq-symbol" aria-hidden="true">
+                +
+              </span>
+            </summary>
+            <p>
+              Dùng Sui Faucet để nhận SUI trả gas. DBUSDC và DEEP không có faucet công khai; bạn có
+              thể tự mở form yêu cầu token của DeepBook Testnet. Form chỉ mở khi bạn nhấn liên kết.
+            </p>
+            <p>
+              <a href="https://faucet.sui.io/?network=testnet" target="_blank" rel="noreferrer">
+                Sui Faucet ↗
+              </a>
+              {' · '}
+              <a href="https://tally.so/r/Xx102L" target="_blank" rel="noreferrer">
+                Form yêu cầu DBUSDC và DEEP ↗
+              </a>
+              {' · '}
+              <a
+                href="https://www.docs.sui.io/onchain-finance/deepbook/deepbookv3/fees-and-funding"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Hướng dẫn funding DeepBook ↗
+              </a>
+            </p>
+            <p>
+              Không nhập seed phrase hoặc private key vào form. Việc cấp token có thể không tức
+              thời.
+            </p>
+          </details>
         </div>
       </main>
     </SiteLayout>

@@ -18,15 +18,18 @@ import {
 import { TX_STATUS, useTradingTransaction } from './use-trading-transaction';
 import { LimitOrders } from './limit-orders';
 import { MarketDepthChart } from './market-depth-chart';
+import { SwapBalanceSummary } from './swap-balance-summary';
 
 export type TradeDeskView = 'all' | 'terminal' | 'trade' | 'markets' | 'orders';
 
 export function TradeDesk({
   onConfirmed,
   view = 'all',
+  balanceVersion = 0,
 }: {
   onConfirmed: () => void;
   view?: TradeDeskView;
+  balanceVersion?: number;
 }) {
   const account = useCurrentAccount();
   const client = useCurrentClient();
@@ -164,6 +167,15 @@ export function TradeDesk({
         >
           <h2 id="swap-heading">Đổi token</h2>
           <p>Swap qua sổ lệnh DeepBook. Phí giao dịch trả bằng DEEP Testnet; cần SUI để trả gas.</p>
+          <SwapBalanceSummary
+            key={`${client.network}:${supported ? account?.address : 'disconnected'}`}
+            client={client}
+            owner={supported ? account?.address : undefined}
+            side={side}
+            amount={amount}
+            refreshVersion={balanceVersion}
+            review={currentReview ? { quote: currentReview.quote } : undefined}
+          />
           <div className="trade-form">
             <label>
               Chiều giao dịch
