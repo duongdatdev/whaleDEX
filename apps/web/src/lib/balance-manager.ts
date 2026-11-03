@@ -2,9 +2,9 @@ import { deepbook, testnetPackageIds } from '@mysten/deepbook-v3';
 import { bcs } from '@mysten/sui/bcs';
 import type { SuiClientTypes } from '@mysten/sui/client';
 import type { SuiGrpcClient } from '@mysten/sui/grpc';
-import { Transaction } from '@mysten/sui/transactions';
+import { coinWithBalance, Transaction } from '@mysten/sui/transactions';
 import { isValidSuiAddress, normalizeSuiAddress, normalizeStructTag } from '@mysten/sui/utils';
-import { assertTestnet } from './deepbook';
+import { assertTestnet, GAS_BUDGET, MARKET } from './deepbook';
 
 const MANAGER_KEY = 'WHALEDEX_ACCOUNT';
 
@@ -23,6 +23,14 @@ const capabilityTypes = {
   },
 } as const;
 
+const balanceManagerCoinTypes = {
+  SUI: MARKET.base.type,
+  DBUSDC: MARKET.quote.type,
+  DEEP: MARKET.fee.type,
+} as const;
+const MAX_U64 = (1n << 64n) - 1n;
+const SUI_COIN_TYPE = balanceManagerCoinTypes.SUI;
+
 export type BalanceManagerCapability = keyof typeof capabilityTypes;
 export type VerifiedBalanceManager = {
   id: string;
@@ -35,6 +43,17 @@ export type VerifiedManagerCapability = {
   managerId: string;
   owner: string;
   kind: BalanceManagerCapability;
+};
+export type BalanceManagerCoinKey = keyof typeof balanceManagerCoinTypes;
+export type PreparedBalanceManagerOperation = {
+  transaction: Transaction;
+  digest: string;
+  gasEstimate: bigint;
+  action: 'deposit' | 'withdraw';
+  owner: string;
+  managerId: string;
+  coinKey: BalanceManagerCoinKey;
+  amount: bigint;
 };
 
 type BalanceManagerExecutionResult = {
@@ -195,6 +214,170 @@ export async function verifyBalanceManager(
   const account = normalizeOwner(owner);
   const packageOriginalId = await verifyTestnetPackage(client);
   return verifyBalanceManagerWithPackage(client, account, managerId, packageOriginalId);
+}
+
+function getBalanceManagerCoinType(coinKey: BalanceManagerCoinKey) {
+  const coinType = balanceManagerCoinTypes[coinKey];
+  if (!coinType) throw new Error('Coin chưa được cho phép nạp/rút trên Testnet.');
+  return coinType;
+}
+
+function assertU64Amount(amount: bigint) {
+  if (typeof amount !== 'bigint' || amount <= 0n || amount > MAX_U64) {
+    throw new Error('Số lượng phải là bigint dương trong giới hạn u64.');
+  }
+}
+
+async function simulateBalanceManagerOperation(
+  client: SuiGrpcClient,
+  transaction: Transaction,
+  operation: 'deposit' | 'withdraw',
+  owner: string,
+  managerId: string,
+  coinKey: BalanceManagerCoinKey,
+  amount: bigint,
+): Promise<PreparedBalanceManagerOperation> {
+  const bytes = await transaction.build({ client });
+  const result = await client.core.simulateTransaction({
+    transaction: bytes,
+    include: { effects: true },
+  });
+  if (result.$kind === 'FailedTransaction') {
+    throw new Error(
+      `Mô phỏng ${operation === 'deposit' ? 'nạp' : 'rút'} thất bại; chưa thể yêu cầu ký.`,
+    );
+  }
+  const costs = result.Transaction.effects?.gasUsed;
+  if (!costs) throw new Error('Không đọc được ước tính gas của giao dịch.');
+  const gasCost =
+    BigInt(costs.computationCost) + BigInt(costs.storageCost) - BigInt(costs.storageRebate);
+  const prepared = Transaction.from(bytes);
+  return {
+    transaction: prepared,
+    digest: await prepared.getDigest(),
+    gasEstimate: gasCost > 0n ? gasCost : 0n,
+    action: operation,
+    owner,
+    managerId,
+    coinKey,
+    amount,
+  };
+}
+
+async function readManagerCoinBalance(
+  client: SuiGrpcClient,
+  owner: string,
+  managerId: string,
+  coinType: string,
+) {
+  const transaction = new Transaction();
+  transaction.setSender(owner);
+  transaction.moveCall({
+    target: `${testnetPackageIds.DEEPBOOK_PACKAGE_ID}::balance_manager::balance`,
+    typeArguments: [coinType],
+    arguments: [transaction.object(managerId)],
+  });
+  const result = await client.core.simulateTransaction({
+    transaction,
+    include: { commandResults: true },
+  });
+  if (result.$kind === 'FailedTransaction') {
+    throw new Error('Không đọc được số dư coin trong BalanceManager.');
+  }
+  const value = result.commandResults?.[0]?.returnValues?.[0]?.bcs;
+  if (!value) throw new Error('DeepBook không trả số dư BalanceManager hợp lệ.');
+  return bcs.U64.parse(value);
+}
+
+/** Prepare, balance-check, and simulate a wallet-signed deposit using raw u64 units. */
+export async function prepareBalanceManagerDeposit(
+  client: SuiGrpcClient,
+  owner: string,
+  managerId: string,
+  coinKey: BalanceManagerCoinKey,
+  amount: bigint,
+) {
+  assertU64Amount(amount);
+  const account = normalizeOwner(owner);
+  const coinType = getBalanceManagerCoinType(coinKey);
+  const manager = await verifyBalanceManager(client, account, managerId);
+  const [{ balance: coinBalance }, gasBalance] = await Promise.all([
+    client.core.getBalance({ owner: account, coinType }),
+    coinType === SUI_COIN_TYPE
+      ? Promise.resolve(null)
+      : client.core.getBalance({ owner: account, coinType: SUI_COIN_TYPE }),
+  ]);
+  const availableCoin = BigInt(coinBalance.balance);
+  const availableGas = gasBalance ? BigInt(gasBalance.balance.balance) : availableCoin;
+  if (availableCoin < amount) throw new Error('Ví không đủ số dư coin để nạp vào BalanceManager.');
+  if (
+    availableGas < GAS_BUDGET ||
+    (coinType === SUI_COIN_TYPE && availableGas < amount + GAS_BUDGET)
+  ) {
+    throw new Error('Thiếu SUI dự phòng gas (0,1 SUI), tính cả lượng SUI cần nạp nếu có.');
+  }
+
+  const transaction = new Transaction();
+  transaction.setSender(account);
+  transaction.setGasBudget(GAS_BUDGET);
+  const coin = transaction.add(coinWithBalance({ type: coinType, balance: amount }));
+  transaction.moveCall({
+    target: `${testnetPackageIds.DEEPBOOK_PACKAGE_ID}::balance_manager::deposit`,
+    typeArguments: [coinType],
+    arguments: [transaction.object(manager.id), coin],
+  });
+  return simulateBalanceManagerOperation(
+    client,
+    transaction,
+    'deposit',
+    account,
+    manager.id,
+    coinKey,
+    amount,
+  );
+}
+
+/** Prepare a simulated withdrawal; the only permitted recipient is the verified owner. */
+export async function prepareBalanceManagerWithdrawal(
+  client: SuiGrpcClient,
+  owner: string,
+  managerId: string,
+  coinKey: BalanceManagerCoinKey,
+  amount: bigint,
+) {
+  assertU64Amount(amount);
+  const account = normalizeOwner(owner);
+  const coinType = getBalanceManagerCoinType(coinKey);
+  const manager = await verifyBalanceManager(client, account, managerId);
+  const [availableGas, managerBalance] = await Promise.all([
+    client.core.getBalance({ owner: account, coinType: SUI_COIN_TYPE }),
+    readManagerCoinBalance(client, account, manager.id, coinType),
+  ]);
+  if (BigInt(availableGas.balance.balance) < GAS_BUDGET) {
+    throw new Error('Thiếu SUI dự phòng gas (0,1 SUI).');
+  }
+  if (BigInt(managerBalance) < amount) {
+    throw new Error('BalanceManager không có đủ số dư có thể rút; lệnh có thể đang khóa tài sản.');
+  }
+
+  const transaction = new Transaction();
+  transaction.setSender(account);
+  transaction.setGasBudget(GAS_BUDGET);
+  const coin = transaction.moveCall({
+    target: `${testnetPackageIds.DEEPBOOK_PACKAGE_ID}::balance_manager::withdraw`,
+    typeArguments: [coinType],
+    arguments: [transaction.object(manager.id), transaction.pure.u64(amount)],
+  });
+  transaction.transferObjects([coin], account);
+  return simulateBalanceManagerOperation(
+    client,
+    transaction,
+    'withdraw',
+    account,
+    manager.id,
+    coinKey,
+    amount,
+  );
 }
 
 /** Verify that an owned capability has the expected DeepBook type and targets this manager. */

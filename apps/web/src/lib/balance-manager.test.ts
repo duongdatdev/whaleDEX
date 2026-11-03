@@ -2,13 +2,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { testnetPackageIds } from '@mysten/deepbook-v3';
 import { bcs } from '@mysten/sui/bcs';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
+import { GAS_BUDGET, MARKET } from './deepbook';
 import {
   buildRegisterBalanceManagerTransaction,
   buildCreateBalanceManagerTransaction,
   extractCreatedBalanceManagerId,
   findOwnedBalanceManagers,
+  prepareBalanceManagerDeposit,
+  prepareBalanceManagerWithdrawal,
   verifyBalanceManager,
   verifyBalanceManagerCapability,
+  type BalanceManagerCoinKey,
 } from './balance-manager';
 
 const owner = `0x${'1'.repeat(64)}`;
@@ -17,6 +21,7 @@ const managerId = `0x${'3'.repeat(64)}`;
 const capabilityId = `0x${'4'.repeat(64)}`;
 const packageOriginalId = `0x${'5'.repeat(64)}`;
 const managerType = `${packageOriginalId}::balance_manager::BalanceManager`;
+const coinId = `0x${'8'.repeat(64)}`;
 
 function fixture() {
   const client = new SuiGrpcClient({ network: 'testnet', baseUrl: 'https://example.com' });
@@ -52,6 +57,114 @@ function simulatedAddress(address: string) {
     Transaction: {},
     commandResults: [{ returnValues: [{ bcs: bcs.Address.serialize(address).toBytes() }] }],
   };
+}
+
+function simulatedBalance(amount: bigint) {
+  return {
+    $kind: 'Transaction',
+    Transaction: {},
+    commandResults: [{ returnValues: [{ bcs: bcs.U64.serialize(amount).toBytes() }] }],
+  };
+}
+
+function simulatedEffects() {
+  return {
+    $kind: 'Transaction',
+    Transaction: {
+      effects: { gasUsed: { computationCost: '1000', storageCost: '0', storageRebate: '0' } },
+    },
+  };
+}
+
+function simulatedFailure() {
+  return { $kind: 'FailedTransaction', FailedTransaction: {} };
+}
+
+function balanceSnapshot(amount: bigint, coinType = MARKET.base.type) {
+  return {
+    balance: {
+      coinType,
+      coinBalance: amount.toString(),
+      addressBalance: '0',
+      balance: amount.toString(),
+    },
+  };
+}
+
+function mockDepositCoinSelection(
+  client: SuiGrpcClient,
+  amount: bigint,
+  coinType = MARKET.quote.type,
+) {
+  vi.spyOn(client.core, 'listCoins').mockResolvedValue({
+    objects: [
+      {
+        objectId: coinId,
+        version: '1',
+        digest: '11111111111111111111111111111111',
+        owner: { $kind: 'AddressOwner', AddressOwner: owner },
+        type: coinType,
+        balance: amount.toString(),
+      },
+    ],
+    hasNextPage: false,
+    cursor: null,
+  } as never);
+}
+
+function mockTransactionResolution(client: SuiGrpcClient) {
+  const simulate = async (
+    input: Parameters<typeof client.transactionExecutionService.simulateTransaction>[0],
+  ) => {
+    const transaction = input.transaction;
+    const transactionKind = transaction?.kind?.data;
+    const programmable =
+      transactionKind?.oneofKind === 'programmableTransaction'
+        ? transactionKind.programmableTransaction
+        : undefined;
+    return {
+      response: {
+        transaction: {
+          transaction: {
+            ...transaction,
+            kind: transaction?.kind
+              ? {
+                  ...transaction.kind,
+                  data: {
+                    oneofKind: 'programmableTransaction',
+                    programmableTransaction: {
+                      ...programmable,
+                      inputs: (programmable?.inputs ?? []).map((input) =>
+                        input.objectId && input.kind === undefined
+                          ? { ...input, kind: 3, version: 1n, mutable: true }
+                          : input,
+                      ),
+                    },
+                  },
+                }
+              : transaction?.kind,
+            gasPayment: {
+              ...transaction?.gasPayment,
+              objects: [
+                {
+                  objectId: `0x${'9'.repeat(64)}`,
+                  version: 1n,
+                  digest: '11111111111111111111111111111111',
+                },
+              ],
+              owner,
+              price: 1n,
+              budget: GAS_BUDGET,
+            },
+          },
+          effects: { epoch: 1n },
+        },
+      },
+    } as never;
+  };
+  vi.spyOn(client.transactionExecutionService, 'simulateTransaction').mockImplementation(
+    simulate as never,
+  );
 }
 
 describe('DeepBook BalanceManager safeguards', () => {
@@ -241,5 +354,161 @@ describe('DeepBook BalanceManager safeguards', () => {
     await expect(
       verifyBalanceManagerCapability(client, owner, managerId, capabilityId, 'trade'),
     ).rejects.toThrow('Capability không thuộc BalanceManager đã chọn.');
+  });
+
+  it('prepares a bigint deposit after owner, token, gas, and transaction checks', async () => {
+    const client = fixture();
+    const amount = 9007199254740993n;
+    vi.spyOn(client.core, 'getObject').mockResolvedValue(managerObject() as never);
+    vi.spyOn(client.core, 'simulateTransaction')
+      .mockResolvedValueOnce(simulatedAddress(owner) as never)
+      .mockResolvedValueOnce(simulatedEffects() as never);
+    mockTransactionResolution(client);
+    vi.spyOn(client.core, 'getBalance').mockImplementation(
+      async ({ coinType }) =>
+        (coinType === MARKET.base.type
+          ? balanceSnapshot(1_000_000_000n, MARKET.base.type)
+          : balanceSnapshot(amount + 100n, MARKET.quote.type)) as never,
+    );
+    mockDepositCoinSelection(client, amount + 100n);
+
+    const prepared = await prepareBalanceManagerDeposit(client, owner, managerId, 'DBUSDC', amount);
+    const data = prepared.transaction.getData();
+    const pureInputs = data.inputs.flatMap((input) => (input.Pure ? [input.Pure.bytes] : []));
+
+    expect(prepared.action).toBe('deposit');
+    expect(prepared.amount).toBe(amount);
+    expect(prepared.gasEstimate).toBe(1000n);
+    expect(data.sender).toBe(owner);
+    expect(data.gasData.budget).toBe(GAS_BUDGET.toString());
+    expect(JSON.stringify(data)).toContain('"function":"deposit"');
+    expect(pureInputs).toContain(bcs.U64.serialize(amount).toBase64());
+    expect(prepared.digest).toBeTruthy();
+  });
+
+  it('rejects unauthorized managers and wallet overspend before preparing a deposit', async () => {
+    const unauthorized = fixture();
+    vi.spyOn(unauthorized.core, 'getObject').mockResolvedValue(managerObject() as never);
+    vi.spyOn(unauthorized.core, 'simulateTransaction').mockResolvedValue(
+      simulatedAddress(otherOwner) as never,
+    );
+    const unauthorizedBalances = vi.spyOn(unauthorized.core, 'getBalance');
+    await expect(
+      prepareBalanceManagerDeposit(unauthorized, owner, managerId, 'DBUSDC', 1n),
+    ).rejects.toThrow('BalanceManager không thuộc ví hiện tại.');
+    expect(unauthorizedBalances).not.toHaveBeenCalled();
+
+    const insufficient = fixture();
+    vi.spyOn(insufficient.core, 'getObject').mockResolvedValue(managerObject() as never);
+    vi.spyOn(insufficient.core, 'simulateTransaction').mockResolvedValue(
+      simulatedAddress(owner) as never,
+    );
+    vi.spyOn(insufficient.core, 'getBalance').mockImplementation(
+      async ({ coinType }) =>
+        (coinType === MARKET.base.type
+          ? balanceSnapshot(1_000_000_000n, MARKET.base.type)
+          : balanceSnapshot(999n, MARKET.quote.type)) as never,
+    );
+    await expect(
+      prepareBalanceManagerDeposit(insufficient, owner, managerId, 'DBUSDC', 1000n),
+    ).rejects.toThrow('Ví không đủ số dư coin');
+  });
+
+  it('reserves gas when depositing SUI and rejects amounts outside u64', async () => {
+    const client = fixture();
+    const amount = 950_000_000n;
+    vi.spyOn(client.core, 'getObject').mockResolvedValue(managerObject() as never);
+    vi.spyOn(client.core, 'simulateTransaction').mockResolvedValue(
+      simulatedAddress(owner) as never,
+    );
+    vi.spyOn(client.core, 'getBalance').mockResolvedValue(
+      balanceSnapshot(amount + GAS_BUDGET - 1n) as never,
+    );
+    await expect(
+      prepareBalanceManagerDeposit(client, owner, managerId, 'SUI', amount),
+    ).rejects.toThrow('Thiếu SUI dự phòng gas');
+    await expect(prepareBalanceManagerDeposit(client, owner, managerId, 'SUI', 0n)).rejects.toThrow(
+      'bigint dương trong giới hạn u64',
+    );
+    await expect(
+      prepareBalanceManagerDeposit(client, owner, managerId, 'SUI', (1n << 64n) as bigint),
+    ).rejects.toThrow('bigint dương trong giới hạn u64');
+  });
+
+  it('blocks a withdrawal when the wallet cannot pay the SUI gas budget', async () => {
+    const client = fixture();
+    vi.spyOn(client.core, 'getObject').mockResolvedValue(managerObject() as never);
+    vi.spyOn(client.core, 'simulateTransaction')
+      .mockResolvedValueOnce(simulatedAddress(owner) as never)
+      .mockResolvedValueOnce(simulatedBalance(1000n) as never);
+    vi.spyOn(client.core, 'getBalance').mockResolvedValue(
+      balanceSnapshot(GAS_BUDGET - 1n) as never,
+    );
+
+    await expect(
+      prepareBalanceManagerWithdrawal(client, owner, managerId, 'DBUSDC', 100n),
+    ).rejects.toThrow('Thiếu SUI dự phòng gas');
+  });
+
+  it('simulates withdrawal and always transfers the coin back to the verified owner', async () => {
+    const client = fixture();
+    const amount = 321_000_000n;
+    vi.spyOn(client.core, 'getObject').mockResolvedValue(managerObject() as never);
+    vi.spyOn(client.core, 'simulateTransaction')
+      .mockResolvedValueOnce(simulatedAddress(owner) as never)
+      .mockResolvedValueOnce(simulatedBalance(amount + 1n) as never)
+      .mockResolvedValueOnce(simulatedEffects() as never);
+    mockTransactionResolution(client);
+    vi.spyOn(client.core, 'getBalance').mockResolvedValue(balanceSnapshot(1_000_000_000n) as never);
+
+    const prepared = await prepareBalanceManagerWithdrawal(client, owner, managerId, 'SUI', amount);
+    const data = prepared.transaction.getData();
+    const pureInputs = data.inputs.flatMap((input) => (input.Pure ? [input.Pure.bytes] : []));
+
+    expect(prepared.action).toBe('withdraw');
+    expect(prepared.amount).toBe(amount);
+    expect(JSON.stringify(data)).toContain('"function":"withdraw"');
+    expect(data.commands.at(-1)?.TransferObjects).toBeDefined();
+    expect(pureInputs).toContain(bcs.U64.serialize(amount).toBase64());
+    expect(pureInputs).toContain(bcs.Address.serialize(owner).toBase64());
+  });
+
+  it('rejects withdrawals beyond available manager balance or when simulation detects locked funds', async () => {
+    const insufficient = fixture();
+    vi.spyOn(insufficient.core, 'getObject').mockResolvedValue(managerObject() as never);
+    vi.spyOn(insufficient.core, 'simulateTransaction')
+      .mockResolvedValueOnce(simulatedAddress(owner) as never)
+      .mockResolvedValueOnce(simulatedBalance(999n) as never);
+    vi.spyOn(insufficient.core, 'getBalance').mockResolvedValue(
+      balanceSnapshot(1_000_000_000n) as never,
+    );
+    await expect(
+      prepareBalanceManagerWithdrawal(insufficient, owner, managerId, 'DBUSDC', 1000n),
+    ).rejects.toThrow('không có đủ số dư có thể rút');
+
+    const locked = fixture();
+    vi.spyOn(locked.core, 'getObject').mockResolvedValue(managerObject() as never);
+    vi.spyOn(locked.core, 'simulateTransaction')
+      .mockResolvedValueOnce(simulatedAddress(owner) as never)
+      .mockResolvedValueOnce(simulatedBalance(1000n) as never)
+      .mockResolvedValueOnce(simulatedFailure() as never);
+    mockTransactionResolution(locked);
+    vi.spyOn(locked.core, 'getBalance').mockResolvedValue(balanceSnapshot(1_000_000_000n) as never);
+    await expect(
+      prepareBalanceManagerWithdrawal(locked, owner, managerId, 'DBUSDC', 1000n),
+    ).rejects.toThrow('Mô phỏng rút thất bại');
+  });
+
+  it('rejects coins outside the current Testnet allowlist', async () => {
+    const client = fixture();
+    await expect(
+      prepareBalanceManagerDeposit(
+        client,
+        owner,
+        managerId,
+        'UNLISTED' as BalanceManagerCoinKey,
+        1n,
+      ),
+    ).rejects.toThrow('Coin chưa được cho phép');
   });
 });

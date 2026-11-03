@@ -25,6 +25,13 @@ and the [TypeScript SDK guide](https://docs.sui.io/onchain-finance/deepbook/deep
   `verifyBalanceManagerCapability(client, owner, managerId, capabilityId, kind)`. The
   capability must have the expected Testnet package/type, belong to the connected address,
   and encode the selected manager ID.
+- `prepareBalanceManagerDeposit(client, owner, managerId, coinKey, amount)` accepts raw `bigint`
+  base units for the allowlisted SUI, DBUSDC, and DEEP coins. It checks wallet coin balance and
+  the SUI gas reserve, uses the SDK's exact `coinWithBalance` resolver, and simulates the same
+  transaction bytes it returns for wallet signing.
+- `prepareBalanceManagerWithdrawal(client, owner, managerId, coinKey, amount)` checks the
+  manager's on-chain coin balance and wallet gas, simulates withdrawal, and hard-codes the
+  verified wallet as recipient. The UI cannot supply another destination.
 
 ## Required client behavior
 
@@ -35,14 +42,15 @@ and the [TypeScript SDK guide](https://docs.sui.io/onchain-finance/deepbook/deep
    an API without re-verifying its on-chain type and Move owner.
 3. Keep signing in the connected Sui wallet. The API must not create, sign, or submit a
    transaction for the user.
-4. Treat verification as a gate for order/deposit/withdraw UI. A verification error disables
-   those actions and preserves the error for retry; it does not affect the existing direct
-   wallet swap flow.
+4. Treat verification and simulation as gates for order/deposit/withdraw UI. An error disables
+   signing and preserves the error for retry; it does not affect the existing direct wallet
+   swap flow.
 
 ## Current evidence and limits
 
-Automated tests use fixtures for Testnet package metadata, manager owner simulations, and
-capability BCS. No manager has been created or verified on-chain with a real wallet in this
+Automated tests use fixtures for Testnet package metadata, manager owner simulations, wallet
+and manager balances, transaction simulation, locked-fund rejection, and capability BCS. No
+manager deposit or withdrawal has been signed or verified on-chain with a real wallet in this
 task. The web UI does not yet expose manager setup, deposits, withdrawals, or limit orders;
-those remain separate slices. Keep WHA-11 In Progress until real Testnet evidence and peer
-review are recorded.
+those remain separate slices. Keep WHA-11/WHA-14 In Progress until real Testnet evidence and
+peer review are recorded.
