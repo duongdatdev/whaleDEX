@@ -1,6 +1,7 @@
 'use client';
 
 import { useCurrentAccount, useCurrentClient, useDAppKit } from '@mysten/dapp-kit-react';
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { formatUnits } from '../lib/amounts';
 import { GAS_BUDGET } from '../lib/deepbook';
@@ -34,17 +35,25 @@ export function LimitOrders({
   const client = useCurrentClient();
   if (!account || !account.chains.includes('sui:testnet') || client.network !== 'testnet')
     return (
-      <section
-        id="account-heading"
-        className={`panel ${spot ? 'spot-account' : 'full-width'}`}
-        aria-labelledby="limit-heading"
-      >
-        <h2 id="limit-heading">
-          {spot ? 'Đặt lệnh Spot' : fundingOnly ? 'Tài khoản giao dịch' : 'Lệnh giới hạn'}
-        </h2>
-        {spot && <p>Market · Limit · Post-only</p>}
-        <p>Kết nối ví Sui Testnet để tạo tài khoản giao dịch và đặt lệnh.</p>
-      </section>
+      <>
+        <section
+          id="account-heading"
+          className={`panel ${spot ? 'spot-account' : 'full-width'}`}
+          aria-labelledby="limit-heading"
+        >
+          {!spot && (
+            <h2 id="limit-heading">{fundingOnly ? 'Tài khoản giao dịch' : 'Lệnh giới hạn'}</h2>
+          )}
+          {spot && <LimitOrderForm tracker={tracker} now={now} spot />}
+          <p>Kết nối ví Sui Testnet để tạo tài khoản giao dịch và đặt lệnh.</p>
+        </section>
+        {spot && (
+          <section id="open-orders" className="panel spot-open-orders">
+            <h2>Lệnh mở</h2>
+            <p>Kết nối ví Sui Testnet để xem lệnh của bạn.</p>
+          </section>
+        )}
+      </>
     );
   return (
     <TradingAccountDesk
@@ -172,223 +181,253 @@ function TradingAccountDesk({
   }
 
   return (
-    <section
-      id="account-heading"
-      className={`panel ${spot ? 'spot-account' : 'full-width'}`}
-      aria-labelledby="account-title"
-    >
-      <div className="row">
-        <h2 id="account-title">Tài khoản giao dịch</h2>
-        <button
-          disabled={loading || preparing || tracker.busy}
-          onClick={() => {
-            invalidate();
-            setRefresh((n) => n + 1);
-          }}
-        >
-          Làm mới tài khoản
-        </button>
-      </div>
-      <p>
-        BalanceManager giữ tài sản đặt lệnh trên DeepBook. Bạn kiểm soát nạp và rút bằng ví cá nhân.
-      </p>
-      {loading && !data ? (
-        <p role="status">Đang đọc tài khoản on-chain…</p>
-      ) : loadError && !data ? (
-        <p role="alert">Không đọc được tài khoản. Hãy làm mới trước khi giao dịch.</p>
-      ) : ids?.length === 0 ? (
-        <>
-          <p>Ví chưa có BalanceManager đã đăng ký. Tạo tài khoản rồi nạp token để đặt lệnh.</p>
-          <p>
-            <button disabled={busy} onClick={() => preview({ kind: 'create' })}>
-              Xem lại tạo tài khoản
-            </button>
-          </p>
-        </>
-      ) : (
-        data && (
+    <>
+      <section
+        id="account-heading"
+        className={`panel ${spot ? 'spot-account' : 'full-width'}`}
+        aria-labelledby="account-title"
+      >
+        <div className="row">
+          <h2 id="account-title">Tài khoản giao dịch</h2>
+          <button
+            disabled={loading || preparing || tracker.busy}
+            onClick={() => {
+              invalidate();
+              setRefresh((n) => n + 1);
+            }}
+          >
+            Làm mới tài khoản
+          </button>
+        </div>
+        <p>
+          BalanceManager giữ tài sản đặt lệnh trên DeepBook. Bạn kiểm soát nạp và rút bằng ví cá
+          nhân.
+        </p>
+        {loading && !data ? (
+          <p role="status">Đang đọc tài khoản on-chain…</p>
+        ) : loadError && !data ? (
+          <p role="alert">Không đọc được tài khoản. Hãy làm mới trước khi giao dịch.</p>
+        ) : ids?.length === 0 ? (
           <>
-            <label className="manager-picker">
-              BalanceManager
-              <select
-                value={data.manager}
-                disabled={busy}
-                onChange={(e) => {
-                  invalidate();
-                  setData(undefined);
-                  setManager(e.target.value);
-                }}
-              >
-                {ids?.map((id) => (
-                  <option key={id} value={id}>
-                    {id}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p className="mono address">Manager ID: {data.manager}</p>
+            <p>Ví chưa có BalanceManager đã đăng ký. Tạo tài khoản rồi nạp token để đặt lệnh.</p>
             <p>
-              Cập nhật {Math.max(0, Math.floor((now - data.updatedAt) / 1000))} giây trước
-              {now - data.updatedAt > 30000 ? ' · Dữ liệu cũ, hãy làm mới.' : ''}. Số dư khóa và
-              quyết toán bên dưới thuộc SUI/DBUSDC.
-            </p>
-            <div className="table-scroll" role="region" aria-label="Số dư tài khoản" tabIndex={0}>
-              <table>
-                <caption>Số dư ví và DeepBook</caption>
-                <thead>
-                  <tr>
-                    <th>Token</th>
-                    <th>Trong ví</th>
-                    <th>Khả dụng</th>
-                    <th>Đang khóa</th>
-                    <th>Đã quyết toán</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {TRADING_COINS.map((coin, index) => (
-                    <tr key={coin.symbol}>
-                      <th scope="row">{coin.symbol}</th>
-                      <td>{formatUnits(data.wallet[index]!, coin.decimals)}</td>
-                      <td>{formatUnits(data.available[coin.symbol], coin.decimals)}</td>
-                      <td>{formatUnits(data.locked[coin.symbol], coin.decimals)}</td>
-                      <td>{formatUnits(data.settled[coin.symbol], coin.decimals)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p>
-              Khả dụng là tiền trong Manager; đã quyết toán là tiền tại pool, được thu về Manager
-              khi rút. Tài sản đang khóa cần hủy lệnh trước khi rút.
-            </p>
-            <form
-              className="trade-form account-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                preview({ kind, manager: data.manager, coin, amount });
-              }}
-            >
-              <label>
-                Thao tác tài sản
-                <select
-                  value={kind}
-                  disabled={busy}
-                  onChange={(e) => {
-                    setKind(e.target.value as typeof kind);
-                    invalidate();
-                  }}
-                >
-                  <option value="deposit">Nạp vào tài khoản</option>
-                  <option value="withdraw">Rút về ví</option>
-                </select>
-              </label>
-              <label>
-                Token nạp/rút
-                <select
-                  value={coin}
-                  disabled={busy}
-                  onChange={(e) => {
-                    setCoin(e.target.value as TradingCoin);
-                    invalidate();
-                  }}
-                >
-                  {TRADING_COINS.map((coin) => (
-                    <option key={coin.symbol}>{coin.symbol}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Số lượng nạp/rút
-                <input
-                  inputMode="decimal"
-                  value={amount}
-                  disabled={busy}
-                  onChange={(e) => {
-                    setAmount(e.target.value);
-                    invalidate();
-                  }}
-                  required
-                />
-              </label>
-              <button disabled={busy || !amount}>
-                Xem lại {kind === 'deposit' ? 'nạp' : 'rút'} token
+              <button disabled={busy} onClick={() => preview({ kind: 'create' })}>
+                Xem lại tạo tài khoản
               </button>
-            </form>
-            {loading && <p role="status">Đang cập nhật số dư…</p>}
-            {loadError && (
-              <p role="alert">
-                Không cập nhật được số dư mới. Thao tác bị khóa đến khi làm mới thành công.
-              </p>
-            )}
-            {!fundingOnly && (
-              <LimitOrderForm
-                key={`limit:${data.manager}`}
-                account={data}
-                tracker={tracker}
-                now={now}
-                disabled={loading || loadError}
-                spot={spot}
-              />
-            )}
-            {!fundingOnly && (
-              <div id="open-orders">
-                <OpenOrders
-                  key={`open:${data.manager}`}
-                  owner={owner}
-                  manager={data.manager}
-                  version={data.updatedAt}
-                  now={now}
-                  tracker={tracker}
-                  disabled={loading || loadError}
-                />
-              </div>
-            )}
+            </p>
           </>
-        )
-      )}
-      {message && <p role="alert">{message}</p>}
-      {review && (
-        <div className="review" aria-label="Xem lại thao tác tài khoản">
-          <h3>{review.prepared.action} · Sui Testnet</h3>
-          {review.action.kind !== 'create' && (
+        ) : (
+          data && (
             <>
-              <p className="mono address">Manager ID: {review.action.manager}</p>
-              <p>
-                {review.action.kind === 'deposit' ? 'Nạp' : 'Rút'}: {review.action.amount}{' '}
-                {review.action.coin}
-              </p>
-              <p className="mono address">
-                Coin type:{' '}
-                {
-                  TRADING_COINS.find(
-                    (coin) => review.action.kind !== 'create' && coin.symbol === review.action.coin,
-                  )?.type
-                }
-              </p>
+              <label className="manager-picker">
+                BalanceManager
+                <select
+                  value={data.manager}
+                  disabled={busy}
+                  onChange={(e) => {
+                    invalidate();
+                    setData(undefined);
+                    setManager(e.target.value);
+                  }}
+                >
+                  {ids?.map((id) => (
+                    <option key={id} value={id}>
+                      {id}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {spot ? (
+                <p className="spot-funds">
+                  Khả dụng:{' '}
+                  {TRADING_COINS.map(
+                    (coin) =>
+                      formatUnits(data.available[coin.symbol], coin.decimals) + ' ' + coin.symbol,
+                  ).join(' · ')}{' '}
+                  <Link href="/assets#account-heading">Nạp / rút</Link>
+                </p>
+              ) : (
+                <>
+                  {' '}
+                  <p className="mono address">Manager ID: {data.manager}</p>
+                  <p>
+                    Cập nhật {Math.max(0, Math.floor((now - data.updatedAt) / 1000))} giây trước
+                    {now - data.updatedAt > 30000 ? ' · Dữ liệu cũ, hãy làm mới.' : ''}. Số dư khóa
+                    và quyết toán bên dưới thuộc SUI/DBUSDC.
+                  </p>
+                  <div
+                    className="table-scroll"
+                    role="region"
+                    aria-label="Số dư tài khoản"
+                    tabIndex={0}
+                  >
+                    <table>
+                      <caption>Số dư ví và DeepBook</caption>
+                      <thead>
+                        <tr>
+                          <th>Token</th>
+                          <th>Trong ví</th>
+                          <th>Khả dụng</th>
+                          <th>Đang khóa</th>
+                          <th>Đã quyết toán</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {TRADING_COINS.map((coin, index) => (
+                          <tr key={coin.symbol}>
+                            <th scope="row">{coin.symbol}</th>
+                            <td>{formatUnits(data.wallet[index]!, coin.decimals)}</td>
+                            <td>{formatUnits(data.available[coin.symbol], coin.decimals)}</td>
+                            <td>{formatUnits(data.locked[coin.symbol], coin.decimals)}</td>
+                            <td>{formatUnits(data.settled[coin.symbol], coin.decimals)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p>
+                    Khả dụng là tiền trong Manager; đã quyết toán là tiền tại pool, được thu về
+                    Manager khi rút. Tài sản đang khóa cần hủy lệnh trước khi rút.
+                  </p>
+                  <form
+                    className="trade-form account-form"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      preview({ kind, manager: data.manager, coin, amount });
+                    }}
+                  >
+                    <label>
+                      Thao tác tài sản
+                      <select
+                        value={kind}
+                        disabled={busy}
+                        onChange={(e) => {
+                          setKind(e.target.value as typeof kind);
+                          invalidate();
+                        }}
+                      >
+                        <option value="deposit">Nạp vào tài khoản</option>
+                        <option value="withdraw">Rút về ví</option>
+                      </select>
+                    </label>
+                    <label>
+                      Token nạp/rút
+                      <select
+                        value={coin}
+                        disabled={busy}
+                        onChange={(e) => {
+                          setCoin(e.target.value as TradingCoin);
+                          invalidate();
+                        }}
+                      >
+                        {TRADING_COINS.map((coin) => (
+                          <option key={coin.symbol}>{coin.symbol}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Số lượng nạp/rút
+                      <input
+                        inputMode="decimal"
+                        value={amount}
+                        disabled={busy}
+                        onChange={(e) => {
+                          setAmount(e.target.value);
+                          invalidate();
+                        }}
+                        required
+                      />
+                    </label>
+                    <button disabled={busy || !amount}>
+                      Xem lại {kind === 'deposit' ? 'nạp' : 'rút'} token
+                    </button>
+                  </form>
+                </>
+              )}
+              {loading && <p role="status">Đang cập nhật số dư…</p>}
+              {loadError && (
+                <p role="alert">
+                  Không cập nhật được số dư mới. Thao tác bị khóa đến khi làm mới thành công.
+                </p>
+              )}
+              {!fundingOnly && (
+                <LimitOrderForm
+                  key={`limit:${data.manager}`}
+                  account={data}
+                  tracker={tracker}
+                  now={now}
+                  disabled={loading || loadError}
+                  spot={spot}
+                />
+              )}
+            </>
+          )
+        )}
+        {message && <p role="alert">{message}</p>}
+        {review && (
+          <div className="review" aria-label="Xem lại thao tác tài khoản">
+            <h3>{review.prepared.action} · Sui Testnet</h3>
+            {review.action.kind !== 'create' && (
+              <>
+                <p className="mono address">Manager ID: {review.action.manager}</p>
+                <p>
+                  {review.action.kind === 'deposit' ? 'Nạp' : 'Rút'}: {review.action.amount}{' '}
+                  {review.action.coin}
+                </p>
+                <p className="mono address">
+                  Coin type:{' '}
+                  {
+                    TRADING_COINS.find(
+                      (coin) =>
+                        review.action.kind !== 'create' && coin.symbol === review.action.coin,
+                    )?.type
+                  }
+                </p>
+              </>
+            )}
+            <p className="mono address">
+              {review.action.kind === 'withdraw' ? 'Ví nhận' : 'Ví sở hữu'}: {owner}
+            </p>
+            <p>
+              Gas mô phỏng: {formatUnits(review.prepared.gasEstimate, 9)} SUI · Giới hạn gas:{' '}
+              {formatUnits(GAS_BUDGET, 9)} SUI. Không có phí giao dịch sổ lệnh cho thao tác này.
+            </p>
+            <p>
+              {now < review.prepared.expiresAt
+                ? 'Kiểm tra thông tin trước khi mở ví ký.'
+                : 'Bản xem lại hết hạn. Chuẩn bị giao dịch mới.'}
+            </p>
+            <div className="row">
+              <button disabled={busy || now >= review.prepared.expiresAt} onClick={sign}>
+                Xác nhận thao tác & ký
+              </button>
+              <button disabled={preparing || tracker.busy} onClick={invalidate}>
+                Đóng bản xem lại
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+      {!fundingOnly && (data || spot) && (
+        <section id="open-orders" className="panel spot-open-orders">
+          {data ? (
+            <OpenOrders
+              key={`open:${data.manager}`}
+              owner={owner}
+              manager={data.manager}
+              version={data.updatedAt}
+              now={now}
+              tracker={tracker}
+              disabled={loading || loadError}
+            />
+          ) : (
+            <>
+              <h2>Lệnh mở</h2>
+              <p>Chọn tài khoản giao dịch để xem lệnh.</p>
             </>
           )}
-          <p className="mono address">
-            {review.action.kind === 'withdraw' ? 'Ví nhận' : 'Ví sở hữu'}: {owner}
-          </p>
-          <p>
-            Gas mô phỏng: {formatUnits(review.prepared.gasEstimate, 9)} SUI · Giới hạn gas:{' '}
-            {formatUnits(GAS_BUDGET, 9)} SUI. Không có phí giao dịch sổ lệnh cho thao tác này.
-          </p>
-          <p>
-            {now < review.prepared.expiresAt
-              ? 'Kiểm tra thông tin trước khi mở ví ký.'
-              : 'Bản xem lại hết hạn. Chuẩn bị giao dịch mới.'}
-          </p>
-          <div className="row">
-            <button disabled={busy || now >= review.prepared.expiresAt} onClick={sign}>
-              Xác nhận thao tác & ký
-            </button>
-            <button disabled={preparing || tracker.busy} onClick={invalidate}>
-              Đóng bản xem lại
-            </button>
-          </div>
-        </div>
+        </section>
       )}
-    </section>
+    </>
   );
 }

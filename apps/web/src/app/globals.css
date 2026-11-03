@@ -1945,3 +1945,13 @@ a.btn {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.trade-page .page-heading h1 {
+  font-size: clamp(24px, 2.3vw, 32px);
+}
+.trade-page .page-heading {
+  margin-bottom: 12px;
+}
+.trade-page .section-nav {
+  margin-bottom: 8px;
+}

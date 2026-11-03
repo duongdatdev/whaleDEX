@@ -75,20 +75,16 @@ export function MarketDepthChart({ market }: { market: MarketSnapshot }) {
 
   const bestBid = bids.at(-1)?.price;
   const bestAsk = asks[0]?.price;
-  const center =
-    bestBid && bestAsk
-      ? (bestBid + bestAsk) / 2
-      : (Math.min(...allLevels.map(({ price }) => price)) +
-          Math.max(...allLevels.map(({ price }) => price))) /
-        2;
+  const center = bestBid && bestAsk ? (bestBid + bestAsk) / 2 : (bestBid ?? bestAsk)!;
   const radius =
     bestBid && bestAsk
       ? Math.max(center * DEPTH_RANGE, (bestAsk - bestBid) * 0.75)
       : center * DEPTH_RANGE;
   const minPrice = center - radius;
   const maxPrice = center + radius;
-  const visibleBids = bids.filter(({ price }) => price >= minPrice);
-  const visibleAsks = asks.filter(({ price }) => price <= maxPrice);
+  const inRange = ({ price }: Level) => price >= minPrice && price <= maxPrice;
+  const visibleBids = bids.filter(inRange);
+  const visibleAsks = asks.filter(inRange);
   const clippedCount = allLevels.length - visibleBids.length - visibleAsks.length;
   const levels = [...visibleBids, ...visibleAsks];
   if (levels.length === 0) return null;
@@ -104,7 +100,7 @@ export function MarketDepthChart({ market }: { market: MarketSnapshot }) {
     <div className="depth-chart" role="group" aria-label="Độ sâu sổ lệnh">
       <div className="depth-chart-heading">
         <h3>Độ sâu sổ lệnh</h3>
-        <span>Khối lượng tích lũy · ±{((radius / center) * 100).toFixed(2)}% quanh giá giữa</span>
+        <span>Khối lượng tích lũy · {bestBid && bestAsk ? 'Hai phía' : 'Sổ lệnh một phía'}</span>
       </div>
       <svg
         viewBox="0 0 400 150"
