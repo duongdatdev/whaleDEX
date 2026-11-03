@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { WalletControlLoader } from './wallet-control-loader';
+import { productPreviews } from '../lib/product-previews';
 
 const pages = [
   { href: '/trade', label: 'Spot', id: 'trade' },
@@ -10,12 +11,20 @@ const pages = [
   { href: '/help', label: 'Hướng dẫn', id: 'help' },
 ] as const;
 
+const previewLinks = productPreviews.map(({ slug, title }) => ({
+  href: '/' + slug,
+  id: slug,
+  label: title,
+}));
+const primaryLinks = [pages[0], previewLinks[0]!, pages[3], ...previewLinks.slice(1, 6)];
+const moreLinks = [pages[1], pages[2], ...previewLinks.slice(6), pages[4]];
+
 export function SiteLayout({
   active,
   demo = false,
   children,
 }: {
-  active?: (typeof pages)[number]['id'];
+  active?: string;
   demo?: boolean;
   children: ReactNode;
 }) {
@@ -44,7 +53,7 @@ export function SiteLayout({
             <span className="brand-name">WhaleDEX</span>
           </Link>
           <nav className="primary-nav" aria-label="Điều hướng chính">
-            {pages.map((page) => (
+            {primaryLinks.map((page) => (
               <Link
                 key={page.id}
                 className="nav-link"
@@ -54,6 +63,21 @@ export function SiteLayout({
                 {page.label}
               </Link>
             ))}
+            <button type="button" className="nav-more" popoverTarget="tools-menu">
+              Thêm ▾
+            </button>
+            <div popover="auto" id="tools-menu" className="tools-menu">
+              {moreLinks.map((page) => (
+                <Link
+                  key={page.id}
+                  href={page.href}
+                  aria-current={active === page.id ? 'page' : undefined}
+                >
+                  {page.label}
+                </Link>
+              ))}
+              <a href="https://docs.sui.io">Tài liệu Sui</a>
+            </div>
           </nav>
           {demo ? (
             <Link className="btn btn-header" href="/trade">

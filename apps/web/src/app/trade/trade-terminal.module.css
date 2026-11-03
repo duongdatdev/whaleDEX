@@ -28,9 +28,9 @@
 .terminal :global(.spot-demo) {
   display: grid;
   gap: 6px;
-  grid-template-columns: minmax(210px, 1fr) minmax(0, 3.1fr) minmax(215px, 1fr);
-  grid-template-areas: 'book depth rail' 'book form rail' 'book status rail' 'orders orders orders';
-  grid-template-rows: auto auto 0fr auto;
+  grid-template-columns: minmax(0, 2.4fr) minmax(190px, 0.9fr) minmax(290px, 1.3fr);
+  grid-template-areas: 'depth book form' 'orders book form' 'orders rail status';
+  grid-template-rows: auto auto auto;
   align-items: start;
 }
 
