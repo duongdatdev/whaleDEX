@@ -1,4 +1,4 @@
-import { Account, Order } from '@mysten/deepbook-v3';
+import { Account, Order, OrderType } from '@mysten/deepbook-v3';
 import { Transaction } from '@mysten/sui/transactions';
 import { bcs } from '@mysten/sui/bcs';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
@@ -14,10 +14,41 @@ import {
   readOpenOrders,
   buildCancelOrder,
   prepareCancelOrder,
+  protectedMarketPrice,
 } from './deepbook-orders';
 
 const owner = `0x${'1'.repeat(64)}`;
 const manager = `0x${'2'.repeat(64)}`;
+
+it('rounds protected prices inward and encodes IOC on both sides', () => {
+  expect(protectedMarketPrice(1000000n, 3000n, 50, 'buy')).toBe(1005000n);
+  expect(protectedMarketPrice(1000000n, 3000n, 50, 'sell')).toBe(996000n);
+  expect(() => protectedMarketPrice(0n, 1000n, 50, 'buy')).toThrow();
+  const client = new SuiGrpcClient({
+    network: 'testnet',
+    baseUrl: 'https://fullnode.testnet.sui.io',
+  });
+  for (const side of ['buy', 'sell'] as const) {
+    const tx = buildLimitOrder(client, {
+      side,
+      owner,
+      manager,
+      price: 1000000n,
+      quantity: 1000000000n,
+      immediate: true,
+      postOnly: false,
+      expiration: 1900000000000,
+      clientOrderId: '123',
+    }).getData();
+    const call = tx.commands.find(
+      (command) => command.MoveCall?.function === 'place_limit_order',
+    )?.MoveCall;
+    const type = call?.arguments[4];
+    expect(type?.$kind === 'Input' && tx.inputs[type.Input]?.Pure?.bytes).toBe(
+      bcs.U8.serialize(OrderType.IMMEDIATE_OR_CANCEL).toBase64(),
+    );
+  }
+});
 
 describe('open order management', () => {
   const id = ((1n << 127n) | (1001000n << 64n) | 9007199254740993n).toString();

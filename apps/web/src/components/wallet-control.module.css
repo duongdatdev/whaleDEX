@@ -5,6 +5,7 @@
   --background: var(--color-surface);
   --foreground: var(--color-text);
   --primary: var(--color-primary);
+  --primary-foreground: var(--color-on-primary);
   --border: var(--color-border);
   --radius: var(--radius-control);
   font-family: var(--font-family-sans);

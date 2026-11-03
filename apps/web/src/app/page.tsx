@@ -19,6 +19,9 @@ export default function Home() {
           <Link className="btn btn-primary" href="/trade">
             Bắt đầu giao dịch
           </Link>
+          <Link className="btn btn-secondary" href="/trade?mode=demo">
+            Xem Spot demo
+          </Link>
           <p className="home-note">Sui Testnet · Token thử nghiệm, không có giá trị tiền thật.</p>
         </section>
         <section className="home-pages">

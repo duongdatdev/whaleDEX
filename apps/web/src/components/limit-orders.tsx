@@ -21,17 +21,28 @@ export function LimitOrders({
   tracker,
   version,
   now,
+  spot = false,
+  fundingOnly = false,
 }: {
   tracker: TradingTransaction;
   version: number;
   now: number;
+  spot?: boolean;
+  fundingOnly?: boolean;
 }) {
   const account = useCurrentAccount();
   const client = useCurrentClient();
   if (!account || !account.chains.includes('sui:testnet') || client.network !== 'testnet')
     return (
-      <section id="account-heading" className="panel full-width" aria-labelledby="limit-heading">
-        <h2 id="limit-heading">Lệnh giới hạn</h2>
+      <section
+        id="account-heading"
+        className={`panel ${spot ? 'spot-account' : 'full-width'}`}
+        aria-labelledby="limit-heading"
+      >
+        <h2 id="limit-heading">
+          {spot ? 'Đặt lệnh Spot' : fundingOnly ? 'Tài khoản giao dịch' : 'Lệnh giới hạn'}
+        </h2>
+        {spot && <p>Market · Limit · Post-only</p>}
         <p>Kết nối ví Sui Testnet để tạo tài khoản giao dịch và đặt lệnh.</p>
       </section>
     );
@@ -42,6 +53,8 @@ export function LimitOrders({
       tracker={tracker}
       version={version}
       now={now}
+      spot={spot}
+      fundingOnly={fundingOnly}
     />
   );
 }
@@ -51,11 +64,15 @@ function TradingAccountDesk({
   tracker,
   version,
   now,
+  spot,
+  fundingOnly,
 }: {
   owner: string;
   tracker: TradingTransaction;
   version: number;
   now: number;
+  spot: boolean;
+  fundingOnly: boolean;
 }) {
   const client = useCurrentClient();
   const kit = useDAppKit();
@@ -155,7 +172,11 @@ function TradingAccountDesk({
   }
 
   return (
-    <section id="account-heading" className="panel full-width" aria-labelledby="account-title">
+    <section
+      id="account-heading"
+      className={`panel ${spot ? 'spot-account' : 'full-width'}`}
+      aria-labelledby="account-title"
+    >
       <div className="row">
         <h2 id="account-title">Tài khoản giao dịch</h2>
         <button
@@ -299,22 +320,29 @@ function TradingAccountDesk({
                 Không cập nhật được số dư mới. Thao tác bị khóa đến khi làm mới thành công.
               </p>
             )}
-            <LimitOrderForm
-              key={`limit:${data.manager}`}
-              account={data}
-              tracker={tracker}
-              now={now}
-              disabled={loading || loadError}
-            />
-            <OpenOrders
-              key={`open:${data.manager}`}
-              owner={owner}
-              manager={data.manager}
-              version={data.updatedAt}
-              now={now}
-              tracker={tracker}
-              disabled={loading || loadError}
-            />
+            {!fundingOnly && (
+              <LimitOrderForm
+                key={`limit:${data.manager}`}
+                account={data}
+                tracker={tracker}
+                now={now}
+                disabled={loading || loadError}
+                spot={spot}
+              />
+            )}
+            {!fundingOnly && (
+              <div id="open-orders">
+                <OpenOrders
+                  key={`open:${data.manager}`}
+                  owner={owner}
+                  manager={data.manager}
+                  version={data.updatedAt}
+                  now={now}
+                  tracker={tracker}
+                  disabled={loading || loadError}
+                />
+              </div>
+            )}
           </>
         )
       )}

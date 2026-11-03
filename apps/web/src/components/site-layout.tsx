@@ -10,21 +10,25 @@ const pages = [
 
 export function SiteLayout({
   active,
-  terminal = false,
+  demo = false,
   children,
 }: {
   active?: (typeof pages)[number]['id'];
-  terminal?: boolean;
+  demo?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className={`app-shell${terminal ? ' trade-shell' : ''}`}>
+    <div className="app-shell">
       <a className="skip-link" href="#main-content">
         Chuyển đến nội dung chính
       </a>
       <div className="testnet-banner" role="region" aria-label="Môi trường thử nghiệm">
-        <strong>Sui Testnet</strong>
-        <span>Token thử nghiệm không có giá trị thật · Không dùng tiền thật</span>
+        <strong>{demo ? 'DEMO' : 'Sui Testnet'}</strong>
+        <span>
+          {demo
+            ? 'Dữ liệu minh họa · Không kết nối ví hoặc gửi lệnh'
+            : 'Token thử nghiệm không có giá trị thật · Không dùng tiền thật'}
+        </span>
       </div>
       <header className="app-header">
         <div className="container header-inner">
@@ -49,7 +53,13 @@ export function SiteLayout({
               </Link>
             ))}
           </nav>
-          <WalletControlLoader />
+          {demo ? (
+            <Link className="btn btn-header" href="/trade">
+              Về Sui Testnet
+            </Link>
+          ) : (
+            <WalletControlLoader />
+          )}
         </div>
       </header>
       {children}

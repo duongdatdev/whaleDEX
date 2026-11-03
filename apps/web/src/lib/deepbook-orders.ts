@@ -10,7 +10,7 @@ import { bcs } from '@mysten/sui/bcs';
 import type { SuiGrpcClient } from '@mysten/sui/grpc';
 import { coinWithBalance, Transaction } from '@mysten/sui/transactions';
 import { isValidSuiAddress, normalizeSuiAddress } from '@mysten/sui/utils';
-import { parseUnits } from './amounts';
+import { formatUnits, parseUnits } from './amounts';
 import { assertTestnet, GAS_BUDGET, MARKET, QUOTE_TTL, verifyMarket } from './deepbook';
 
 const PACKAGE = testnetPackageIds.DEEPBOOK_PACKAGE_ID;
@@ -185,6 +185,7 @@ export type LimitOrderInput = {
   postOnly: boolean;
   hours: 1 | 24 | 168;
 };
+type MarketOrderInput = Pick<LimitOrderInput, 'side' | 'quantity'> & { slippageBps: number };
 export type LimitOrderIntent = {
   owner: string;
   manager: string;
@@ -194,6 +195,7 @@ export type LimitOrderIntent = {
   postOnly: boolean;
   expiration: number;
   clientOrderId: string;
+  immediate?: boolean;
 };
 export type BookRules = { tick: bigint; lot: bigint; minimum: bigint };
 
@@ -216,6 +218,19 @@ export function validateLimitOrder(input: LimitOrderInput, rules: BookRules) {
   return { price, quantity, quoteAmount };
 }
 
+export function protectedMarketPrice(
+  best: bigint,
+  tick: bigint,
+  bps: number,
+  side: 'buy' | 'sell',
+) {
+  if (best <= 0n || tick <= 0n || ![10, 50, 100].includes(bps))
+    throw new Error('Giá hoặc mức trượt giá không hợp lệ.');
+  const denominator = 10000n * tick;
+  const scaled = best * (10000n + BigInt(side === 'buy' ? bps : -bps));
+  return ((side === 'sell' ? scaled + denominator - 1n : scaled) / denominator) * tick;
+}
+
 export function buildLimitOrder(client: SuiGrpcClient, intent: LimitOrderIntent) {
   const db = adapter(client, intent.owner, intent.manager);
   const tx = new Transaction();
@@ -230,7 +245,11 @@ export function buildLimitOrder(client: SuiGrpcClient, intent: LimitOrderIntent)
       quantity: intent.quantity,
       isBid: intent.side === 'buy',
       expiration: intent.expiration,
-      orderType: intent.postOnly ? OrderType.POST_ONLY : OrderType.NO_RESTRICTION,
+      orderType: intent.immediate
+        ? OrderType.IMMEDIATE_OR_CANCEL
+        : intent.postOnly
+          ? OrderType.POST_ONLY
+          : OrderType.NO_RESTRICTION,
       selfMatchingOption: SelfMatchingOptions.CANCEL_TAKER,
       payWithDeep: true,
     }),
@@ -244,24 +263,57 @@ export async function prepareLimitOrder(
   client: SuiGrpcClient,
   owner: string,
   manager: string,
-  input: LimitOrderInput,
+  input: LimitOrderInput | MarketOrderInput,
 ) {
+  const immediate = 'slippageBps' in input;
   const account = await readTradingAccount(client, owner, manager);
   const db = adapter(client, owner, manager);
   const tx = new Transaction();
   tx.setSender(owner);
   tx.add(db.deepBook.poolBookParams(MARKET.key));
+  if (immediate) tx.add(db.deepBook.getLevel2TicksFromMid(MARKET.key, 8));
   const rulesResult = await simulateReads(client, tx);
   const params = rulesResult[0]!.returnValues.map((v) => BigInt(bcs.U64.parse(v.bcs)));
   const rules = { tick: params[0]!, lot: params[1]!, minimum: params[2]! };
-  const { price, quantity, quoteAmount } = validateLimitOrder(input, rules);
+  const orderInput: LimitOrderInput = immediate
+    ? (() => {
+        const values = rulesResult[1]?.returnValues;
+        const level = values?.[input.side === 'buy' ? 2 : 0];
+        const prices = level ? bcs.vector(bcs.u64()).parse(level.bcs).map(BigInt) : [];
+        const best = prices.reduce(
+          (current, price) =>
+            current === 0n || (input.side === 'buy' ? price < current : price > current)
+              ? price
+              : current,
+          0n,
+        );
+        if (!best) throw new Error('Không có thanh khoản ở phía đối ứng của sổ lệnh.');
+        return {
+          side: input.side,
+          quantity: input.quantity,
+          price: formatUnits(
+            protectedMarketPrice(best, rules.tick, input.slippageBps, input.side),
+            PRICE_DECIMALS,
+          ),
+          postOnly: false,
+          hours: 1,
+        };
+      })()
+    : input;
+  const { price, quantity, quoteAmount } = validateLimitOrder(orderInput, rules);
   const feesTx = new Transaction();
   feesTx.setSender(owner);
   feesTx.add(db.deepBook.getOrderDeepRequired(MARKET.key, quantity, price));
   const fees = (await simulateReads(client, feesTx))[0]!.returnValues.map((v) =>
     BigInt(bcs.U64.parse(v.bcs)),
   );
-  const deepFee = input.postOnly ? fees[1]! : fees[0]! > fees[1]! ? fees[0]! : fees[1]!;
+  const deepFee = immediate
+    ? fees[0]!
+    : orderInput.postOnly
+      ? fees[1]!
+      : fees[0]! > fees[1]!
+        ? fees[0]!
+        : fees[1]!;
   const inputBalance = input.side === 'buy' ? account.available.DBUSDC : account.available.SUI;
   if (inputBalance < (input.side === 'buy' ? quoteAmount : quantity))
     throw new Error(
@@ -275,17 +327,18 @@ export async function prepareLimitOrder(
     side: input.side,
     price,
     quantity,
-    postOnly: input.postOnly,
-    expiration: Date.now() + input.hours * 3600000,
+    postOnly: orderInput.postOnly,
+    immediate,
+    expiration: Date.now() + (immediate ? QUOTE_TTL : orderInput.hours * 3600000),
     clientOrderId: crypto.getRandomValues(new BigUint64Array(1))[0]!.toString(),
   };
   const prepared = await prepareTradingTransaction(
     client,
     owner,
     buildLimitOrder(client, intent),
-    `${input.side === 'buy' ? 'Mua' : 'Bán'} SUI · ${input.postOnly ? 'Post-only' : 'Limit'}`,
+    `${input.side === 'buy' ? 'Mua' : 'Bán'} SUI · ${immediate ? 'Market' : orderInput.postOnly ? 'Post-only' : 'Limit'}`,
   );
-  if (input.postOnly) {
+  if (orderInput.postOnly) {
     const value = prepared.commandResults?.at(-1)?.returnValues[0];
     if (
       !value ||
@@ -302,7 +355,14 @@ export async function prepareLimitOrder(
         'Post-only không tạo lệnh chờ trong mô phỏng. Giá có thể khớp ngay hoặc trùng lệnh của bạn; hãy đổi giá.',
       );
   }
-  return { ...prepared, intent, rules, quoteAmount, deepFee };
+  return {
+    ...prepared,
+    expiresAt: Math.min(prepared.expiresAt, intent.expiration),
+    intent,
+    rules,
+    quoteAmount,
+    deepFee,
+  };
 }
 
 export async function readOpenOrders(client: SuiGrpcClient, owner: string, manager: string) {

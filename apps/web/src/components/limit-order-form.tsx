@@ -17,11 +17,13 @@ export function LimitOrderForm({
   tracker,
   now,
   disabled = false,
+  spot = false,
 }: {
   account: TradingAccount;
   tracker: TradingTransaction;
   now: number;
   disabled?: boolean;
+  spot?: boolean;
 }) {
   const client = useCurrentClient();
   const kit = useDAppKit();
@@ -36,6 +38,8 @@ export function LimitOrderForm({
     Awaited<ReturnType<typeof prepareLimitOrder>> & { accountVersion: number }
   >();
   const [message, setMessage] = useState('');
+  const [market, setMarket] = useState(false);
+  const [slippageBps, setSlippageBps] = useState(50);
   const [preparing, setPreparing] = useState(false);
   const request = useRef(0);
   const lock = useRef(false);
@@ -69,7 +73,12 @@ export function LimitOrderForm({
     setReview(undefined);
     const id = ++request.current;
     try {
-      const prepared = await prepareLimitOrder(client, account.owner, account.manager, input);
+      const prepared = await prepareLimitOrder(
+        client,
+        account.owner,
+        account.manager,
+        market ? { side: input.side, quantity: input.quantity, slippageBps } : input,
+      );
       if (id === request.current && kit.stores.$connection.get().account?.address === account.owner)
         setReview({ ...prepared, accountVersion: account.updatedAt });
     } catch (error) {
@@ -98,10 +107,11 @@ export function LimitOrderForm({
   }
   return (
     <div id="limit-order" className="limit-ticket" aria-labelledby="limit-heading">
-      <h3 id="limit-heading">Đặt lệnh giới hạn · SUI / DBUSDC</h3>
+      <h3 id="limit-heading">{spot ? 'Đặt lệnh Spot' : 'Đặt lệnh giới hạn · SUI / DBUSDC'}</h3>
       <p>
-        Limit có thể khớp ngay ở giá đã chọn hoặc tốt hơn; phần còn lại chờ trên sổ lệnh. Post-only
-        chỉ cung cấp thanh khoản và không tạo lệnh nếu có thể khớp ngay.
+        {market
+          ? 'Market khớp ngay trong giới hạn giá bảo vệ. Phần chưa khớp sẽ bị hủy.'
+          : 'Limit có thể khớp ở giá đã chọn hoặc tốt hơn. Post-only chỉ đặt lệnh chờ.'}
       </p>
       <form
         className="trade-form account-form"
@@ -124,24 +134,48 @@ export function LimitOrderForm({
         <label>
           Loại lệnh
           <select
-            value={input.postOnly ? 'post-only' : 'limit'}
+            value={market ? 'market' : input.postOnly ? 'post-only' : 'limit'}
             disabled={busy}
-            onChange={(e) => change({ postOnly: e.target.value === 'post-only' })}
+            onChange={(e) => {
+              setMarket(e.target.value === 'market');
+              change(
+                e.target.value === 'market' ? {} : { postOnly: e.target.value === 'post-only' },
+              );
+            }}
           >
             <option value="limit">Limit</option>
+            {spot && <option value="market">Market</option>}
             <option value="post-only">Post-only · Chỉ Maker</option>
           </select>
         </label>
-        <label>
-          Giá giới hạn (DBUSDC/SUI)
-          <input
-            inputMode="decimal"
-            value={input.price}
-            required
-            disabled={busy}
-            onChange={(e) => change({ price: e.target.value })}
-          />
-        </label>
+        {market ? (
+          <label>
+            Trượt giá tối đa
+            <select
+              value={slippageBps}
+              disabled={busy}
+              onChange={(e) => {
+                setSlippageBps(Number(e.target.value));
+                change({});
+              }}
+            >
+              <option value={10}>0,1%</option>
+              <option value={50}>0,5%</option>
+              <option value={100}>1%</option>
+            </select>
+          </label>
+        ) : (
+          <label>
+            Giá giới hạn (DBUSDC/SUI)
+            <input
+              inputMode="decimal"
+              value={input.price}
+              required
+              disabled={busy}
+              onChange={(e) => change({ price: e.target.value })}
+            />
+          </label>
+        )}
         <label>
           Số lượng lệnh (SUI)
           <input
@@ -152,20 +186,28 @@ export function LimitOrderForm({
             onChange={(e) => change({ quantity: e.target.value })}
           />
         </label>
-        <label>
-          Thời hạn lệnh
-          <select
-            value={input.hours}
-            disabled={busy}
-            onChange={(e) => change({ hours: Number(e.target.value) as LimitOrderInput['hours'] })}
-          >
-            <option value={1}>1 giờ</option>
-            <option value={24}>24 giờ</option>
-            <option value={168}>7 ngày</option>
-          </select>
-        </label>
-        <button disabled={busy || !input.price || !input.quantity}>
-          {preparing ? 'Đang mô phỏng lệnh…' : 'Xem lại lệnh giới hạn'}
+        {!market && (
+          <label>
+            Thời hạn lệnh
+            <select
+              value={input.hours}
+              disabled={busy}
+              onChange={(e) =>
+                change({ hours: Number(e.target.value) as LimitOrderInput['hours'] })
+              }
+            >
+              <option value={1}>1 giờ</option>
+              <option value={24}>24 giờ</option>
+              <option value={168}>7 ngày</option>
+            </select>
+          </label>
+        )}
+        <button disabled={busy || (!market && !input.price) || !input.quantity}>
+          {preparing
+            ? 'Đang mô phỏng lệnh…'
+            : market
+              ? 'Xem lại lệnh Market'
+              : 'Xem lại lệnh giới hạn'}
         </button>
       </form>
       {message && <p role="alert">{message}</p>}
@@ -174,7 +216,7 @@ export function LimitOrderForm({
           <h3>{currentReview.action} · Sui Testnet</h3>
           <dl className="order-details">
             <div>
-              <dt>Giá giới hạn</dt>
+              <dt>{currentReview.intent.immediate ? 'Giá bảo vệ' : 'Giá giới hạn'}</dt>
               <dd>{formatUnits(currentReview.intent.price, PRICE_DECIMALS)} DBUSDC/SUI</dd>
             </div>
             <div>
@@ -182,11 +224,18 @@ export function LimitOrderForm({
               <dd>{formatUnits(currentReview.intent.quantity, 9)} SUI</dd>
             </div>
             <div>
-              <dt>Giá trị tại giá giới hạn</dt>
+              <dt>Giá trị tại giá giới hạn hoặc giá bảo vệ</dt>
               <dd>{formatUnits(currentReview.quoteAmount, 6)} DBUSDC</dd>
             </div>
             <div>
-              <dt>DEEP dự phòng phí {currentReview.intent.postOnly ? 'maker' : 'maker/taker'}</dt>
+              <dt>
+                DEEP dự phòng phí{' '}
+                {currentReview.intent.immediate
+                  ? 'taker'
+                  : currentReview.intent.postOnly
+                    ? 'maker'
+                    : 'maker/taker'}
+              </dt>
               <dd>{formatUnits(currentReview.deepFee, 6)} DEEP</dd>
             </div>
             <div>
