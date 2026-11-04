@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { advanceDemoMarket, demoBook, demoTickMs, startDemoMarket } from '../lib/demo-spot-market';
 import { SpotCandlestickChart } from './spot-candlestick-chart';
+import { SpotOrderBook } from './spot-order-book';
 import { SpotFundingHint, type FundingShortfall } from './spot-funding-hint';
 
 const demoTime = new Intl.DateTimeFormat('vi-VN', {
@@ -49,41 +50,16 @@ export function DemoMarketChart() {
           <h2 id="demo-book-title">Sổ lệnh</h2>
           <span>Demo</span>
         </div>
-        <table className="spot-trades demo-orderbook" aria-label="Sổ lệnh giả lập">
-          <thead>
-            <tr>
-              <th scope="col">Giá (DBUSDC)</th>
-              <th scope="col">SL (SUI)</th>
-            </tr>
-          </thead>
-          <tbody aria-label="Lệnh bán mẫu">
-            {asks
-              .slice()
-              .reverse()
-              .map((level, index) => (
-                <tr key={index} className="demo-ask-level">
-                  <td className="spot-ask">{demoPrice.format(level.price)}</td>
-                  <td>{demoSize.format(level.size)}</td>
-                </tr>
-              ))}
-          </tbody>
-          <tbody>
-            <tr>
-              <td colSpan={2} className="demo-book-last">
-                <strong className={priceClass}>{demoPrice.format(last.price)}</strong>
-                <span>Giá khớp mẫu</span>
-              </td>
-            </tr>
-          </tbody>
-          <tbody aria-label="Lệnh mua mẫu">
-            {bids.map((level, index) => (
-              <tr key={index} className="demo-bid-level">
-                <td className="spot-bid">{demoPrice.format(level.price)}</td>
-                <td>{demoSize.format(level.size)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <SpotOrderBook
+          demo
+          bids={bids}
+          asks={asks}
+          last={
+            <div className="demo-book-last">
+              <strong className={priceClass}>{demoPrice.format(last.price)}</strong> · Giá khớp mẫu
+            </div>
+          }
+        />
       </section>
       <section className="panel terminal-chart-panel" aria-labelledby="demo-chart-title">
         <div className="spot-panel-header">

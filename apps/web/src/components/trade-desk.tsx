@@ -19,6 +19,7 @@ import { TX_STATUS, useTradingTransaction } from './use-trading-transaction';
 import { LimitOrders } from './limit-orders';
 import { MarketDepthChart } from './market-depth-chart';
 import { SpotMarketPanels } from './spot-market-panels';
+import { SpotOrderBook } from './spot-order-book';
 import { SwapBalanceSummary } from './swap-balance-summary';
 import { subscribeSpot } from '../lib/spot-live';
 import type { SpotTrade } from '../lib/spot-market-data';
@@ -485,39 +486,52 @@ export function TradeDesk({
               {market && !marketError && (
                 <>
                   {view === 'markets' && <MarketDepthChart market={market} />}
-                  <div className="book-grid">
-                    {(['ask', 'bid'] as const).map((kind) => (
-                      <div key={kind} className={`book-side book-${kind}`}>
-                        <h3>{kind === 'bid' ? 'Bên mua' : 'Bên bán'}</h3>
-                        {market.book[`${kind}_prices`].length === 0 ? (
-                          <p>Chưa có thanh khoản.</p>
-                        ) : (
-                          <table>
-                            <thead>
-                              <tr>
-                                <th>Giá (DBUSDC)</th>
-                                <th>Số lượng (SUI)</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {market.book[`${kind}_prices`]
-                                .map((price, index) => ({
-                                  price,
-                                  size: market.book[`${kind}_quantities`][index],
-                                }))
-                                .sort((a, b) => b.price - a.price)
-                                .map(({ price, size }, index) => (
-                                  <tr key={index}>
-                                    <td>{price}</td>
-                                    <td>{size}</td>
-                                  </tr>
-                                ))}
-                            </tbody>
-                          </table>
-                        )}
-                      </div>
-                    ))}
-                  </div>
+                  {view === 'terminal' ? (
+                    <SpotOrderBook
+                      bids={market.book.bid_prices.map((price, i) => ({
+                        price,
+                        size: market.book.bid_quantities[i]!,
+                      }))}
+                      asks={market.book.ask_prices.map((price, i) => ({
+                        price,
+                        size: market.book.ask_quantities[i]!,
+                      }))}
+                    />
+                  ) : (
+                    <div className="book-grid">
+                      {(['ask', 'bid'] as const).map((kind) => (
+                        <div key={kind} className={`book-side book-${kind}`}>
+                          <h3>{kind === 'bid' ? 'Bên mua' : 'Bên bán'}</h3>
+                          {market.book[`${kind}_prices`].length === 0 ? (
+                            <p>Chưa có thanh khoản.</p>
+                          ) : (
+                            <table>
+                              <thead>
+                                <tr>
+                                  <th>Giá (DBUSDC)</th>
+                                  <th>Số lượng (SUI)</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {market.book[`${kind}_prices`]
+                                  .map((price, index) => ({
+                                    price,
+                                    size: market.book[`${kind}_quantities`][index],
+                                  }))
+                                  .sort((a, b) => b.price - a.price)
+                                  .map(({ price, size }, index) => (
+                                    <tr key={index}>
+                                      <td>{price}</td>
+                                      <td>{size}</td>
+                                    </tr>
+                                  ))}
+                              </tbody>
+                            </table>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   <p>
                     Lot size: {market.params.lotSize} SUI · Minimum size: {market.params.minSize}{' '}
                     SUI

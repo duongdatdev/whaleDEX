@@ -457,3 +457,47 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+@media (min-width: 1021px) {
+  .layout :global(.trading-workspace.terminal-workspace),
+  .terminal :global(.spot-demo) {
+    grid-template-areas: 'summary summary form' 'depth book form' 'orders rail form' 'status status status';
+    grid-template-columns: minmax(0, 2.35fr) minmax(220px, 1fr) minmax(280px, 1.12fr);
+  }
+  .terminal :global(.terminal-market-rail) {
+    display: contents;
+  }
+  .terminal :global(.terminal-market-rail > section:first-child) {
+    grid-area: summary;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    align-items: center;
+  }
+  .terminal :global(.terminal-market-rail > section:first-child h2) {
+    margin: 0;
+  }
+  .terminal :global(.terminal-market-rail .spot-market-row) {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .terminal :global(.terminal-market-rail .ticket-summary) {
+    display: flex;
+    gap: 18px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .terminal :global(.terminal-market-rail .ticket-summary div) {
+    display: grid;
+    gap: 2px;
+  }
+  .terminal :global(.terminal-market-rail .ticket-summary dd) {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .terminal :global(.terminal-market-rail > section:last-child) {
+    grid-area: rail;
+  }
+}
