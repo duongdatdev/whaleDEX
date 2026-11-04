@@ -1,0 +1,50 @@
+.book {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.book th,
+.book td {
+  text-align: right;
+  padding: 4px 3px;
+}
+.book th {
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+.book th:first-child,
+.book td:first-child {
+  text-align: left;
+}
+.bid {
+  --side: var(--color-buy);
+}
+.ask {
+  --side: var(--color-sell);
+}
+.bid td:first-child,
+.ask td:first-child {
+  color: var(--side);
+}
+.depth {
+  position: relative;
+  isolation: isolate;
+}
+.depth span {
+  position: absolute;
+  inset: 1px 0 1px auto;
+  background: var(--side);
+  opacity: 0.15;
+  z-index: -1;
+}
+.book .mid {
+  border-block: 1px solid var(--color-border);
+  padding: 10px 4px;
+}
+.mid > span {
+  color: var(--color-text-muted);
+}
+.mid > div {
+  margin-bottom: 4px;
+}
