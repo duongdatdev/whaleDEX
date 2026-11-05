@@ -23,7 +23,7 @@ export default async function TradePage({
           </div>
           <nav className="section-nav" aria-label="Khu vực giao dịch">
             <Link href="/trade" aria-current={demo ? undefined : 'page'}>
-              Spot
+              Trade
             </Link>
             <Link href="/swap">Swap</Link>
             <Link href="/trade?mode=demo" aria-current={demo ? 'page' : undefined}>
