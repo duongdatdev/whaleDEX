@@ -4,7 +4,7 @@ import { WalletControlLoader } from './wallet-control-loader';
 import { productPreviews } from '../lib/product-previews';
 
 const pages = [
-  { href: '/trade', label: 'Spot', id: 'trade' },
+  { href: '/trade', label: 'Trade', id: 'trade' },
   { href: '/swap', label: 'Swap', id: 'swap' },
   { href: '/alerts', label: 'Cảnh báo', id: 'alerts' },
   { href: '/assets', label: 'Tài sản', id: 'assets' },
