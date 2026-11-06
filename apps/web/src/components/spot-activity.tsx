@@ -10,15 +10,17 @@ export function SpotActivity({
   demo = false,
   manager,
   version = 0,
+  id = 'open-orders',
 }: {
   children?: ReactNode;
   demo?: boolean;
   manager?: string;
   version?: number;
+  id?: string;
 }) {
   const [active, setActive] = useState<(typeof views)[number]>('Lệnh mở');
   return (
-    <section id="open-orders" className="panel spot-open-orders" aria-label="Giao dịch của tôi">
+    <section id={id} className="panel spot-open-orders" aria-label="Giao dịch của tôi">
       <div className="activity-switch" role="group" aria-label="Giao dịch của tôi">
         {views.map((view) => (
           <button
