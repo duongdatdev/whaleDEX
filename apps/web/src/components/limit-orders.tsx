@@ -50,7 +50,7 @@ export function LimitOrders({
           {spot && <LimitOrderForm tracker={tracker} now={now} spot />}
           <p>Kết nối ví Sui Testnet để tạo tài khoản giao dịch và đặt lệnh.</p>
         </section>
-        {spot && <SpotActivity />}
+        {(spot || fundingOnly) && <SpotActivity id={fundingOnly ? 'activity' : 'open-orders'} />}
       </>
     );
   return (
@@ -436,8 +436,12 @@ function TradingAccountDesk({
           </div>
         )}
       </section>
-      {!fundingOnly && (data || spot) && (
-        <SpotActivity manager={data?.manager} version={version}>
+      {(data || spot || fundingOnly) && (
+        <SpotActivity
+          id={fundingOnly ? 'activity' : 'open-orders'}
+          manager={data?.manager}
+          version={version}
+        >
           {data ? (
             <OpenOrders
               key={`open:${data.manager}`}

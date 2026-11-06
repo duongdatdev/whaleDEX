@@ -1,42 +1,47 @@
 import Link from 'next/link';
 import { WalletLoader } from '../../components/wallet-loader';
-import { PageHeading, SiteLayout } from '../../components/site-layout';
+import { SiteLayout } from '../../components/site-layout';
+import { PortfolioOverview } from '../../components/portfolio-overview';
+import styles from './portfolio.module.css';
 
-export default function AssetsPage() {
+export default async function AssetsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ mode?: string }>;
+}) {
+  const demo = (await searchParams).mode === 'demo';
   return (
-    <SiteLayout active="assets">
-      <main id="main-content" className="container app-page">
-        <PageHeading
-          title="Tài sản"
-          description="Số dư ví, tài khoản giao dịch và hoạt động on-chain được giữ riêng rõ ràng."
-        />
-        <nav className="section-nav" aria-label="Khu vực tài sản">
-          <a href="#balances" aria-current="page">
-            Số dư
-          </a>
-          <a href="#account-heading">Tài khoản giao dịch</a>
-          <a href="#activity">Hoạt động</a>
-        </nav>
-        <section id="balances" className="asset-section" aria-labelledby="balances-title">
-          <div className="funding-overview">
-            <h2 id="balances-title">Số dư và tài khoản giao dịch</h2>
-            <Link href="/help#get-testnet-tokens">Nhận token Testnet →</Link>
+    <SiteLayout active="assets" demo={demo}>
+      <main id="main-content" className={`container app-page ${styles.page}`}>
+        <header className={styles.header}>
+          <div>
+            <p>Portfolio</p>
+            <h1>Tài sản</h1>
           </div>
-          <div className="trading-workspace">
-            <WalletLoader view="funding" />
-          </div>
-        </section>
-        <section id="activity" className="asset-section" aria-labelledby="activity-title">
-          <div className="asset-section-heading">
-            <div>
-              <h2 id="activity-title">Hoạt động</h2>
-              <p>Giao dịch, lệnh, khởi tạo tài khoản, nạp và rút được xác nhận trên Testnet.</p>
+          <nav aria-label="Thao tác tài sản">
+            <Link href={demo ? '/assets' : '/assets?mode=demo'}>
+              {demo ? 'Xem tài khoản Testnet' : 'Xem danh mục demo'}
+            </Link>
+            {!demo && (
+              <>
+                <Link href="/swap">Swap</Link>
+                <a href="#account-heading">Nạp / Rút</a>
+              </>
+            )}
+          </nav>
+        </header>
+        <PortfolioOverview demo={demo} />
+        {!demo && (
+          <section id="balances" aria-labelledby="balances-title">
+            <div className={styles.sectionTitle}>
+              <h2 id="balances-title">Số dư và hoạt động</h2>
+              <Link href="/help#get-testnet-tokens">Nhận token Testnet</Link>
             </div>
-          </div>
-          <p className="activity-unavailable" role="status">
-            Lịch sử nạp, rút và giao dịch sẽ hiển thị khi có dữ liệu Testnet đã xác minh.
-          </p>
-        </section>
+            <div className="trading-workspace">
+              <WalletLoader view="funding" />
+            </div>
+          </section>
+        )}
       </main>
     </SiteLayout>
   );
