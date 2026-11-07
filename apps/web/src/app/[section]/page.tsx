@@ -3,6 +3,7 @@ import { productPreviews } from '../../lib/product-previews';
 import { PageHeading, SiteLayout } from '../../components/site-layout';
 import { PreviewTable } from '../../components/preview-table';
 import { OutcomesDemo } from '../../components/outcomes-demo';
+import { EarnDemo } from '../../components/earn-demo';
 
 export const dynamicParams = false;
 
@@ -20,6 +21,8 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
         <PageHeading title={product.title} description={product.description} />
         {section === 'outcomes' ? (
           <OutcomesDemo />
+        ) : section === 'earn' ? (
+          <EarnDemo />
         ) : (
           <PreviewTable key={section} product={product} />
         )}

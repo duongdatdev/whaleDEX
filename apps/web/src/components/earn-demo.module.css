@@ -1,0 +1,201 @@
+.earn {
+  margin: 20px 0 40px;
+}
+.earn button,
+.earn input,
+.earn select {
+  font: inherit;
+  color: var(--color-text);
+}
+.earn button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-raised);
+  cursor: pointer;
+}
+.earn button:hover,
+.earn button:focus-visible {
+  border-color: var(--color-primary);
+}
+.actions,
+.rowActions,
+.tabs,
+.limit,
+.dialog header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.actions button:first-child,
+.earn .confirm {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 18px 0 22px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+.metrics div {
+  padding: clamp(12px, 2vw, 24px);
+  border-inline-end: 1px solid var(--color-border);
+}
+.metrics div:last-child {
+  border: 0;
+}
+.metrics dt,
+.panel p,
+.limit,
+.panel th {
+  color: var(--color-text-muted);
+}
+.metrics dd {
+  font-size: clamp(18px, 2vw, 30px);
+  margin: 8px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.panel {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  padding: clamp(12px, 2vw, 24px);
+}
+.tabs {
+  overflow: auto;
+  border-bottom: 1px solid var(--color-border);
+}
+.tabs button {
+  white-space: nowrap;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+}
+.tabs button[aria-pressed='true'] {
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+.panel h2,
+.dialog h2 {
+  font-size: 18px;
+}
+.panel table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.panel th,
+.panel td {
+  text-align: right;
+  padding: 10px 6px;
+  border-bottom: 1px solid var(--color-border);
+}
+.panel th:first-child,
+.panel td:first-child {
+  text-align: left;
+}
+.rowActions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.market th button {
+  display: none;
+}
+.panel p {
+  font-size: 13px;
+}
+.dialog {
+  width: min(92vw, 400px);
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  padding: 24px;
+}
+.dialog::backdrop {
+  background: #030913b8;
+}
+.dialog header,
+.limit {
+  justify-content: space-between;
+}
+.dialog label {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+}
+.dialog input,
+.dialog select {
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px;
+  background: var(--color-background);
+  border: 1px solid var(--color-border-strong);
+}
+.confirm {
+  width: 100%;
+}
+.earn button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+@media (max-width: 800px) {
+  .market,
+  .market tbody,
+  .market tr {
+    display: block;
+  }
+  .market thead,
+  .market th span {
+    display: none;
+  }
+  .market tbody tr {
+    border-bottom: 1px solid var(--color-border);
+    padding-block: 8px;
+  }
+  .market th,
+  .market td {
+    display: flex;
+    justify-content: space-between;
+    border: 0;
+    gap: 8px;
+  }
+  .market th button {
+    display: block;
+    width: 100%;
+    text-align: left;
+  }
+  .market td[data-label]::before {
+    content: attr(data-label);
+    color: var(--color-text-muted);
+  }
+  .market td[data-expanded='false'] {
+    display: none;
+  }
+  .market .rowActions {
+    justify-content: flex-end;
+  }
+  .actions {
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 480px) {
+  .metrics dt {
+    font-size: 12px;
+  }
+  .metrics dd {
+    font-size: 16px;
+  }
+  .metrics div {
+    padding: 10px;
+  }
+  .actions button,
+  .tabs button {
+    padding-inline: 10px;
+  }
+}

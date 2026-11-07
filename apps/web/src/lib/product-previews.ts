@@ -8,28 +8,10 @@ export const productPreviews = [
   },
   {
     slug: 'earn',
-    presentation: {
-      heading: 'Thị trường cho vay',
-      filterIndex: 1,
-      metrics: [
-        ['Tài sản cung cấp', '1.000 DBUSDC'],
-        ['Dư nợ mẫu', '200 DBUSDC'],
-      ],
-      view: 'table',
-    },
     title: 'Earn',
     description: 'Theo dõi tài sản cho vay, tài sản thế chấp và khoản vay.',
-    columns: ['Tài sản', 'Vai trò', 'APY mẫu', 'Hệ số vay'],
-    rows: [
-      {
-        cells: ['DBUSDC', 'Cho vay', '3,2%', '75%'],
-        detail: 'Lãi tích lũy theo lượng DBUSDC cung cấp.',
-      },
-      {
-        cells: ['SUI', 'Thế chấp', '1,1%', '50%'],
-        detail: 'Giá trị thế chấp thay đổi theo giá SUI.',
-      },
-    ],
+    columns: [],
+    rows: [],
   },
   {
     slug: 'vaults',
