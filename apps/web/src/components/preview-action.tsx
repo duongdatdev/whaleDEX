@@ -4,7 +4,6 @@ import { useState } from 'react';
 
 type Operation = { actions: string[]; field: string; numeric?: boolean };
 const operations: Record<string, Operation> = {
-  earn: { actions: ['Cung cấp', 'Rút', 'Vay', 'Trả nợ'], field: 'Số lượng', numeric: true },
   vaults: { actions: ['Nạp vào vault', 'Rút khỏi vault'], field: 'Số lượng DBUSDC', numeric: true },
   staking: { actions: ['Ủy quyền', 'Hủy ủy quyền'], field: 'Số lượng SUI', numeric: true },
   referrals: { actions: ['Nhập mã', 'Tạo mã'], field: 'Mã giới thiệu' },
