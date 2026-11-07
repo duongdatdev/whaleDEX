@@ -501,3 +501,30 @@
     grid-area: rail;
   }
 }
+
+.terminal :global(.pair-header) {
+  border-radius: 7px;
+}
+.terminal :global(.terminal-workspace .panel),
+.terminal :global(.spot-demo > section),
+.terminal :global(.terminal-market-rail .panel) {
+  border-radius: 8px;
+}
+.terminal :global(.spot-account :is(input, select, button)),
+.terminal :global(.demo-ticket :is(input, select, button)) {
+  border-radius: 8px;
+}
+@media (min-width: 1021px) {
+  .layout :global(.trading-workspace.terminal-workspace),
+  .terminal :global(.spot-demo) {
+    grid-template-areas: 'summary summary form' 'depth book form' 'orders orders rail' 'status status status';
+    gap: 4px;
+  }
+  .layout :global(.terminal-depth),
+  .layout :global(.terminal-market) {
+    align-self: stretch;
+  }
+  .terminal :global(.terminal-workspace .panel) {
+    padding: 10px 12px;
+  }
+}
