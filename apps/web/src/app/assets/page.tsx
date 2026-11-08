@@ -15,7 +15,6 @@ export default async function AssetsPage({
       <main id="main-content" className={`container app-page ${styles.page}`}>
         <header className={styles.header}>
           <div>
-            <p>Portfolio</p>
             <h1>Tài sản</h1>
           </div>
           <nav aria-label="Thao tác tài sản">
