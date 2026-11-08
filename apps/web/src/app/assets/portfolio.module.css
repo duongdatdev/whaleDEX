@@ -173,3 +173,82 @@
     padding-inline: 10px;
   }
 }
+
+.page {
+  width: min(92%, 1312px);
+}
+.header h1 {
+  font-weight: 600;
+}
+.header a,
+.panelTitle select {
+  border-radius: 8px;
+}
+.overview {
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr);
+}
+.highlights {
+  display: grid;
+  gap: 8px;
+}
+.highlights > div,
+.summary,
+.chart,
+.positions {
+  padding: 13px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+.highlights h2 {
+  font-size: 13px;
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+.highlights strong {
+  display: block;
+  margin-top: 6px;
+  font-size: clamp(19px, 2vw, 27px);
+  font-variant-numeric: tabular-nums;
+}
+.summary dl {
+  display: block;
+  margin: 12px 0;
+}
+.summary dl div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.summary dd {
+  margin: 0;
+  font-size: 14px;
+  text-align: right;
+}
+.sectionTitle,
+.positions {
+  margin-top: 12px;
+}
+.page :global(.trading-workspace) {
+  gap: 8px;
+}
+@media (max-width: 900px) {
+  .overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .chart {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 600px) {
+  .overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .highlights {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

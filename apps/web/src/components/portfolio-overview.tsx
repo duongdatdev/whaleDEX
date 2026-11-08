@@ -44,13 +44,23 @@ export function PortfolioOverview({ demo }: { demo: boolean }) {
   return (
     <>
       <section className={styles.overview} aria-label="Tổng quan danh mục">
+        <div className={styles.highlights}>
+          <div>
+            <h2>Tổng giá trị</h2>
+            <strong>{demo ? metrics[0]?.[1] : '—'}</strong>
+          </div>
+          <div>
+            <h2>Tỷ suất trong kỳ</h2>
+            <strong>{demo ? metrics[2]?.[1] : '—'}</strong>
+          </div>
+        </div>
         <div className={styles.summary}>
           <div className={styles.panelTitle}>
             <h2>Hiệu suất Spot</h2>
             <small>{demo ? days + ' ngày · Demo' : 'Sui Testnet'}</small>
           </div>
           <dl>
-            {metrics.map(([label, val]) => (
+            {[metrics[1]!, metrics[3]!].map(([label, val]) => (
               <div key={label}>
                 <dt>{label}</dt>
                 <dd>{demo ? val : '—'}</dd>
