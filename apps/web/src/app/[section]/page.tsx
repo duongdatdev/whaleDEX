@@ -18,11 +18,13 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   return (
     <SiteLayout active={section} demo>
       <main id="main-content" className="container app-page">
-        <PageHeading title={product.title} description={product.description} />
+        {section !== 'earn' && (
+          <PageHeading title={product.title} description={product.description} />
+        )}
         {section === 'outcomes' ? (
           <OutcomesDemo />
         ) : section === 'earn' ? (
-          <EarnDemo />
+          <EarnDemo description={product.description} />
         ) : (
           <PreviewTable key={section} product={product} />
         )}
