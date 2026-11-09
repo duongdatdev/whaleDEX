@@ -97,16 +97,6 @@
 .odds span:last-child {
   color: var(--color-sell);
 }
-.bar {
-  height: 4px;
-  margin-block: 8px 16px;
-  background: var(--color-sell);
-}
-.bar i {
-  display: block;
-  height: 100%;
-  background: var(--color-buy);
-}
 .cards dl {
   margin: 0;
   justify-content: start;
@@ -161,5 +151,115 @@
   }
   .listHeading h2 {
     font-size: 17px;
+  }
+}
+
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.filters {
+  border: 0;
+  padding: 0;
+}
+.filters nav {
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 3px;
+}
+.filters button {
+  border: 0;
+  border-radius: 7px;
+  font-size: 14px;
+}
+.filters button[aria-pressed='true'] {
+  background: var(--color-surface-raised);
+}
+.page input,
+.page select {
+  border-radius: 8px;
+}
+.workspace {
+  grid-template-columns: minmax(0, 2.3fr) minmax(290px, 1fr);
+  margin: 0;
+}
+.chart,
+.workspace > section,
+.cards article {
+  border-radius: 10px;
+  padding: 18px;
+}
+.workspace > section button {
+  border-radius: 8px;
+}
+.chart h2 {
+  font-size: clamp(20px, 2.3vw, 28px);
+}
+.chart svg {
+  margin-block: 16px;
+  background: transparent;
+  min-height: 150px;
+}
+.chartOdds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.chartOdds span,
+.odds span {
+  padding: 6px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  background: var(--color-surface-raised);
+  font-size: 13px;
+}
+.chartOdds span:first-child {
+  color: var(--color-buy);
+}
+.chartOdds span:last-child {
+  color: var(--color-sell);
+}
+.listHeading {
+  margin: 0 0 10px;
+}
+.cards article {
+  padding: 12px 16px;
+}
+.cards h3 {
+  margin-block: 4px;
+}
+.cards dl {
+  margin-top: 12px;
+}
+.odds span {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+@media (max-width: 760px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cards {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding-bottom: 4px;
+  }
+  .cards article {
+    flex: 0 0 min(84%, 320px);
+    scroll-snap-align: start;
+  }
+  .chart svg {
+    min-height: 108px;
+    margin-block: 12px;
+  }
+}
+@media (max-width: 380px) {
+  .listHeading {
+    flex-wrap: wrap;
   }
 }
