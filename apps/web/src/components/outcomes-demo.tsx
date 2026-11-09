@@ -92,55 +92,6 @@ export function OutcomesDemo() {
           onChange={(event) => setQuery(event.target.value)}
         />
       </div>
-      <div className={screen.listHeading}>
-        <h2>{category === 'Của tôi' ? 'Dự đoán của tôi' : 'Thị trường dự đoán'}</h2>
-        <select
-          aria-label="Sắp xếp thị trường"
-          value={sort}
-          onChange={(e) => setSort(e.target.value)}
-        >
-          <option value="volume">Khối lượng 24h</option>
-          <option value="interest">Hợp đồng mở</option>
-        </select>
-      </div>
-      <div className={screen.cards}>
-        {visible.map((item) => {
-          const chance = item.chances.at(-1)!;
-          return (
-            <article key={item.id} className={item.id === current ? screen.selected : undefined}>
-              <small>
-                {item.category} · {resolved[item.id] ? 'Đã quyết toán' : 'Đang mở'}
-              </small>
-              <h3>
-                <button aria-pressed={item.id === current} onClick={() => setId(item.id)}>
-                  {item.title}
-                </button>
-              </h3>
-              <div className={screen.odds}>
-                <span>
-                  Có <strong>{chance}%</strong>
-                </span>
-                <span>
-                  Không <strong>{100 - chance}%</strong>
-                </span>
-              </div>
-              <div className={screen.bar} aria-hidden="true">
-                <i style={{ width: chance + '%' }} />
-              </div>
-              <dl>
-                <div>
-                  <dt>Khối lượng 24h</dt>
-                  <dd>{format(item.volume)} DBUSDC</dd>
-                </div>
-                <div>
-                  <dt>Hợp đồng mở</dt>
-                  <dd>{format(item.interest)} DBUSDC</dd>
-                </div>
-              </dl>
-            </article>
-          );
-        })}
-      </div>
       {!market && (
         <p role="status">
           {query
@@ -150,12 +101,17 @@ export function OutcomesDemo() {
       )}
       {market && (
         <div className={screen.workspace}>
-          <section className={screen.chart}>
+          <section className={screen.chart} aria-label="Thị trường đang xem">
             <small>{market.category} · Dữ liệu mô phỏng</small>
             <h2>{market.title}</h2>
-            <p>
-              Xác suất Có trước quyết toán <strong>{market.chances.at(-1)}%</strong>
-            </p>
+            <div className={screen.chartOdds} aria-label="Xác suất trước quyết toán">
+              <span>
+                Có <strong>{market.chances.at(-1)}%</strong>
+              </span>
+              <span>
+                Không <strong>{100 - market.chances.at(-1)!}%</strong>
+              </span>
+            </div>
             <svg
               viewBox="0 0 600 130"
               role="img"
@@ -234,6 +190,54 @@ export function OutcomesDemo() {
           </section>
         </div>
       )}
+      <section className={screen.marketList} aria-label="Danh sách thị trường">
+        <div className={screen.listHeading}>
+          <h2>{category === 'Của tôi' ? 'Dự đoán của tôi' : 'Thị trường dự đoán'}</h2>
+          <select
+            aria-label="Sắp xếp thị trường"
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+          >
+            <option value="volume">Khối lượng 24h</option>
+            <option value="interest">Hợp đồng mở</option>
+          </select>
+        </div>
+        <div className={screen.cards}>
+          {visible.map((item) => {
+            const chance = item.chances.at(-1)!;
+            return (
+              <article key={item.id} className={item.id === current ? screen.selected : undefined}>
+                <small>
+                  {item.category} · {resolved[item.id] ? 'Đã quyết toán' : 'Đang mở'}
+                </small>
+                <h3>
+                  <button aria-pressed={item.id === current} onClick={() => setId(item.id)}>
+                    {item.title}
+                  </button>
+                </h3>
+                <div className={screen.odds}>
+                  <span>
+                    Có <strong>{chance}%</strong>
+                  </span>
+                  <span>
+                    Không <strong>{100 - chance}%</strong>
+                  </span>
+                </div>
+                <dl>
+                  <div>
+                    <dt>Khối lượng 24h</dt>
+                    <dd>{format(item.volume)} DBUSDC</dd>
+                  </div>
+                  <div>
+                    <dt>Hợp đồng mở</dt>
+                    <dd>{format(item.interest)} DBUSDC</dd>
+                  </div>
+                </dl>
+              </article>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }
