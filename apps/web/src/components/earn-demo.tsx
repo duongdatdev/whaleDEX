@@ -49,7 +49,7 @@ function MarketRow({
 }
 
 type Entry = { action: EarnAction; asset: Asset; amount: number; time: string };
-export function EarnDemo() {
+export function EarnDemo({ description }: { description: string }) {
   const [position, setPosition] = useState(initialPosition);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [tab, setTab] = useState('Cung cấp và vay');
@@ -114,9 +114,15 @@ export function EarnDemo() {
   }
   return (
     <div className={styles.earn}>
-      <div className={styles.actions} aria-label="Thao tác Earn">
-        {buttons(actions, 'DBUSDC')}
-      </div>
+      <header className={styles.heading}>
+        <div>
+          <h1>Earn</h1>
+          <p>{description}</p>
+        </div>
+        <div className={styles.actions} aria-label="Thao tác Earn">
+          {buttons(actions, 'DBUSDC')}
+        </div>
+      </header>
       <dl className={styles.metrics}>
         {[
           ['Hệ số an toàn', health(position)],
