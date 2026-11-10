@@ -14,31 +14,6 @@ export const productPreviews = [
     rows: [],
   },
   {
-    slug: 'vaults',
-    presentation: {
-      heading: 'Danh mục chiến lược',
-      filterIndex: 1,
-      metrics: [
-        ['Tổng vốn hai vault', '200.000 DBUSDC'],
-        ['Thời gian chờ rút', '24–48 giờ'],
-      ],
-      view: 'cards',
-    },
-    title: 'Vaults',
-    description: 'Khám phá chiến lược và xem điều kiện tham gia từng vault.',
-    columns: ['Vault', 'Chiến lược', 'TVL mẫu', 'Kỳ rút'],
-    rows: [
-      {
-        cells: ['Whale Spot', 'Tạo lập thị trường', '120.000 DBUSDC', '24 giờ'],
-        detail: 'Chiến lược đặt lệnh mua và bán trên sổ lệnh spot.',
-      },
-      {
-        cells: ['Stable Reserve', 'Quản lý dự trữ', '80.000 DBUSDC', '48 giờ'],
-        detail: 'Chiến lược phân bổ dự trữ giữa các tài sản ổn định.',
-      },
-    ],
-  },
-  {
     slug: 'staking',
     presentation: {
       heading: 'Danh sách validator',
