@@ -1,0 +1,158 @@
+.root {
+  margin: 20px 0 32px;
+}
+.overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  gap: 8px;
+}
+.highlights {
+  display: grid;
+  gap: 8px;
+}
+.highlights > div,
+.balance,
+.panel {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 14px;
+  min-width: 0;
+}
+.highlights strong {
+  display: block;
+  font-size: clamp(18px, 2.5vw, 28px);
+  margin-top: 4px;
+}
+.highlights span,
+.balance dt,
+.balance p,
+.table thead,
+.table caption,
+.ticket p {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+.root h2 {
+  font-size: 15px;
+  margin: 0;
+}
+.balance dl {
+  margin: 8px 0;
+}
+.balance dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 0;
+}
+.balance dd {
+  margin: 0;
+  text-align: right;
+}
+.balance p {
+  margin: 8px 0 0;
+}
+.panel {
+  margin-top: 8px;
+  padding: 0;
+}
+.tabs {
+  display: flex;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--color-border);
+}
+.root button,
+.ticket input,
+.ticket select {
+  font: inherit;
+  color: var(--color-text);
+  min-height: 44px;
+}
+.root button {
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 8px 12px;
+}
+.tabs button {
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+}
+.root button[aria-pressed='true'] {
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+.table {
+  overflow-x: auto;
+  padding: 8px 12px;
+}
+.table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+.table th,
+.table td {
+  padding: 5px 8px;
+  white-space: nowrap;
+}
+.table button {
+  padding: 4px 0;
+  min-height: 36px;
+}
+.table caption {
+  text-align: left;
+  padding: 8px;
+}
+.ticket {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px;
+  border-top: 1px solid var(--color-border);
+}
+.ticket h2,
+.ticket p {
+  width: 100%;
+  margin: 0;
+}
+.ticket label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  min-width: 0;
+}
+.ticket :is(input, select),
+.root .max {
+  background: var(--color-background);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  padding: 8px;
+}
+.ticket input {
+  width: 130px;
+}
+.root .confirm {
+  border-radius: 8px;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.root button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.empty {
+  padding: 12px;
+}
+@media (max-width: 650px) {
+  .overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .highlights {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

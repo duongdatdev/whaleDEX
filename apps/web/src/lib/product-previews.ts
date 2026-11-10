@@ -15,28 +15,10 @@ export const productPreviews = [
   },
   {
     slug: 'staking',
-    presentation: {
-      heading: 'Danh sách validator',
-      filterIndex: -1,
-      metrics: [
-        ['Tổng stake mẫu', '76.000 SUI'],
-        ['Validator hoạt động', '2 / 2'],
-      ],
-      view: 'table',
-    },
     title: 'Staking',
-    description: 'Đối chiếu validator, phí và trạng thái ủy quyền.',
-    columns: ['Validator', 'Hoa hồng', 'Trạng thái', 'Stake mẫu'],
-    rows: [
-      {
-        cells: ['Validator A', '2%', 'Hoạt động', '45.000 SUI'],
-        detail: 'Phí hoa hồng được trừ từ phần thưởng ủy quyền.',
-      },
-      {
-        cells: ['Validator B', '3%', 'Hoạt động', '31.000 SUI'],
-        detail: 'Phần thưởng phụ thuộc vào kết quả của validator.',
-      },
-    ],
+    description: 'So sánh validator và thử ủy quyền SUI trong phiên demo.',
+    columns: [],
+    rows: [],
   },
   {
     slug: 'referrals',
