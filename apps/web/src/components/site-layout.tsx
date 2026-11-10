@@ -21,7 +21,7 @@ const primaryLinks = [
   pages[0],
   productLinks.get('outcomes')!,
   pages[3],
-  ...['earn', 'vaults', 'staking', 'referrals', 'leaderboard'].map((id) => productLinks.get(id)!),
+  ...['earn', 'staking', 'referrals', 'leaderboard'].map((id) => productLinks.get(id)!),
   pages[1],
 ];
 const moreLinks = [
