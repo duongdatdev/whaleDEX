@@ -4,6 +4,7 @@ import { PageHeading, SiteLayout } from '../../components/site-layout';
 import { PreviewTable } from '../../components/preview-table';
 import { OutcomesDemo } from '../../components/outcomes-demo';
 import { EarnDemo } from '../../components/earn-demo';
+import { StakingDemo } from '../../components/staking-demo';
 
 export const dynamicParams = false;
 
@@ -25,6 +26,8 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
           <OutcomesDemo />
         ) : section === 'earn' ? (
           <EarnDemo description={product.description} />
+        ) : section === 'staking' ? (
+          <StakingDemo />
         ) : (
           <PreviewTable key={section} product={product} />
         )}
