@@ -4,7 +4,6 @@ import { useState } from 'react';
 
 type Operation = { actions: string[]; field: string; numeric?: boolean };
 const operations: Record<string, Operation> = {
-  referrals: { actions: ['Nhập mã', 'Tạo mã'], field: 'Mã giới thiệu' },
   subAccounts: { actions: ['Tạo tài khoản phụ'], field: 'Tên tài khoản' },
 };
 

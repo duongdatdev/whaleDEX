@@ -1,0 +1,149 @@
+.page {
+  margin-block: 0 32px;
+}
+.header,
+.actions,
+.form,
+.tabs {
+  display: flex;
+  gap: 8px;
+}
+.header {
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.header h1 {
+  margin: 0;
+  font-size: clamp(27px, 3vw, 36px);
+  font-weight: 600;
+}
+.header p,
+.metrics dt,
+.notice,
+.empty {
+  color: var(--color-text-muted);
+}
+.header p {
+  margin: 4px 0 0;
+}
+.actions {
+  flex-wrap: wrap;
+}
+.page button,
+.page input {
+  font: inherit;
+  min-height: 44px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  padding: 8px 14px;
+}
+.page button {
+  cursor: pointer;
+}
+.page button:hover:enabled {
+  border-color: var(--color-primary);
+}
+.page .primary {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.page button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  max-width: 1000px;
+  margin: 20px 0 8px;
+}
+.metrics > div,
+.form,
+.panel {
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+.metrics > div {
+  padding: 12px;
+}
+.metrics dt {
+  font-size: 13px;
+}
+.metrics dd {
+  margin: 5px 0 0;
+  font-size: clamp(17px, 2vw, 25px);
+  font-variant-numeric: tabular-nums;
+}
+.form {
+  padding: 12px;
+  margin-block: 8px;
+  align-items: end;
+  flex-wrap: wrap;
+}
+.form label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+}
+.form input {
+  max-width: 100%;
+}
+.form p {
+  width: 100%;
+  margin: 0;
+  color: var(--color-sell);
+}
+.notice {
+  margin: 10px 0;
+}
+.tabs {
+  border-bottom: 1px solid var(--color-border);
+  padding-inline: 4px;
+}
+.tabs button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+}
+.tabs button[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+.panel table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.panel :is(th, td) {
+  padding: 9px 12px;
+  text-align: left;
+}
+.panel thead {
+  color: var(--color-text-muted);
+}
+.panel tbody tr + tr {
+  border-top: 1px solid var(--color-border);
+}
+.empty {
+  margin: 0;
+  padding: 12px;
+}
+@media (max-width: 480px) {
+  .metrics > div {
+    padding: 8px;
+  }
+  .metrics dd {
+    overflow-wrap: anywhere;
+  }
+  .panel :is(th, td) {
+    padding: 8px;
+  }
+}

@@ -5,6 +5,7 @@ import { PreviewTable } from '../../components/preview-table';
 import { OutcomesDemo } from '../../components/outcomes-demo';
 import { EarnDemo } from '../../components/earn-demo';
 import { StakingDemo } from '../../components/staking-demo';
+import { ReferralsDemo } from '../../components/referrals-demo';
 
 export const dynamicParams = false;
 
@@ -19,7 +20,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   return (
     <SiteLayout active={section} demo>
       <main id="main-content" className="container app-page">
-        {section !== 'earn' && (
+        {section !== 'earn' && section !== 'referrals' && (
           <PageHeading title={product.title} description={product.description} />
         )}
         {section === 'outcomes' ? (
@@ -28,6 +29,8 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
           <EarnDemo description={product.description} />
         ) : section === 'staking' ? (
           <StakingDemo />
+        ) : section === 'referrals' ? (
+          <ReferralsDemo />
         ) : (
           <PreviewTable key={section} product={product} />
         )}
