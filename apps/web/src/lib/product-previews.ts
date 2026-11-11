@@ -22,28 +22,10 @@ export const productPreviews = [
   },
   {
     slug: 'referrals',
-    presentation: {
-      heading: 'Mã mời của bạn',
-      filterIndex: -1,
-      metrics: [
-        ['Người được giới thiệu', '4'],
-        ['Thưởng tích lũy', '16 DBUSDC'],
-      ],
-      view: 'cards',
-    },
     title: 'Giới thiệu',
     description: 'Theo dõi mã mời và phần thưởng giới thiệu.',
-    columns: ['Mã mẫu', 'Người tham gia', 'Thưởng mẫu'],
-    rows: [
-      {
-        cells: ['WHALE-DEMO', '3', '12 DBUSDC'],
-        detail: 'Tổng hợp lượt tham gia qua mã WHALE-DEMO.',
-      },
-      {
-        cells: ['SPOT-DEMO', '1', '4 DBUSDC'],
-        detail: 'Tổng hợp lượt tham gia qua mã SPOT-DEMO.',
-      },
-    ],
+    columns: [],
+    rows: [],
   },
   {
     slug: 'leaderboard',
