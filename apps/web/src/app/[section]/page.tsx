@@ -6,6 +6,7 @@ import { OutcomesDemo } from '../../components/outcomes-demo';
 import { EarnDemo } from '../../components/earn-demo';
 import { StakingDemo } from '../../components/staking-demo';
 import { ReferralsDemo } from '../../components/referrals-demo';
+import { LeaderboardDemo } from '../../components/leaderboard-demo';
 
 export const dynamicParams = false;
 
@@ -31,6 +32,8 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
           <StakingDemo />
         ) : section === 'referrals' ? (
           <ReferralsDemo />
+        ) : section === 'leaderboard' ? (
+          <LeaderboardDemo />
         ) : (
           <PreviewTable key={section} product={product} />
         )}

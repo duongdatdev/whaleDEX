@@ -1,0 +1,102 @@
+.panel {
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  margin-block: 20px 32px;
+  min-width: 0;
+}
+.toolbar,
+.pagination {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+}
+.toolbar a {
+  margin-inline-start: auto;
+  color: var(--color-primary);
+  font-size: 13px;
+}
+.panel :is(input, select, button) {
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  min-height: 36px;
+}
+.panel input {
+  width: min(100%, 370px);
+}
+.panel button {
+  cursor: pointer;
+}
+.panel button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.table {
+  overflow-x: auto;
+}
+.table table {
+  width: 100%;
+  min-width: 580px;
+  border-collapse: collapse;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.table :is(th, td) {
+  padding: 8px 12px;
+  white-space: nowrap;
+}
+.table thead,
+.note,
+.pagination {
+  color: var(--color-text-muted);
+}
+.table thead th {
+  font-weight: 500;
+}
+.table thead button {
+  border: 0;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  min-height: 32px;
+}
+.table tbody tr:hover {
+  background: var(--color-surface-raised);
+}
+.gain {
+  color: var(--color-buy);
+}
+.loss {
+  color: var(--color-sell);
+}
+.pagination {
+  justify-content: flex-end;
+  font-size: 13px;
+}
+.pagination button {
+  min-width: 38px;
+}
+.note {
+  margin: 0;
+  padding: 0 12px 12px;
+  font-size: 12px;
+}
+@media (max-width: 650px) {
+  .toolbar input {
+    width: 100%;
+  }
+  .toolbar a {
+    margin-inline-start: 0;
+    margin-inline-end: auto;
+  }
+  .pagination :is(button, select) {
+    min-height: 44px;
+  }
+}
