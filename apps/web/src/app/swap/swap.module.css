@@ -1,0 +1,100 @@
+.page {
+  max-width: 590px;
+}
+.page :global(.panel) {
+  padding: clamp(14px, 3vw, 22px);
+  border-radius: 12px;
+  min-width: 0;
+}
+.page :global(.wallet-panel) {
+  display: flex;
+  align-items: start;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.page :global(.wallet-panel .row) {
+  width: 100%;
+}
+.page :global(.trade-form) {
+  gap: 12px;
+  margin-top: 14px;
+}
+.page :global(.trade-form label) {
+  gap: 5px;
+  font-size: 13px;
+}
+.page :global(.trade-form :is(input, select, button)) {
+  border-radius: 8px;
+}
+.page :global(.trade-form input) {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.page :global(.swap-output) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: var(--color-surface-raised);
+}
+.page :global(.swap-output button) {
+  grid-column: 2;
+  grid-row: 1/3;
+  min-width: 44px;
+  padding: 0 8px;
+  font-size: 18px;
+}
+.page :global(.swap-output span),
+.hint,
+.balanceLine small {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+.page :global(.swap-output output) {
+  grid-column: 1;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.hint {
+  margin: 4px 0 12px;
+}
+.balanceLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.page .balanceLine button {
+  min-height: 36px;
+  padding: 3px 8px;
+  background: transparent;
+  color: var(--color-primary);
+  border: 1px solid var(--color-border);
+}
+.review {
+  border-top: 1px solid var(--color-border);
+  margin-top: 16px;
+  padding-top: 12px;
+}
+.review h3 {
+  margin: 0;
+}
+.review dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 0;
+}
+.review dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.review button {
+  width: 100%;
+  border-radius: 8px;
+}
