@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import type { productPreviews } from '../lib/product-previews';
 import { PreviewAction } from './preview-action';
-import Link from 'next/link';
 import styles from './product-desk.module.css';
 
 export function PreviewTable({ product }: { product: (typeof productPreviews)[number] }) {
@@ -37,7 +36,6 @@ export function PreviewTable({ product }: { product: (typeof productPreviews)[nu
       <section className="preview-panel" aria-label={product.title}>
         <div className={styles.heading}>
           <h2>{layout.heading}</h2>
-          {product.slug === 'leaderboard' && <Link href="/points">Điểm theo kỳ</Link>}
           {product.slug === 'explorer' && (
             <a href="https://suiscan.xyz/testnet/home">Mở explorer Sui Testnet</a>
           )}

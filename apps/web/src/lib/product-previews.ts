@@ -29,28 +29,10 @@ export const productPreviews = [
   },
   {
     slug: 'leaderboard',
-    presentation: {
-      heading: 'Bảng thành tích',
-      filterIndex: -1,
-      metrics: [
-        ['Kỳ xếp hạng', '30 ngày'],
-        ['Chỉ tiêu xếp hạng', 'Lãi/lỗ (PnL)'],
-      ],
-      view: 'table',
-    },
     title: 'Xếp hạng',
-    description: 'So sánh kết quả giao dịch trong kỳ 30 ngày.',
-    columns: ['Hạng', 'Trader', 'PnL mẫu', 'ROI mẫu'],
-    rows: [
-      {
-        cells: ['01', 'Trader A', '+1.240 DBUSDC', '8,2%'],
-        detail: 'Xếp theo lãi lỗ trong kỳ 30 ngày.',
-      },
-      {
-        cells: ['02', 'Trader B', '+980 DBUSDC', '6,1%'],
-        detail: 'ROI tính trên vốn của tài khoản trong kỳ.',
-      },
-    ],
+    description: 'So sánh hiệu suất giao dịch Spot theo kỳ 7 hoặc 30 ngày.',
+    columns: [],
+    rows: [],
   },
   {
     slug: 'explorer',
