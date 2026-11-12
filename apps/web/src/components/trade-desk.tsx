@@ -288,6 +288,28 @@ export function TradeDesk({
                 placeholder="0.00"
               />
             </label>
+            {view === 'trade' && (
+              <div className="swap-output">
+                <button
+                  type="button"
+                  aria-label="Đảo chiều giao dịch"
+                  disabled={busy}
+                  onClick={() => {
+                    setSide(side === 'buy' ? 'sell' : 'buy');
+                    setAmount('');
+                    invalidate();
+                  }}
+                >
+                  ⇅
+                </button>
+                <span>Nhận ước tính · {side === 'sell' ? 'DBUSDC' : 'SUI'}</span>
+                <output>
+                  {currentReview && fresh
+                    ? formatUnits(currentReview.quote.output, side === 'sell' ? 6 : 9)
+                    : '—'}
+                </output>
+              </div>
+            )}
             <label>
               Trượt giá tối đa
               <select
