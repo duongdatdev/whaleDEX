@@ -107,11 +107,24 @@ export function PriceAlertMonitor() {
   );
 }
 
-export function PriceAlerts() {
-  const alerts = useAlerts();
+export function PriceAlerts({ demo = false }: { demo?: boolean }) {
+  const savedAlerts = useAlerts();
+  const [demoAlerts, setDemoAlerts] = useState<PriceAlert[]>([]);
   const [error, setError] = useState('');
+  const [filter, setFilter] = useState<'all' | 'monitoring' | 'hit'>('all');
+  const [lastPrice, setLastPrice] = useState<number>();
+  const alerts = demo ? demoAlerts : savedAlerts;
+  const hitCount = alerts.filter((alert) => alert.hit).length;
+  const visibleAlerts = alerts.filter(
+    (alert) => filter === 'all' || (filter === 'hit' ? !!alert.hit : !alert.hit),
+  );
 
   function update(alerts: PriceAlert[]) {
+    if (demo) {
+      setDemoAlerts(alerts);
+      setError('');
+      return true;
+    }
     try {
       saveAlerts(alerts);
       setError('');
@@ -132,64 +145,136 @@ export function PriceAlerts() {
       return;
     }
     const alert = { id: crypto.randomUUID(), direction, target, createdAt: Date.now() };
-    if (update([alert, ...readAlerts(snapshot())])) event.currentTarget.reset();
+    if (update([alert, ...(demo ? demoAlerts : readAlerts(snapshot()))])) {
+      event.currentTarget.reset();
+      setFilter('all');
+    }
   }
 
   return (
-    <div className={styles.workspace}>
-      <section className={styles.panel} aria-labelledby="new-price-alert">
-        <h2 id="new-price-alert">Tạo cảnh báo</h2>
-        <form className={styles.form} onSubmit={create}>
-          <label>
-            Điều kiện
-            <select name="direction">
-              <option value="above">Giá bằng hoặc cao hơn</option>
-              <option value="below">Giá bằng hoặc thấp hơn</option>
-            </select>
-          </label>
-          <label>
-            Ngưỡng giá (DBUSDC)
-            <input name="target" type="number" inputMode="decimal" min="0" step="any" required />
-          </label>
-          <button className="btn btn-primary" type="submit">
-            Lưu cảnh báo
-          </button>
-        </form>
-        <p>Cảnh báo được lưu trên trình duyệt này. Hãy giữ WhaleDEX mở để theo dõi.</p>
-      </section>
-      <section className={styles.panel} aria-labelledby="saved-price-alerts">
-        <h2 id="saved-price-alerts">Cảnh báo của bạn</h2>
-        {alerts.length ? (
-          <ul className={styles.list}>
-            {alerts.map((alert) => (
-              <li key={alert.id}>
-                <div>
-                  <strong>
-                    SUI {alert.direction === 'above' ? '≥' : '≤'} {formatPrice.format(alert.target)}{' '}
-                    DBUSDC
-                  </strong>
-                  <p>
-                    {alert.hit
-                      ? `Đã chạm ngưỡng ở ${formatPrice.format(alert.hit.price)} DBUSDC lúc ${new Date(alert.hit.time).toLocaleString('vi-VN')}`
-                      : 'Đang theo dõi'}
-                  </p>
-                </div>
+    <>
+      <dl className={styles.summary}>
+        <div>
+          <dt>Cặp theo dõi</dt>
+          <dd>SUI / DBUSDC</dd>
+        </div>
+        <div>
+          <dt>Còn theo dõi</dt>
+          <dd>{alerts.length - hitCount}</dd>
+        </div>
+        <div>
+          <dt>Đã chạm ngưỡng</dt>
+          <dd>{hitCount}</dd>
+        </div>
+      </dl>
+      <div className={styles.workspace}>
+        <section className={styles.panel} aria-labelledby="new-price-alert">
+          <h2 id="new-price-alert">Tạo cảnh báo</h2>
+          <form className={styles.form} onSubmit={create}>
+            <label>
+              Điều kiện
+              <select name="direction">
+                <option value="above">Giá bằng hoặc cao hơn</option>
+                <option value="below">Giá bằng hoặc thấp hơn</option>
+              </select>
+            </label>
+            <label>
+              Ngưỡng giá (DBUSDC)
+              <input name="target" type="number" inputMode="decimal" min="0" step="any" required />
+            </label>
+            <button className="btn btn-primary" type="submit">
+              Lưu cảnh báo
+            </button>
+          </form>
+          <p>
+            {demo
+              ? 'Cảnh báo demo đặt lại khi tải lại trang.'
+              : 'Cảnh báo được lưu trên trình duyệt này. Hãy giữ WhaleDEX mở để theo dõi.'}
+          </p>
+          {demo && (
+            <div className={styles.sample}>
+              <p>
+                Giá khớp mẫu:{' '}
+                {lastPrice === undefined ? '—' : formatPrice.format(lastPrice) + ' DBUSDC'}
+              </p>
+              {[1.5, 2.5, 3.5].map((price, index) => (
                 <button
-                  className="btn btn-secondary"
+                  key={price}
                   type="button"
-                  aria-label={`Xóa cảnh báo SUI ${alert.direction === 'above' ? 'từ' : 'tối đa'} ${formatPrice.format(alert.target)} DBUSDC`}
-                  onClick={() => update(readAlerts(snapshot()).filter(({ id }) => id !== alert.id))}
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    setLastPrice(price);
+                    setDemoAlerts((previous) =>
+                      checkPriceAlerts(previous, [
+                        { id: 'demo-' + index, time: Date.now(), price, size: 1, side: 'buy' },
+                      ]),
+                    );
+                  }}
                 >
-                  Xóa
+                  {formatPrice.format(price)} DBUSDC
                 </button>
-              </li>
+              ))}
+            </div>
+          )}
+        </section>
+        <section className={styles.panel} aria-labelledby="saved-price-alerts">
+          <h2 id="saved-price-alerts">Cảnh báo của bạn</h2>
+          <div className={styles.filters} role="group" aria-label="Lọc cảnh báo">
+            {(
+              [
+                ['all', 'Tất cả'],
+                ['monitoring', 'Còn theo dõi'],
+                ['hit', 'Đã chạm ngưỡng'],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                type="button"
+                key={value}
+                aria-pressed={filter === value}
+                onClick={() => setFilter(value)}
+              >
+                {label}
+              </button>
             ))}
-          </ul>
-        ) : (
-          <p>Chưa có cảnh báo nào.</p>
-        )}
-        {error && <p role="alert">{error}</p>}
-      </section>
-    </div>
+          </div>
+          {visibleAlerts.length ? (
+            <ul className={styles.list}>
+              {visibleAlerts.map((alert) => (
+                <li key={alert.id}>
+                  <div>
+                    <strong>
+                      SUI {alert.direction === 'above' ? '≥' : '≤'}{' '}
+                      {formatPrice.format(alert.target)} DBUSDC
+                    </strong>
+                    <p className={alert.hit ? styles.hit : undefined}>
+                      {alert.hit
+                        ? `Đã chạm ngưỡng ở ${formatPrice.format(alert.hit.price)} DBUSDC lúc ${new Date(alert.hit.time).toLocaleString('vi-VN')}`
+                        : 'Đang theo dõi'}
+                    </p>
+                  </div>
+                  <button
+                    className="btn btn-secondary"
+                    type="button"
+                    aria-label={`Xóa cảnh báo SUI ${alert.direction === 'above' ? 'từ' : 'tối đa'} ${formatPrice.format(alert.target)} DBUSDC`}
+                    onClick={() =>
+                      update(
+                        (demo ? demoAlerts : readAlerts(snapshot())).filter(
+                          ({ id }) => id !== alert.id,
+                        ),
+                      )
+                    }
+                  >
+                    Xóa
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>{alerts.length ? 'Không có cảnh báo trong nhóm này.' : 'Chưa có cảnh báo nào.'}</p>
+          )}
+          {error && <p role="alert">{error}</p>}
+        </section>
+      </div>
+    </>
   );
 }

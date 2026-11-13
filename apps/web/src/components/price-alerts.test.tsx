@@ -8,6 +8,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('triggers demo alerts with sample prices without writing to browser storage', () => {
+  render(<PriceAlerts demo />);
+  fireEvent.change(screen.getByLabelText('Ngưỡng giá (DBUSDC)'), { target: { value: '2' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu cảnh báo' }));
+  fireEvent.click(screen.getByRole('button', { name: '1,5 DBUSDC' }));
+  expect(screen.getByText('Đang theo dõi')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '2,5 DBUSDC' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Đã chạm ngưỡng' }));
+  expect(screen.getByText(/Đã chạm ngưỡng ở 2,5 DBUSDC/)).toBeInTheDocument();
+  expect(localStorage.getItem('whaledex:price-alerts:v1')).toBeNull();
+});
+
 it('creates, restores, triggers and deletes a price alert', async () => {
   const threshold = 2;
   const fetchMarket = vi.fn().mockImplementation(() =>

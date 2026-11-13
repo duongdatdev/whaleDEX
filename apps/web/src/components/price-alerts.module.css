@@ -2,13 +2,14 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
   align-items: start;
-  gap: 16px;
+  gap: 10px;
 }
 
 .panel {
   border: 1px solid var(--color-border);
   background: var(--color-surface);
   padding: 20px;
+  border-radius: 10px;
 }
 
 .panel h2 {
@@ -40,6 +41,7 @@
   color: inherit;
   background: var(--color-background-deep);
   font: inherit;
+  border-radius: 8px;
 }
 
 .list {
@@ -71,6 +73,60 @@
   padding: 12px;
   border: 1px solid var(--color-border-strong);
   background: var(--color-surface-raised);
+  border-radius: 10px;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 10px;
+}
+.summary div {
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  border-radius: 10px;
+  padding: 12px;
+}
+.summary dt {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+.summary dd {
+  margin: 4px 0 0;
+  font-size: clamp(15px, 2vw, 22px);
+  font-variant-numeric: tabular-nums;
+}
+.filters,
+.sample {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.filters {
+  border-bottom: 1px solid var(--color-border);
+  margin-bottom: 4px;
+}
+.filters button {
+  padding: 6px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  min-height: 44px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.filters button[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+.sample p {
+  width: 100%;
+}
+.panel .hit {
+  color: var(--color-buy);
 }
 
 @media (max-width: 700px) {
