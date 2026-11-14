@@ -1,0 +1,161 @@
+'use client';
+
+import { useState } from 'react';
+import styles from './more-demo.module.css';
+
+const initial = [
+  { id: 'TK-01', name: 'Chính', balance: 100000 },
+  { id: 'TK-02', name: 'Chiến lược A', balance: 25000 },
+];
+const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
+
+export function SubAccountsDemo() {
+  const [accounts, setAccounts] = useState(initial);
+  const [action, setAction] = useState<'create' | 'transfer'>();
+  const [target, setTarget] = useState('TK-02');
+  const [direction, setDirection] = useState('out');
+  const [value, setValue] = useState('');
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+  const account = accounts.find((row) => row.id === target) ?? accounts[1]!;
+  const main = accounts[0]!;
+  const source = direction === 'out' ? main : account;
+  const destination = direction === 'out' ? account : main;
+  function open(next: 'create' | 'transfer', id = target) {
+    setAction(next);
+    setTarget(id);
+    setDirection('out');
+    setValue('');
+    setError('');
+    setStatus('');
+  }
+  function table(rows: typeof accounts, title: string, canTransfer = false) {
+    return (
+      <section className={styles.panel}>
+        <h2>{title}</h2>
+        <div className={styles.table}>
+          <table>
+            <thead>
+              <tr>
+                <th>Tên</th>
+                <th>Mã demo</th>
+                <th>Số dư Spot</th>
+                {canTransfer && <th>Thao tác</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.id}>
+                  <th scope="row">{row.name}</th>
+                  <td>{row.id}</td>
+                  <td>{number.format(row.balance / 100)} DBUSDC</td>
+                  {row.id !== main.id && (
+                    <td>
+                      <button onClick={() => open('transfer', row.id)}>Chuyển số dư</button>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    );
+  }
+  return (
+    <div className={styles.page}>
+      <div className={styles.toolbar}>
+        <button onClick={() => open('create')}>Tạo tài khoản phụ</button>
+      </div>
+      <div className={styles.grid}>
+        {table([main], 'Tài khoản chính')}
+        {table(accounts.slice(1), 'Tài khoản phụ', true)}
+      </div>
+      {action && (
+        <form
+          className={`${styles.panel} ${styles.form}`}
+          onSubmit={(event) => {
+            event.preventDefault();
+            const input = value.trim();
+            if (action === 'create') {
+              if (
+                !input ||
+                accounts.some(
+                  (row) => row.name.toLocaleLowerCase('vi') === input.toLocaleLowerCase('vi'),
+                )
+              ) {
+                setError('Nhập tên tài khoản mới và chưa được dùng.');
+                return;
+              }
+              setAccounts((previous) => [
+                ...previous,
+                {
+                  id: 'TK-' + String(previous.length + 1).padStart(2, '0'),
+                  name: input,
+                  balance: 0,
+                },
+              ]);
+              setStatus('Đã tạo tài khoản ' + input + '.');
+            } else {
+              const amount = /^\d+(?:[.,]\d{1,2})?$/.test(input)
+                ? Math.round(Number(input.replace(',', '.')) * 100)
+                : 0;
+              if (!Number.isSafeInteger(amount) || amount <= 0 || amount > source.balance) {
+                setError('Nhập số dương trong số dư khả dụng, tối đa hai chữ số thập phân.');
+                return;
+              }
+              setAccounts((previous) =>
+                previous.map((row) =>
+                  row.id === source.id
+                    ? { ...row, balance: row.balance - amount }
+                    : row.id === destination.id
+                      ? { ...row, balance: row.balance + amount }
+                      : row,
+                ),
+              );
+              setStatus(
+                `Đã chuyển ${number.format(amount / 100)} DBUSDC từ ${source.name} sang ${destination.name}.`,
+              );
+            }
+            setAction(undefined);
+          }}
+        >
+          {action === 'transfer' && (
+            <label>
+              Chiều chuyển
+              <select
+                value={direction}
+                onChange={(event) => {
+                  setDirection(event.target.value);
+                  setError('');
+                }}
+              >
+                <option value="out">Chính → {account.name}</option>
+                <option value="in">{account.name} → Chính</option>
+              </select>
+            </label>
+          )}
+          <label>
+            {action === 'create' ? 'Tên tài khoản' : 'Số lượng DBUSDC'}
+            <input
+              required
+              value={value}
+              maxLength={32}
+              inputMode={action === 'transfer' ? 'decimal' : 'text'}
+              onChange={(event) => {
+                setValue(event.target.value);
+                setError('');
+              }}
+            />
+          </label>
+          <button>{action === 'create' ? 'Tạo tài khoản demo' : 'Xác nhận chuyển demo'}</button>
+          <button type="button" onClick={() => setAction(undefined)}>
+            Hủy
+          </button>
+          {error && <p role="alert">{error}</p>}
+        </form>
+      )}
+      {status && <p role="status">{status}</p>}
+    </div>
+  );
+}
