@@ -3,135 +3,45 @@ export const productPreviews = [
     slug: 'outcomes',
     title: 'Dự đoán',
     description: 'Chọn thị trường để xem kết quả và điều kiện quyết toán.',
-    columns: [],
-    rows: [],
   },
   {
     slug: 'earn',
     title: 'Earn',
     description: 'Theo dõi tài sản cho vay, tài sản thế chấp và khoản vay.',
-    columns: [],
-    rows: [],
   },
   {
     slug: 'staking',
     title: 'Staking',
     description: 'So sánh validator và thử ủy quyền SUI trong phiên demo.',
-    columns: [],
-    rows: [],
   },
   {
     slug: 'referrals',
     title: 'Giới thiệu',
     description: 'Theo dõi mã mời và phần thưởng giới thiệu.',
-    columns: [],
-    rows: [],
   },
   {
     slug: 'leaderboard',
     title: 'Xếp hạng',
     description: 'So sánh hiệu suất giao dịch Spot theo kỳ 7 hoặc 30 ngày.',
-    columns: [],
-    rows: [],
   },
   {
     slug: 'explorer',
-    presentation: {
-      heading: 'Hoạt động gần nhất',
-      filterIndex: 1,
-      metrics: [
-        ['Khối mới nhất', '#1002'],
-        ['Giao dịch trong mẫu', '2'],
-      ],
-      view: 'table',
-    },
     title: 'Explorer',
     description: 'Tra cứu các khối và giao dịch mẫu.',
-    columns: ['Khối', 'Loại giao dịch', 'Trạng thái'],
-    rows: [
-      {
-        cells: ['1002', 'Đặt lệnh', 'Đã xác nhận'],
-        detail: 'Khối chứa một giao dịch đặt lệnh giới hạn.',
-      },
-      {
-        cells: ['1001', 'Hủy lệnh', 'Đã xác nhận'],
-        detail: 'Khối chứa một yêu cầu hủy lệnh.',
-      },
-    ],
   },
   {
     slug: 'subAccounts',
-    presentation: {
-      heading: 'Phân bổ tài khoản',
-      filterIndex: 1,
-      metrics: [
-        ['Tổng vốn mẫu', '1.250 DBUSDC'],
-        ['Số tài khoản', '2'],
-      ],
-      view: 'cards',
-    },
     title: 'Tài khoản phụ',
     description: 'Xem phân bổ số dư giữa các tài khoản giao dịch.',
-    columns: ['Tài khoản', 'Loại', 'Vốn mẫu'],
-    rows: [
-      {
-        cells: ['Chính', 'Tài khoản gốc', '1.000 DBUSDC'],
-        detail: 'Tổng hợp vốn của tài khoản chính.',
-      },
-      {
-        cells: ['Chiến lược A', 'Tài khoản phụ', '250 DBUSDC'],
-        detail: 'Tách vốn cho một chiến lược giao dịch.',
-      },
-    ],
   },
   {
     slug: 'points',
-    presentation: {
-      heading: 'Lịch sử theo kỳ',
-      filterIndex: 2,
-      metrics: [
-        ['Điểm đã chốt', '95'],
-        ['Điểm đang tính', '120'],
-      ],
-      view: 'cards',
-    },
     title: 'Điểm',
     description: 'Xem điểm tích lũy theo kỳ.',
-    columns: ['Kỳ', 'Điểm mẫu', 'Trạng thái'],
-    rows: [
-      {
-        cells: ['Tuần 2', '120', 'Đang tính'],
-        detail: 'Điểm trong kỳ đang mở có thể thay đổi.',
-      },
-      {
-        cells: ['Tuần 1', '95', 'Đã chốt'],
-        detail: 'Điểm đã tổng kết khi kết thúc kỳ.',
-      },
-    ],
   },
   {
     slug: 'announcements',
-    presentation: {
-      heading: 'Bản tin thị trường',
-      filterIndex: 1,
-      metrics: [
-        ['Chủ đề', 'Niêm yết · Giao dịch'],
-        ['Số bản tin', '2'],
-      ],
-      view: 'articles',
-    },
     title: 'Thông báo',
     description: 'Đọc cập nhật về thị trường và sản phẩm.',
-    columns: ['Tiêu đề', 'Chủ đề'],
-    rows: [
-      {
-        cells: ['Mở thị trường thử nghiệm', 'Niêm yết'],
-        detail: 'Thị trường mẫu mở để thử các luồng xem giá và đặt lệnh.',
-      },
-      {
-        cells: ['Thay đổi bước giá', 'Giao dịch'],
-        detail: 'Bước giá quy định khoảng cách nhỏ nhất giữa hai mức giá đặt lệnh.',
-      },
-    ],
   },
-];
+] as const;

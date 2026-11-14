@@ -1,12 +1,27 @@
 import { notFound } from 'next/navigation';
 import { productPreviews } from '../../lib/product-previews';
 import { PageHeading, SiteLayout } from '../../components/site-layout';
-import { PreviewTable } from '../../components/preview-table';
+import { ExplorerDemo } from '../../components/explorer-demo';
+import { SubAccountsDemo } from '../../components/sub-accounts-demo';
+import { PointsDemo } from '../../components/points-demo';
+import { AnnouncementsDemo } from '../../components/announcements-demo';
 import { OutcomesDemo } from '../../components/outcomes-demo';
 import { EarnDemo } from '../../components/earn-demo';
 import { StakingDemo } from '../../components/staking-demo';
 import { ReferralsDemo } from '../../components/referrals-demo';
 import { LeaderboardDemo } from '../../components/leaderboard-demo';
+
+const content = {
+  outcomes: OutcomesDemo,
+  earn: EarnDemo,
+  staking: StakingDemo,
+  referrals: ReferralsDemo,
+  leaderboard: LeaderboardDemo,
+  explorer: ExplorerDemo,
+  subAccounts: SubAccountsDemo,
+  points: PointsDemo,
+  announcements: AnnouncementsDemo,
+};
 
 export const dynamicParams = false;
 
@@ -18,25 +33,14 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   const { section } = await params;
   const product = productPreviews.find(({ slug }) => slug === section);
   if (!product) notFound();
+  const Content = content[product.slug];
   return (
     <SiteLayout active={section} demo>
       <main id="main-content" className="container app-page">
         {section !== 'earn' && section !== 'referrals' && (
           <PageHeading title={product.title} description={product.description} />
         )}
-        {section === 'outcomes' ? (
-          <OutcomesDemo />
-        ) : section === 'earn' ? (
-          <EarnDemo description={product.description} />
-        ) : section === 'staking' ? (
-          <StakingDemo />
-        ) : section === 'referrals' ? (
-          <ReferralsDemo />
-        ) : section === 'leaderboard' ? (
-          <LeaderboardDemo />
-        ) : (
-          <PreviewTable key={section} product={product} />
-        )}
+        <Content description={product.description} />
       </main>
     </SiteLayout>
   );
