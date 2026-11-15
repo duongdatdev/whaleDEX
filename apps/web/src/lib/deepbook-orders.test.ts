@@ -1,4 +1,4 @@
-import { Account, Order, OrderType } from '@mysten/deepbook-v3';
+import { Account, Order, OrderType, testnetPackageIds } from '@mysten/deepbook-v3';
 import { Transaction } from '@mysten/sui/transactions';
 import { bcs } from '@mysten/sui/bcs';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
@@ -272,6 +272,13 @@ function fixture() {
   vi.spyOn(client.ledgerService, 'getServiceInfo').mockResolvedValue({
     response: { chain: 'testnet' },
   } as never);
+  const packageId = testnetPackageIds.DEEPBOOK_PACKAGE_ID;
+  vi.spyOn(client.movePackageService, 'getPackage').mockResolvedValue({
+    response: { package: { storageId: packageId, originalId: packageId } },
+  } as never);
+  vi.spyOn(client.core, 'getObject').mockResolvedValue({
+    object: { type: `${packageId}::balance_manager::BalanceManager`, owner: { $kind: 'Shared' } },
+  } as never);
   const simulate = vi.spyOn(client.core, 'simulateTransaction');
   const registry = result([[{ bcs: bcs.Address.serialize(MARKET.pool).toBytes() }]]);
   const ownership = result([[{ bcs: bcs.Address.serialize(owner).toBytes() }]]);
@@ -319,6 +326,20 @@ describe('BalanceManager transactions', () => {
       .mockResolvedValueOnce(registry)
       .mockResolvedValueOnce(result([[{ bcs: bcs.Address.serialize(manager).toBytes() }]]));
     await expect(readTradingAccount(client, owner, manager)).rejects.toThrow('không thuộc ví');
+    expect(client.core.getBalance).not.toHaveBeenCalled();
+  });
+  it('rejects a manager outside the verified DeepBook package before reading balances', async () => {
+    const { client, simulate, registry } = fixture();
+    simulate.mockResolvedValueOnce(registry);
+    vi.mocked(client.core.getObject).mockResolvedValueOnce({
+      object: {
+        type: `${owner}::balance_manager::BalanceManager`,
+        owner: { $kind: 'Shared' },
+      },
+    } as never);
+    await expect(readTradingAccount(client, owner, manager)).rejects.toThrow(
+      'Đối tượng không phải BalanceManager của DeepBook Testnet.',
+    );
     expect(client.core.getBalance).not.toHaveBeenCalled();
   });
   it('reads wallet, available, locked and settled balances without number conversion', async () => {

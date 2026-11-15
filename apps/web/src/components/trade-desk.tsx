@@ -1,13 +1,20 @@
 'use client';
 
-import { useCurrentAccount, useCurrentClient, useDAppKit } from '@mysten/dapp-kit-react';
+import {
+  useCurrentAccount,
+  useCurrentClient,
+  useCurrentNetwork,
+  useDAppKit,
+} from '@mysten/dapp-kit-react';
 import { useEffect, useRef, useState } from 'react';
 import { formatUnits } from '../lib/amounts';
 import {
   assertFresh,
+  estimatePriceImpact,
   GAS_BUDGET,
   MARKET,
   prepareSwap,
+  QUOTE_TTL,
   quoteSwap,
   readMarket,
   type MarketSnapshot,
@@ -33,6 +40,12 @@ const bookTime = new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh',
 });
 
+function formatBasisPoints(value: bigint) {
+  const absolute = value < 0n ? -value : value;
+  const sign = value > 0n ? '+' : value < 0n ? '−' : '';
+  return `${sign}${absolute / 100n},${(absolute % 100n).toString().padStart(2, '0')}%`;
+}
+
 export function TradeDesk({
   onConfirmed,
   view = 'all',
@@ -44,6 +57,7 @@ export function TradeDesk({
 }) {
   const account = useCurrentAccount();
   const client = useCurrentClient();
+  const network = useCurrentNetwork();
   const kit = useDAppKit();
   const [market, setMarket] = useState<MarketSnapshot>();
   const [marketError, setMarketError] = useState(false);
@@ -54,9 +68,11 @@ export function TradeDesk({
   const [side, setSide] = useState<Side>('buy');
   const [amount, setAmount] = useState('');
   const [bps, setBps] = useState(50);
+  const [impactConfirmed, setImpactConfirmed] = useState(false);
   const [review, setReview] = useState<{
     quote: SwapQuote;
     prepared: Awaited<ReturnType<typeof prepareSwap>>;
+    priceImpact: NonNullable<ReturnType<typeof estimatePriceImpact>>;
   }>();
   const [message, setMessage] = useState('');
   const [preparing, setBusy] = useState(false);
@@ -102,14 +118,26 @@ export function TradeDesk({
   }, []);
   useEffect(() => {
     let previousAccount = kit.stores.$connection.get().account;
-    return kit.stores.$connection.subscribe(({ account: nextAccount }) => {
+    let previousNetwork = kit.stores.$currentNetwork.get();
+    const stopConnection = kit.stores.$connection.subscribe(({ account: nextAccount }) => {
       if (nextAccount === previousAccount) return;
       previousAccount = nextAccount;
       // A return to the same address must not revive an old or in-flight quote.
       request.current++;
       setReview(undefined);
-      setMessage('');
+      setMessage('Tài khoản ví đã đổi. Lấy quote mới trước khi tiếp tục.');
     });
+    const stopNetwork = kit.stores.$currentNetwork.subscribe((nextNetwork) => {
+      if (nextNetwork === previousNetwork) return;
+      previousNetwork = nextNetwork;
+      request.current++;
+      setReview(undefined);
+      setMessage('Mạng đã đổi. Kiểm tra đang dùng Sui Testnet rồi lấy quote mới.');
+    });
+    return () => {
+      stopConnection();
+      stopNetwork();
+    };
   }, [kit]);
   useEffect(() => {
     if (view !== 'terminal' || client.network !== 'testnet') return;
@@ -190,27 +218,58 @@ export function TradeDesk({
     };
   }, [client, live, marketVersion, view]);
 
-  const supported = account?.chains.includes('sui:testnet') && client.network === 'testnet';
-  const currentReview = review?.quote.owner === account?.address ? review : undefined;
-  const fresh = currentReview && now < currentReview.quote.expiresAt;
+  const supported =
+    network === 'testnet' &&
+    client.network === 'testnet' &&
+    account?.chains.includes('sui:testnet');
+  const currentReview = supported && review?.quote.owner === account?.address ? review : undefined;
+  const reviewExpiresAt = currentReview
+    ? Math.min(currentReview.quote.expiresAt, currentReview.priceImpact.sourceUpdatedAt + QUOTE_TTL)
+    : 0;
+  const fresh = now < reviewExpiresAt;
+  const impactRequiresConfirmation =
+    !!currentReview && currentReview.priceImpact.basisPoints > 100n;
+  const inputCoin = side === 'sell' ? MARKET.base : MARKET.quote;
+  const outputCoin = side === 'sell' ? MARKET.quote : MARKET.base;
   function invalidate() {
     request.current++;
     setReview(undefined);
     setMessage('');
   }
   async function preview() {
-    if (!account || !supported || lock.current || unresolved || tracker.busy) return;
+    if (
+      !account ||
+      !supported ||
+      kit.stores.$currentNetwork.get() !== 'testnet' ||
+      lock.current ||
+      unresolved ||
+      tracker.busy
+    )
+      return;
     lock.current = true;
     setBusy(true);
     setMessage('');
     setReview(undefined);
+    setImpactConfirmed(false);
     const id = ++request.current;
     const owner = account.address;
     try {
-      const quote = await quoteSwap(client, owner, side, amount, bps);
+      const [quote, referenceMarket] = await Promise.all([
+        quoteSwap(client, owner, side, amount, bps),
+        readMarket(client),
+      ]);
+      if (request.current !== id) return;
+      const priceImpact = estimatePriceImpact(quote, referenceMarket);
+      if (!priceImpact)
+        throw new Error('Chưa đủ dữ liệu hai phía của sổ lệnh để tính tác động giá.');
       const prepared = await prepareSwap(client, quote);
-      if (request.current === id && kit.stores.$connection.get().account?.address === owner)
-        setReview({ quote, prepared });
+      if (
+        request.current === id &&
+        kit.stores.$connection.get().account?.address === owner &&
+        kit.stores.$currentNetwork.get() === 'testnet' &&
+        client.network === 'testnet'
+      )
+        setReview({ quote, prepared, priceImpact });
     } catch (error) {
       if (request.current === id)
         setMessage(
@@ -224,16 +283,31 @@ export function TradeDesk({
     }
   }
   async function submit() {
-    if (!currentReview || !account || !supported || lock.current || unresolved) return;
+    if (
+      !currentReview ||
+      !supported ||
+      lock.current ||
+      unresolved ||
+      tracker.busy ||
+      (impactRequiresConfirmation && !impactConfirmed)
+    )
+      return;
     lock.current = true;
     setBusy(true);
     setMessage('');
     try {
-      assertFresh(currentReview.quote, account.address);
+      const active = kit.stores.$connection.get().account;
+      if (
+        !active?.chains.includes('sui:testnet') ||
+        kit.stores.$currentNetwork.get() !== 'testnet' ||
+        client.network !== 'testnet'
+      )
+        throw new Error('Tài khoản hoặc mạng đã đổi. Kiểm tra Sui Testnet rồi lấy quote mới.');
+      assertFresh({ ...currentReview.quote, expiresAt: reviewExpiresAt }, active.address);
       await tracker.execute({
         ...currentReview.prepared,
         owner: currentReview.quote.owner,
-        expiresAt: currentReview.quote.expiresAt,
+        expiresAt: reviewExpiresAt,
         action: 'Đổi token',
       });
     } catch (error) {
@@ -334,6 +408,30 @@ export function TradeDesk({
           {currentReview && (
             <div className="review" aria-label="Xem lại giao dịch">
               <h3>Xem lại trước khi ký</h3>
+              <p className="review-network">Mạng ký: Sui Testnet · DeepBookV3</p>
+              <dl className="review-assets">
+                <div>
+                  <dt>Coin gửi</dt>
+                  <dd>
+                    <strong>{inputCoin.symbol}</strong>
+                    <code>{inputCoin.type}</code>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Coin nhận</dt>
+                  <dd>
+                    <strong>{outputCoin.symbol}</strong>
+                    <code>{outputCoin.type}</code>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Coin trả phí</dt>
+                  <dd>
+                    <strong>DEEP · Testnet</strong>
+                    <code>{MARKET.fee.type}</code>
+                  </dd>
+                </div>
+              </dl>
               <p>
                 Gửi tối đa: {formatUnits(currentReview.quote.amount, side === 'sell' ? 9 : 6)}{' '}
                 {side === 'sell' ? 'SUI' : 'DBUSDC'}; phần dư được trả về ví.
@@ -350,6 +448,28 @@ export function TradeDesk({
                 </strong>
               </p>
               <p>
+                Tác động giá ước tính:{' '}
+                <strong>{formatBasisPoints(currentReview.priceImpact.basisPoints)}</strong>
+              </p>
+              <p>
+                Giá tham chiếu: {currentReview.priceImpact.referencePrice} DBUSDC/SUI · mid-price từ
+                best bid/ask DeepBookV3, cập nhật{' '}
+                {Math.max(0, Math.floor((now - currentReview.priceImpact.sourceUpdatedAt) / 1000))}{' '}
+                giây trước.
+              </p>
+              {impactRequiresConfirmation && (
+                <label className="impact-confirmation">
+                  <input
+                    type="checkbox"
+                    checked={impactConfirmed}
+                    onChange={(event) => setImpactConfirmed(event.target.checked)}
+                    disabled={busy}
+                    aria-label="Xác nhận tiếp tục với tác động giá trên 1 phần trăm"
+                  />
+                  Tôi đã xem tác động giá trên 1% và xác nhận tiếp tục.
+                </label>
+              )}
+              <p>
                 DEEP cấp cho phí: {formatUnits(currentReview.quote.deepFee, 6)} DEEP (phần dư trả về
                 ví).
               </p>
@@ -360,10 +480,15 @@ export function TradeDesk({
               <p className="mono address">Người nhận: {currentReview.quote.owner}</p>
               <p>
                 {fresh
-                  ? `Quote còn ${Math.ceil((currentReview.quote.expiresAt - now) / 1000)} giây`
+                  ? `Quote còn ${Math.ceil((reviewExpiresAt - now) / 1000)} giây`
                   : 'Quote hết hạn. Lấy quote mới.'}
               </p>
-              <button onClick={submit} disabled={!fresh || busy || !supported || !!unresolved}>
+              <button
+                onClick={submit}
+                disabled={
+                  !fresh || busy || !!unresolved || (impactRequiresConfirmation && !impactConfirmed)
+                }
+              >
                 Xác nhận & ký trong ví
               </button>
             </div>

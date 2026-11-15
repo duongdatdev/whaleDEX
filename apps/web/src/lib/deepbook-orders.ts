@@ -11,6 +11,7 @@ import type { SuiGrpcClient } from '@mysten/sui/grpc';
 import { coinWithBalance, Transaction } from '@mysten/sui/transactions';
 import { isValidSuiAddress, normalizeSuiAddress } from '@mysten/sui/utils';
 import { formatUnits, parseUnits } from './amounts';
+import { verifyBalanceManager } from './balance-manager';
 import { assertTestnet, GAS_BUDGET, MARKET, QUOTE_TTL, verifyMarket } from './deepbook';
 
 const PACKAGE = testnetPackageIds.DEEPBOOK_PACKAGE_ID;
@@ -47,17 +48,8 @@ export async function readManagerIds(client: SuiGrpcClient, owner: string) {
 }
 
 async function verifyManager(client: SuiGrpcClient, owner: string, manager: string) {
-  const db = adapter(client, owner, manager);
-  const tx = new Transaction();
-  tx.setSender(owner);
-  tx.add(db.balanceManager.owner(MANAGER_KEY));
-  const result = await simulateReads(client, tx);
-  if (
-    normalizeSuiAddress(bcs.Address.parse(result[0]!.returnValues[0]!.bcs)) !==
-    normalizeSuiAddress(owner)
-  )
-    throw new Error('BalanceManager không thuộc ví đang kết nối.');
-  return db;
+  const verified = await verifyBalanceManager(client, owner, manager);
+  return adapter(client, verified.owner, verified.id);
 }
 
 export async function readTradingAccount(client: SuiGrpcClient, owner: string, manager: string) {

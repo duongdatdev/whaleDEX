@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { TradeDesk } from './trade-desk';
+import { MARKET } from '../lib/deepbook';
 
 const mocks = vi.hoisted(() => {
   const account = { address: `0x${'1'.repeat(64)}`, chains: ['sui:testnet'] };
@@ -9,6 +10,7 @@ const mocks = vi.hoisted(() => {
   return {
     account,
     current: account as typeof account | null,
+    network: 'testnet',
     quote: vi.fn(),
     prepare: vi.fn(),
     sign: vi.fn(),
@@ -16,6 +18,7 @@ const mocks = vi.hoisted(() => {
     client: { network: 'testnet', core: { waitForTransaction: wait, getBalance } },
     market: vi.fn(),
     connections: new Set<(value: { account: typeof account | null }) => void>(),
+    networks: new Set<(value: string) => void>(),
   };
 });
 vi.mock('@mysten/dapp-kit-react', () => {
@@ -30,11 +33,20 @@ vi.mock('@mysten/dapp-kit-react', () => {
           return () => mocks.connections.delete(listener);
         },
       },
+      $currentNetwork: {
+        get: () => mocks.network,
+        subscribe: (listener: (value: string) => void) => {
+          mocks.networks.add(listener);
+          listener(mocks.network);
+          return () => mocks.networks.delete(listener);
+        },
+      },
     },
   };
   return {
     useCurrentAccount: () => mocks.current,
     useCurrentClient: () => mocks.client,
+    useCurrentNetwork: () => mocks.network,
     useDAppKit: () => kit,
   };
 });
@@ -49,8 +61,15 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   mocks.current = mocks.account;
+  mocks.network = 'testnet';
+  mocks.client.network = 'testnet';
   mocks.market.mockResolvedValue({
-    book: { bid_prices: [], bid_quantities: [], ask_prices: [1.5], ask_quantities: [1] },
+    book: {
+      bid_prices: [1.49],
+      bid_quantities: [20],
+      ask_prices: [1.51],
+      ask_quantities: [20],
+    },
     params: { lotSize: 0.1, minSize: 1 },
     updatedAt: Date.now(),
   });
@@ -61,21 +80,31 @@ beforeEach(() => {
     output: 1300000000n,
     minimum: 1293500000n,
     deepFee: 60028n,
+    inputRemainder: 0n,
     expiresAt: Date.now() + 30000,
   });
   mocks.prepare.mockResolvedValue({ transaction: {}, digest, gasEstimate: 10000n });
   mocks.sign.mockResolvedValue({ Transaction: { digest } });
   mocks.wait.mockResolvedValue({ Transaction: { digest } });
 });
-async function preview() {
+async function preview(confirmImpact = true) {
   fireEvent.change(screen.getByLabelText('Số lượng DBUSDC'), { target: { value: '2' } });
   fireEvent.click(screen.getByText('Lấy quote & mô phỏng'));
   await screen.findByText('Xem lại trước khi ký');
+  const checkbox = screen.queryByRole('checkbox');
+  if (confirmImpact && checkbox) fireEvent.click(checkbox);
 }
 function switchAccount(account: typeof mocks.current) {
   act(() => {
     mocks.current = account;
     mocks.connections.forEach((listener) => listener({ account }));
+  });
+}
+function switchNetwork(network: string) {
+  act(() => {
+    mocks.network = network;
+    mocks.client.network = network;
+    mocks.networks.forEach((listener) => listener(network));
   });
 }
 it('reviews and signs once, then confirms only after the chain response', async () => {
@@ -100,6 +129,35 @@ it('reviews and signs once, then confirms only after the chain response', async 
   });
   expect(screen.getByText('Đã xác nhận on-chain')).toBeInTheDocument();
   expect(onConfirmed).toHaveBeenCalledOnce();
+});
+it('shows network and allowlisted coin types in the pre-sign review', async () => {
+  render(<TradeDesk onConfirmed={vi.fn()} />);
+  await preview();
+
+  expect(screen.getByText('Mạng ký: Sui Testnet · DeepBookV3')).toBeInTheDocument();
+  expect(screen.getByText('Coin gửi')).toBeInTheDocument();
+  expect(screen.getByText('Coin nhận')).toBeInTheDocument();
+  expect(screen.getByText('Coin trả phí')).toBeInTheDocument();
+  expect(screen.getByText('DEEP · Testnet')).toBeInTheDocument();
+  expect(screen.getByText(MARKET.quote.type)).toBeInTheDocument();
+  expect(screen.getByText(MARKET.base.type)).toBeInTheDocument();
+  expect(screen.getByText(MARKET.fee.type)).toBeInTheDocument();
+  expect(screen.getByText(`Người nhận: ${mocks.account.address}`)).toBeInTheDocument();
+});
+it('shows sourced price impact and requires confirmation above one percent', async () => {
+  render(<TradeDesk onConfirmed={vi.fn()} />);
+  await preview(false);
+
+  expect(screen.getByText(/Tác động giá ước tính/)).toHaveTextContent('+2,57%');
+  expect(screen.getByText(/mid-price từ best bid\/ask DeepBookV3/)).toBeInTheDocument();
+  const signButton = screen.getByText('Xác nhận & ký trong ví');
+  expect(signButton).toBeDisabled();
+  expect(mocks.sign).not.toHaveBeenCalled();
+
+  fireEvent.click(
+    screen.getByRole('checkbox', { name: 'Xác nhận tiếp tục với tác động giá trên 1 phần trăm' }),
+  );
+  expect(signButton).toBeEnabled();
 });
 it('invalidates review on changed input or wallet account', async () => {
   const view = render(<TradeDesk onConfirmed={vi.fn()} />);
@@ -138,6 +196,35 @@ it('discards an in-flight quote after leaving and returning to the same account'
   expect(mocks.sign).not.toHaveBeenCalled();
 });
 
+it('discards an in-flight quote when the network changes away and back', async () => {
+  let resolveQuote!: (value: unknown) => void;
+  const quote = await mocks.quote();
+  mocks.quote.mockReturnValueOnce(
+    new Promise((resolve) => {
+      resolveQuote = resolve;
+    }),
+  );
+  const view = render(<TradeDesk onConfirmed={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('Số lượng DBUSDC'), { target: { value: '2' } });
+  fireEvent.click(screen.getByText('Lấy quote & mô phỏng'));
+  switchNetwork('mainnet');
+  switchNetwork('testnet');
+  view.rerender(<TradeDesk onConfirmed={vi.fn()} />);
+  await act(async () => resolveQuote(quote));
+  expect(screen.queryByText('Xem lại trước khi ký')).not.toBeInTheDocument();
+  expect(mocks.sign).not.toHaveBeenCalled();
+});
+
+it('clears an existing review and blocks signing outside Testnet', async () => {
+  const view = render(<TradeDesk onConfirmed={vi.fn()} />);
+  await preview();
+  switchNetwork('mainnet');
+  view.rerender(<TradeDesk onConfirmed={vi.fn()} />);
+  expect(screen.queryByText('Xem lại trước khi ký')).not.toBeInTheDocument();
+  expect(screen.getByText('Lấy quote & mô phỏng')).toBeDisabled();
+  expect(mocks.sign).not.toHaveBeenCalled();
+});
+
 it.each([{}, { Transaction: { digest: 'B'.repeat(44) } }])(
   'keeps incomplete or mismatched transaction responses unknown',
   async (result) => {
@@ -173,6 +260,26 @@ it('keeps tracking a submitted transaction after the connected account changes',
   expect(screen.getByText(`Ví: ${mocks.account.address}`)).toBeInTheDocument();
   expect(onConfirmed).toHaveBeenCalledOnce();
 });
+it('keeps tracking a submitted transaction after the network changes', async () => {
+  let confirm!: (value: unknown) => void;
+  mocks.wait.mockReturnValue(
+    new Promise((resolve) => {
+      confirm = resolve;
+    }),
+  );
+  const onConfirmed = vi.fn();
+  const view = render(<TradeDesk onConfirmed={onConfirmed} />);
+  await preview();
+  fireEvent.click(screen.getByText('Xác nhận & ký trong ví'));
+  await screen.findByText('Đã gửi, đang chờ xác nhận');
+  switchNetwork('mainnet');
+  view.rerender(<TradeDesk onConfirmed={onConfirmed} />);
+  await act(async () => {
+    confirm({ Transaction: { digest } });
+  });
+  expect(screen.getByText('Đã xác nhận on-chain')).toBeInTheDocument();
+  expect(onConfirmed).toHaveBeenCalledOnce();
+});
 it('blocks a stale quote at click time even before the countdown rerenders', async () => {
   render(<TradeDesk onConfirmed={vi.fn()} />);
   await preview();
@@ -192,6 +299,17 @@ it('keeps an unknown send result and digest without resubmitting', async () => {
   expect(screen.getByText('Lấy quote & mô phỏng')).toBeDisabled();
   expect(mocks.sign).toHaveBeenCalledOnce();
 });
+it('keeps the submitted digest unknown when the RPC lookup is unavailable', async () => {
+  mocks.wait.mockRejectedValueOnce(new Error('RPC unavailable'));
+  render(<TradeDesk onConfirmed={vi.fn()} />);
+  await preview();
+  fireEvent.click(screen.getByText('Xác nhận & ký trong ví'));
+
+  await screen.findByText(/Chưa xác định kết quả/);
+  expect(localStorage.getItem('whaledex:testnet:last-swap')).toContain(digest);
+  expect(mocks.sign).toHaveBeenCalledOnce();
+  expect(screen.getByText('Lấy quote & mô phỏng')).toBeDisabled();
+});
 it('reports explicit wallet rejection and failed on-chain transactions distinctly', async () => {
   mocks.sign.mockRejectedValue({ code: 4001 });
   render(<TradeDesk onConfirmed={vi.fn()} />);
@@ -204,13 +322,41 @@ it('reports explicit wallet rejection and failed on-chain transactions distinctl
   fireEvent.click(screen.getByText('Xác nhận & ký trong ví'));
   await screen.findByText('Giao dịch thất bại on-chain');
 });
-it('shows unavailable liquidity and never opens signing after preflight failure', async () => {
-  mocks.prepare.mockRejectedValue(new Error('Thiếu DEEP Testnet để trả phí giao dịch.'));
+it.each([
+  ['gas', 'Thiếu token đầu vào hoặc SUI dự phòng gas (0,1 SUI).'],
+  ['input', 'Thiếu token đầu vào hoặc SUI dự phòng gas (0,1 SUI).'],
+  ['DEEP fee', 'Thiếu DEEP Testnet để trả phí giao dịch.'],
+])('blocks a transaction with insufficient %s during preflight', async (_missing, message) => {
+  mocks.prepare.mockRejectedValue(new Error(message));
   render(<TradeDesk onConfirmed={vi.fn()} />);
   fireEvent.change(screen.getByLabelText('Số lượng DBUSDC'), { target: { value: '2' } });
   fireEvent.click(screen.getByText('Lấy quote & mô phỏng'));
-  await screen.findByText('Thiếu DEEP Testnet để trả phí giao dịch.');
-  expect(screen.getByText('Chưa có thanh khoản.')).toBeInTheDocument();
+  await screen.findByText(message);
+  expect(mocks.prepare).toHaveBeenCalledOnce();
+  expect(mocks.sign).not.toHaveBeenCalled();
+});
+it('fails closed and hides RPC endpoint details when preflight reads fail', async () => {
+  mocks.quote.mockRejectedValue(new Error('https://rpc.testnet.sui.io request failed'));
+  render(<TradeDesk onConfirmed={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('Số lượng DBUSDC'), { target: { value: '2' } });
+  fireEvent.click(screen.getByText('Lấy quote & mô phỏng'));
+
+  await screen.findByText('Không thể chuẩn bị giao dịch. Kiểm tra kết nối và thử lại.');
+  expect(screen.queryByText(/https?:\/\//)).not.toBeInTheDocument();
+  expect(mocks.prepare).not.toHaveBeenCalled();
+  expect(mocks.sign).not.toHaveBeenCalled();
+});
+it('blocks signing when the order book cannot provide a price impact reference', async () => {
+  mocks.market.mockResolvedValue({
+    book: { bid_prices: [], bid_quantities: [], ask_prices: [], ask_quantities: [] },
+    params: { lotSize: 0.1, minSize: 1 },
+    updatedAt: Date.now(),
+  });
+  render(<TradeDesk onConfirmed={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('Số lượng DBUSDC'), { target: { value: '2' } });
+  fireEvent.click(screen.getByText('Lấy quote & mô phỏng'));
+  await screen.findByText('Chưa đủ dữ liệu hai phía của sổ lệnh để tính tác động giá.');
+  expect(mocks.prepare).not.toHaveBeenCalled();
   expect(mocks.sign).not.toHaveBeenCalled();
 });
 it('restores a pending digest after reload and can recheck without a wallet', async () => {
