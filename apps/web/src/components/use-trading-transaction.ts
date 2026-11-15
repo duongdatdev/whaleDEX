@@ -125,6 +125,7 @@ export function useTradingTransaction(onConfirmed: () => void) {
         !active ||
         active.address !== prepared.owner ||
         !active.chains.includes('sui:testnet') ||
+        kit.stores.$currentNetwork.get() !== 'testnet' ||
         client.network !== 'testnet'
       )
         throw new Error('Tài khoản hoặc mạng đã đổi. Xem lại giao dịch mới.');

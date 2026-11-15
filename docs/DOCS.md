@@ -13,7 +13,9 @@ Tài liệu này quy định thứ tự triển khai cho [PRD 3.0](prd-whaledex.
 
 ## 2. Trạng thái hiện tại
 
-Đã có monorepo, Sui gRPC/env, health/readiness/catalog API, landing page tích hợp kết nối ví Sui, số dư SUI, sổ lệnh SUI/DBUSDC và luồng swap DeepBook Testnet: quote → mô phỏng → review → yêu cầu ký → theo dõi digest. Pool và quote đã kiểm tra lại chỉ đọc trên Testnet ngày 2026-11-03; xem [bằng chứng Testnet](testnet-verification.md). Test tự động kiểm tra các trạng thái giao dịch, vô hiệu quote khi đổi account và response xác nhận thiếu/sai digest. CI kiểm tra PR đã được cấu hình. Hiện đã có code/test cho BalanceManager, nạp/rút, limit/post-only, lệnh mở, khớp một phần và hủy lệnh. Chưa kiểm thử chữ ký/giao dịch limit order end-to-end bằng ví thật, chưa kiểm tra trực quan trình duyệt và chưa triển khai lịch sử giao dịch đầy đủ; MVP chưa đạt release gate.
+Đã có monorepo, Sui gRPC/env, health/readiness/catalog API, kết nối ví Sui và số dư SUI, DBUSDC, DEEP. Luồng swap DeepBook Testnet hỗ trợ quote, mô phỏng, xem lại tác động giá, yêu cầu ký và theo dõi digest. Pool, metadata và quote đã được kiểm tra chỉ đọc trên Testnet ngày 2026-11-08. Xem [bằng chứng Testnet](testnet-verification.md).
+
+Bàn Spot có BalanceManager, nạp/rút, lệnh Market có giá bảo vệ, Limit, Post-only, lệnh mở, khớp một phần và hủy lệnh. Test tự động dùng fixture để kiểm tra các luồng này, bao gồm vô hiệu quote khi đổi ví hoặc mạng. Chữ ký và giao dịch tài sản bằng ví Testnet thật, kiểm tra trực quan trình duyệt và lịch sử giao dịch đầy đủ vẫn nằm trong phạm vi nghiệm thu.
 
 ## 3. Kiến trúc mục tiêu
 
@@ -63,9 +65,8 @@ Commit dự kiến: `refactor(networks): replace EVM registry with Sui configura
 - [x] Thêm `@mysten/sui` và cấu hình `SuiGrpcClient` cho API/web với Testnet mặc định.
 - [x] Thêm URL override, timeout, readiness và test lỗi provider/network mismatch.
 - [x] Thêm `@mysten/dapp-kit-react`, wallet provider và connect/disconnect flow.
-- [ ] Xử lý account/network change, rejected connection và missing wallet.
-- [x] Đọc và hiển thị SUI gas balance; loại bỏ kết quả cũ khi đổi account.
-- [ ] Hiển thị đầy đủ coin balances; hiện DBUSDC/DEEP mới được kiểm tra ở bước preflight.
+- [x] Xử lý đổi ví/mạng, từ chối kết nối và thiếu ví tương thích.
+- [x] Hiển thị số dư ví SUI, DBUSDC và DEEP theo đúng decimals, bỏ kết quả cũ khi đổi tài khoản và đánh dấu số dư cũ khi tải lại thất bại.
 
 Nghiệm thu: kết nối ví Testnet, đổi account làm mới đúng dữ liệu và ứng dụng không nhận private key.
 
@@ -86,12 +87,13 @@ Commit dự kiến: `feat(markets): integrate DeepBook spot market data`
 
 Bàn Spot tại `/trade` dùng BalanceManager cho Market có giá bảo vệ (IOC), Limit và Post-only. Luồng đổi trực tiếp từ ví nằm tại `/swap`. Bản demo tại `/trade?mode=demo` dùng dữ liệu mẫu và chỉ cho xem lại lệnh. Kiểm thử ký và đối chiếu phần khớp bằng ví Testnet thật vẫn là bước nghiệm thu riêng.
 
-- [x] Form swap hai chiều với amount validation, lot/minimum size phía bán và gas reserve; mô phỏng kiểm tra điều kiện on-chain.
+- [x] Form swap hai chiều với amount validation, lot/minimum size ở cả hai chiều và gas reserve; mô phỏng kiểm tra điều kiện on-chain.
 - [x] Quote/preflight, minimum output theo slippage, phí DEEP/gas và review intent.
 - [x] Tích hợp yêu cầu ký qua ví, theo dõi digest và link Explorer; chờ kiểm thử ví thật.
-- [x] Refresh số dư SUI và book sau confirmed result; lưu digest gần nhất để kiểm tra lại sau reload.
+- [x] Làm mới số dư và sổ lệnh sau xác nhận; giữ digest gần nhất để kiểm tra sau khi tải lại.
+- [x] Ước tính tác động giá so với mid-price, hiển thị nguồn tham chiếu và yêu cầu xác nhận khi tác động bất lợi vượt 1%.
 - [ ] Kiểm thử chữ ký và giao dịch end-to-end bằng token Testnet; chuẩn bị DBUSDC/DEEP cho ví thử nghiệm.
-- [ ] Hoàn thiện price impact, lịch sử và refresh toàn bộ coin balances.
+- [ ] Hoàn thiện lịch sử giao dịch đầy đủ.
 
 Nghiệm thu: connect → quote → review → sign → confirmed chạy end-to-end bằng token Testnet; rejected/failed/unknown không bị báo thành công.
 
@@ -99,7 +101,7 @@ Commit dự kiến: `feat(trade): support DeepBook market orders`
 
 ### Giai đoạn 5 — Limit order và trading account
 
-- [x] Tích hợp BalanceManager/deposit/withdraw; số lượng dùng integer, kiểm tra chủ ví và giữ SUI dự phòng gas.
+- [x] Tích hợp BalanceManager, nạp và rút, xác minh package, loại đối tượng, trạng thái chia sẻ và chủ ví. Số lượng dùng số nguyên và kiểm tra SUI dự phòng gas.
 - [x] Limit và post-only order với tick/lot/minimum validation; giới hạn thời hạn 1 giờ, 24 giờ hoặc 7 ngày.
 - [x] Open orders, partial fills và cancel; huỷ có review, kiểm tra lại lệnh on-chain và thu phần đã quyết toán về Manager.
 - [x] Tách wallet balance, available, locked và settled balance trong UI.

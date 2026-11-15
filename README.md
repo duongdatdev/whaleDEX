@@ -194,11 +194,11 @@ On confirmation the SUI wallet balance and book refresh. Unknown send results ar
 If the wallet changes transaction bytes before submitting, consult its transaction history as well as
 the prepared digest shown after a transport failure. Browser storage is best effort; retain the Explorer link.
 
-Read-only smoke checks verified the Testnet pool and buy quote on 2026-10-05. Unit/component tests cover
-stale quotes, account changes, precision, gas/fee checks, duplicate signing, rejection, failure, unknown
-results, and digest recovery. Real wallet signing, browser visual QA, and complete signed execution
-remain unverified. Limit/post-only orders, BalanceManager, cancel, full history, and price-impact
-analytics are not part of this first swap implementation.
+Read-only smoke checks verified Testnet pools and quotes on 2026-11-08. Unit/component tests cover
+stale quotes, account changes, precision, gas/input/fee preflight, duplicate signing, rejection, failure,
+RPC outages, unknown results, and digest recovery; these use fixtures and do not prove real transactions.
+Real wallet signing, two-wallet execution, and browser visual QA remain unverified. The Spot desk at
+`/trade` provides limit and post-only orders, open orders, and cancellation through a BalanceManager.
 
 ## Running a production build locally
 
@@ -235,6 +235,10 @@ API tests use Fastify injection without opening a real port. Web tests cover nav
 The roadmap targets a non-custodial spot DEX on Sui Testnet: connect a Sui wallet, integrate
 DeepBook market data, then deliver market orders, limit orders, history, and Testnet hardening.
 Sui Mainnet and EVM/multi-chain require separate future decisions.
-Limit orders, BalanceManager, indexing, a database, Docker, and deployment are not implemented yet.
+The BalanceManager Testnet adapter has create/share/register, execution ID extraction,
+discovery, ownership checks, exact wallet/available/locked/settled balance reads, and bigint
+deposit/withdraw preflight and simulation. The connected UI can create or select a registered
+manager, review and sign deposit/withdraw transactions, then track their digest. Tests use fixtures.
+Full trade history, indexing, a database, Docker, and deployment are still pending.
 Pull-request CI is configured in `.github/workflows/ci.yml`. Follow
 [the development roadmap](docs/DOCS.md) for the accepted delivery order.

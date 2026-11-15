@@ -90,6 +90,54 @@ checkpoint đầu lượt `402206454`. Các lần đọc không phải một sna
 Quan sát này chỉ xác nhận có thanh khoản cho các probe tại thời điểm kiểm tra;
 không đóng các điều kiện nghiệm thu ví thật, funding hoặc provider dự phòng.
 
+## Kiểm tra lại chỉ đọc ngày 08/11/2026
+
+Chạy `pnpm --filter @whaledex/web verify:testnet` lúc **13:54:18 UTC**; checkpoint đầu
+lượt `404219133`. Provider mặc định thành công ngay lần thử đầu sau 2243 ms. Các lần đọc
+không phải snapshot atomic.
+
+- Network `testnet`; DeepBook package version 20, storage/original ID và registry khớp.
+- On-chain metadata: SUI 9 decimals, DBUSDC 6, DEEP 6.
+- SUI/DBUSDC: registry và object type khớp; best bid 0,999 (20,8 SUI), best ask
+  1,001 (13,9 SUI). Simulation bán 2 SUI trả 1,998 DBUSDC, phí 0,061651 DEEP;
+  mua bằng 2 DBUSDC trả 1,9 SUI, dư 0,0981 DBUSDC, phí 0,058686 DEEP.
+- DEEP/SUI: registry và object type khớp; best bid 0,02467, best ask 0,02614
+  SUI/DEEP. Simulation bán 20 DEEP trả 0,4934 SUI; mua bằng 2 SUI trả 76 DEEP,
+  dư 0,01024 SUI; phí DEEP bằng 0 ở hai probe.
+- `funding: wallet_not_supplied`: không có địa chỉ ví trong môi trường kiểm tra, nên
+  lượt này không đọc số dư ví. Không ký hoặc gửi giao dịch và không có digest.
+
+Đây là bằng chứng đọc metadata, pool và quote simulation tại checkpoint nêu trên;
+không thay thế kiểm tra kết nối ví, số dư của ví thật, ký/xác nhận giao dịch hoặc peer review.
+
+## WHA-10 — kiểm thử swap đã ký bằng ví thật
+
+Trạng thái: **In Progress**. Các test tự động của web dùng fixture/mock, còn lệnh
+`verify:testnet` chỉ đọc và mô phỏng quote; cả hai không chứng minh wallet signature hay
+transaction đã xác nhận. Lượt kiểm tra hiện tại không có `SUI_TESTNET_ADDRESS` và không
+có phiên ví Testnet đang mở để chạy demo. Chưa có digest, ảnh chụp balance trước/sau hoặc
+peer review nên chưa đủ điều kiện Done.
+
+Lượt đọc bổ sung lúc **15:31:27 UTC ngày 08/11/2026**, checkpoint `404242843`: SUI/DBUSDC
+có bid `0,999` và ask `1,001`; probe bán 2 SUI quote 1,998 DBUSDC, probe mua 2 DBUSDC
+quote 1,9 SUI. Cả hai đều là simulation (`quoted`), còn `funding` là
+`wallet_not_supplied`; lượt này không đọc balance, ký hoặc gửi transaction.
+
+Để hoàn tất WHA-10, chạy production build và ghi bằng chứng riêng cho tối thiểu hai ví Sui
+Testnet, trên trình duyệt và phiên bản wallet đã ghi nhận:
+
+| Kịch bản                                               | Ví A      | Ví B      | Bằng chứng cần lưu                                                    |
+| ------------------------------------------------------ | --------- | --------- | --------------------------------------------------------------------- |
+| Connect, kiểm tra network/coin type và số dư trước     | Chưa chạy | Chưa chạy | Tên wallet, browser/version, thời gian và số dư SUI/DBUSDC/DEEP       |
+| Buy DBUSDC → SUI, ký và đợi xác nhận                   | Chưa chạy | Chưa chạy | Ảnh review, digest/Explorer, số dư sau                                |
+| Sell SUI → DBUSDC, ký và đợi xác nhận khi có liquidity | Chưa chạy | Chưa chạy | Ảnh review, digest/Explorer, số dư sau                                |
+| Từ chối ký; thiếu gas, input hoặc DEEP                 | Chưa chạy | Chưa chạy | Kết quả UI, xác nhận không phát sinh digest mới                       |
+| RPC outage và reload trạng thái unknown                | Chưa chạy | Chưa chạy | Digest được giữ lại, app không tự gửi lại, trạng thái sau khi tra cứu |
+
+Không lưu seed phrase, private key, session token hoặc thông tin đăng nhập. Không coi quote
+simulation hay test mock là giao dịch thật. Nếu pool thiếu thanh khoản hoặc ví thiếu token,
+ghi rõ blocker và giữ task In Progress; không đổi coin/pool để tạo bằng chứng thay thế.
+
 ## Nhận token đúng loại
 
 1. Mở [Sui faucet](https://faucet.sui.io/?network=testnet), chọn **Testnet** và địa chỉ
