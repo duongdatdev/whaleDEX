@@ -1,3 +1,4 @@
+import { registerAccountRoutes, type AccountReader } from './accounts/routes.js';
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import {
   DEFAULT_SUI_NETWORK,
@@ -16,7 +17,7 @@ export function buildApp(
   network: { defaultNetwork: SuiNetworkName; grpcUrl?: string; timeoutMs?: number } = {
     defaultNetwork: DEFAULT_SUI_NETWORK,
   },
-  dependencies: { checkSui?: () => Promise<SuiReadiness> } = {},
+  dependencies: { accountReader?: AccountReader; checkSui?: () => Promise<SuiReadiness> } = {},
 ) {
   const defaultNetwork = suiNetworkNameSchema.parse(network.defaultNetwork);
   const checkSui =
@@ -39,6 +40,8 @@ export function buildApp(
       .code(readiness.status === 'ok' ? 200 : 503)
       .send(readiness);
   });
+
+  registerAccountRoutes(app, dependencies.accountReader);
 
   app.get<{ Reply: SuiNetworksResponse }>('/v1/networks', async () => ({
     defaultNetwork,
