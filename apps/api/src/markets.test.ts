@@ -24,3 +24,25 @@ it('serves validated Testnet history and rejects unknown markets before upstream
     await app.close();
   }
 });
+
+it('never advertises an unverified market when the registry is unavailable', async () => {
+  const app = Fastify();
+  registerMarketRoutes(app, {
+    reader: {
+      catalog: async () => {
+        throw new Error('provider-secret');
+      },
+      book: async () => {
+        throw new Error('unused');
+      },
+    },
+  });
+  try {
+    const result = await app.inject('/v1/markets');
+    expect(result.statusCode).toBe(503);
+    expect(result.json()).toMatchObject({ status: 'unavailable', markets: [] });
+    expect(result.body).not.toContain('provider-secret');
+  } finally {
+    await app.close();
+  }
+});
