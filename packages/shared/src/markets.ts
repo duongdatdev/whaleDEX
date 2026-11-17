@@ -124,3 +124,25 @@ export const marketCandlesResponseSchema = marketFreshnessSchema.extend({
 export const marketTradesResponseSchema = marketFreshnessSchema.extend({
   data: z.array(spotTradeSchema).max(100).nullable(),
 });
+
+const assetSchema = z.object({
+  symbol: z.string().min(1),
+  type: z.string().min(1),
+  decimals: z.number().int().min(0).max(18),
+});
+export const marketCatalogEntrySchema = z.object({
+  id: marketIdSchema,
+  network: z.literal('testnet'),
+  pool: z.string().regex(/^0x[0-9a-f]{64}$/),
+  base: assetSchema,
+  quote: assetSchema,
+  tickSize: z.string().min(1),
+  lotSize: z.string().min(1),
+  minSize: z.string().min(1),
+});
+export const marketCatalogResponseSchema = z.object({
+  network: z.literal('testnet'),
+  status: z.enum(['verified', 'unavailable']),
+  fetchedAt: z.number().int().nonnegative(),
+  markets: z.array(marketCatalogEntrySchema).max(1),
+});

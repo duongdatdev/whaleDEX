@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { createMarketReader, type MarketReader } from './market-reader.js';
 import {
   parseSpotCandles,
   parseSpotTrades,
@@ -7,15 +8,37 @@ import {
   type SpotInterval,
   marketCandlesResponseSchema,
   marketTradesResponseSchema,
+  marketCatalogResponseSchema,
 } from '@whaledex/shared';
 
 export const INDEXER = 'https://deepbook-indexer.testnet.mystenlabs.com';
 export const MARKET_ID = 'SUI_DBUSDC';
-export type MarketDependencies = { fetch?: typeof fetch; now?: () => number };
+export type MarketDependencies = {
+  fetch?: typeof fetch;
+  now?: () => number;
+  reader?: MarketReader;
+};
 
 export function registerMarketRoutes(app: FastifyInstance, dependencies: MarketDependencies = {}) {
   const read = dependencies.fetch ?? fetch;
   const now = dependencies.now ?? Date.now;
+  const reader = dependencies.reader ?? createMarketReader();
+  app.get('/v1/markets', async (_request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const fetchedAt = now();
+    try {
+      return marketCatalogResponseSchema.parse({
+        network: 'testnet',
+        status: 'verified',
+        fetchedAt,
+        markets: [await reader.catalog()],
+      });
+    } catch {
+      return reply
+        .code(503)
+        .send({ network: 'testnet', status: 'unavailable', fetchedAt, markets: [] });
+    }
+  });
   for (const resource of ['candles', 'trades'] as const) {
     app.get<{ Params: { market: string }; Querystring: { interval?: string } }>(
       `/v1/markets/:market/${resource}`,

@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@mysten/deepbook-v3": "2.6.4",
     "@mysten/sui": "2.34.0",
     "@whaledex/shared": "workspace:*",
     "dotenv": "17.4.2",
