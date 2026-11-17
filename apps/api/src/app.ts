@@ -10,13 +10,17 @@ import {
   type SuiReadiness,
 } from '@whaledex/shared';
 import { createSuiReadinessCheck } from './sui.js';
+import {
+  registerApplicationServices,
+  type ApplicationDependencies,
+} from './application-services.js';
 
 export function buildApp(
   options: FastifyServerOptions = {},
   network: { defaultNetwork: SuiNetworkName; grpcUrl?: string; timeoutMs?: number } = {
     defaultNetwork: DEFAULT_SUI_NETWORK,
   },
-  dependencies: { checkSui?: () => Promise<SuiReadiness> } = {},
+  dependencies: ApplicationDependencies & { checkSui?: () => Promise<SuiReadiness> } = {},
 ) {
   const defaultNetwork = suiNetworkNameSchema.parse(network.defaultNetwork);
   const checkSui =
@@ -44,6 +48,8 @@ export function buildApp(
     defaultNetwork,
     networks: [...supportedSuiNetworks],
   }));
+
+  registerApplicationServices(app, dependencies);
 
   return app;
 }
