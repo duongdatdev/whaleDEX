@@ -46,3 +46,30 @@ it('never advertises an unverified market when the registry is unavailable', asy
     await app.close();
   }
 });
+
+it('keeps one-sided books available and distinguishes stale source checkpoints', async () => {
+  const reader = {
+    catalog: async () => {
+      throw new Error('unused');
+    },
+    book: async () => ({
+      book: { bid_prices: [], bid_quantities: [], ask_prices: [2], ask_quantities: [3] },
+      checkpoint: '42',
+      sourceUpdatedAt: 1000,
+    }),
+  };
+  const app = Fastify();
+  registerMarketRoutes(app, { reader, now: () => 32000 });
+  try {
+    const result = await app.inject('/v1/markets/SUI_DBUSDC/book');
+    expect(result.statusCode).toBe(200);
+    expect(result.json()).toMatchObject({
+      status: 'stale',
+      fetchedAt: 32000,
+      sourceUpdatedAt: 1000,
+      data: { bids: [], asks: [[2, 3]], checkpoint: '42' },
+    });
+  } finally {
+    await app.close();
+  }
+});

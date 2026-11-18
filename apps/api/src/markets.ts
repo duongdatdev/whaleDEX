@@ -9,6 +9,7 @@ import {
   marketCandlesResponseSchema,
   marketTradesResponseSchema,
   marketCatalogResponseSchema,
+  marketBookResponseSchema,
 } from '@whaledex/shared';
 
 export const INDEXER = 'https://deepbook-indexer.testnet.mystenlabs.com';
@@ -23,6 +24,49 @@ export function registerMarketRoutes(app: FastifyInstance, dependencies: MarketD
   const read = dependencies.fetch ?? fetch;
   const now = dependencies.now ?? Date.now;
   const reader = dependencies.reader ?? createMarketReader();
+  app.get<{ Params: { market: string } }>('/v1/markets/:market/book', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (request.params.market !== MARKET_ID)
+      return reply.code(404).send({ error: 'UNKNOWN_MARKET' });
+    const fetchedAt = now();
+    try {
+      const { book, checkpoint, sourceUpdatedAt } = await reader.book();
+      const levels = (prices: number[], quantities: number[]) => {
+        if (prices.length !== quantities.length) throw new Error('INVALID_BOOK');
+        return prices.map((price, index) => [price, quantities[index]]);
+      };
+      return marketBookResponseSchema.parse({
+        network: 'testnet',
+        market: MARKET_ID,
+        source: 'deepbook-rpc',
+        fetchedAt,
+        sourceUpdatedAt,
+        status:
+          sourceUpdatedAt !== null &&
+          sourceUpdatedAt <= fetchedAt &&
+          fetchedAt - sourceUpdatedAt < 30_000
+            ? 'live'
+            : 'stale',
+        data: {
+          bids: levels(book.bid_prices, book.bid_quantities),
+          asks: levels(book.ask_prices, book.ask_quantities),
+          checkpoint,
+        },
+      });
+    } catch {
+      return reply
+        .code(503)
+        .send({
+          network: 'testnet',
+          market: MARKET_ID,
+          source: 'deepbook-rpc',
+          fetchedAt,
+          sourceUpdatedAt: null,
+          status: 'unavailable',
+          data: null,
+        });
+    }
+  });
   app.get('/v1/markets', async (_request, reply) => {
     reply.header('Cache-Control', 'no-store');
     const fetchedAt = now();

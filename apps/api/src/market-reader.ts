@@ -43,7 +43,10 @@ export function createMarketReader() {
     book: async () => {
       const info = await verify();
       const book = await db.getLevel2TicksFromMid(testnetMarket.id, 8);
-      return { book, checkpoint: info.checkpointHeight?.toString() ?? null };
+      const sourceUpdatedAt = info.timestamp
+        ? Number(info.timestamp.seconds) * 1000 + Math.floor(info.timestamp.nanos / 1e6)
+        : null;
+      return { book, checkpoint: info.checkpointHeight?.toString() ?? null, sourceUpdatedAt };
     },
   };
 }
