@@ -1,7 +1,13 @@
-import { registerAccountRoutes, type AccountReader } from './accounts/routes.js';
+import { SuiGrpcClient } from '@mysten/sui/grpc';
+import {
+  registerAccountRoutes,
+  createAccountReader,
+  type AccountReader,
+} from './accounts/routes.js';
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import {
   DEFAULT_SUI_NETWORK,
+  resolveSuiConnection,
   healthResponseSchema,
   suiNetworkNameSchema,
   supportedSuiNetworks,
@@ -41,7 +47,22 @@ export function buildApp(
       .send(readiness);
   });
 
-  registerAccountRoutes(app, dependencies.accountReader);
+  const connection = resolveSuiConnection({
+    network: defaultNetwork,
+    grpcUrl: network.grpcUrl,
+    timeoutMs: network.timeoutMs,
+  });
+  registerAccountRoutes(
+    app,
+    dependencies.accountReader ??
+      createAccountReader(
+        new SuiGrpcClient({
+          network: connection.network,
+          baseUrl: connection.grpcUrl,
+          timeout: connection.timeoutMs,
+        }),
+      ),
+  );
 
   app.get<{ Reply: SuiNetworksResponse }>('/v1/networks', async () => ({
     defaultNetwork,

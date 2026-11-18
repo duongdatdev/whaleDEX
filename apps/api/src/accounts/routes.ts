@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { normalizeSuiAddress } from '@mysten/sui/utils';
 import {
+  readWalletBalances,
   findOwnedBalanceManagers,
   verifyBalanceManager,
   type VerifiedBalanceManager,
@@ -12,6 +13,7 @@ export const address = z
   .regex(/^0x[a-fA-F0-9]{1,64}$/)
   .transform((value) => normalizeSuiAddress(value));
 export interface AccountReader {
+  wallet?(owner: string): Promise<Awaited<ReturnType<typeof readWalletBalances>>>;
   managers(owner: string): Promise<VerifiedBalanceManager[]>;
   verify(owner: string, manager: string): Promise<VerifiedBalanceManager>;
 }
@@ -22,6 +24,7 @@ export function createAccountReader(
   }),
 ): AccountReader {
   return {
+    wallet: (owner) => readWalletBalances(client, owner),
     managers: (owner) => findOwnedBalanceManagers(client, owner),
     verify: (owner, manager) => verifyBalanceManager(client, owner, manager),
   };
@@ -30,6 +33,16 @@ export function registerAccountRoutes(
   app: FastifyInstance,
   reader: AccountReader = createAccountReader(),
 ) {
+  app.get('/v1/accounts/:owner/balances', async (request, reply) => {
+    const parsed = z.object({ owner: address }).safeParse(request.params);
+    if (!parsed.success) return reply.code(400).send({ code: 'INVALID_ACCOUNT' });
+    try {
+      if (!reader.wallet) throw new Error('Unavailable');
+      return reply.header('Cache-Control', 'no-store').send(await reader.wallet(parsed.data.owner));
+    } catch {
+      return reply.code(503).send({ code: 'ACCOUNT_SOURCE_UNAVAILABLE' });
+    }
+  });
   app.get('/v1/accounts/:owner/managers', async (request, reply) => {
     const parsed = z.object({ owner: address }).safeParse(request.params);
     if (!parsed.success) return reply.code(400).send({ code: 'INVALID_ACCOUNT' });
