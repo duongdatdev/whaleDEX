@@ -146,3 +146,12 @@ export const marketCatalogResponseSchema = z.object({
   fetchedAt: z.number().int().nonnegative(),
   markets: z.array(marketCatalogEntrySchema).max(1),
 });
+
+export const marketBookSchema = z.object({
+  bids: z.array(z.tuple([number.positive(), number.positive()])).max(100),
+  asks: z.array(z.tuple([number.positive(), number.positive()])).max(100),
+  checkpoint: z.string().regex(/^\d+$/).nullable(),
+});
+export const marketBookResponseSchema = marketFreshnessSchema.extend({
+  data: marketBookSchema.nullable(),
+});
