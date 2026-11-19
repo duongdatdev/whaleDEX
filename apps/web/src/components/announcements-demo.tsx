@@ -1,33 +1,34 @@
 'use client';
-
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { announcementsResponseSchema, type announcementSchema } from '@whaledex/shared';
+import type { z } from 'zod';
 import styles from './more-demo.module.css';
-
-const news = [
-  {
-    title: 'Mở phiên giao dịch SUI/DBUSDC',
-    kind: 'Niêm yết',
-    date: '2026-12-07',
-    excerpt: 'Cặp SUI/DBUSDC sẵn sàng trong phiên trình diễn.',
-    body: 'Dùng màn Trade demo để xem biểu đồ, sổ lệnh và thử phiếu đặt lệnh.',
-  },
-  {
-    title: 'Cập nhật lịch sử giao dịch',
-    kind: 'Cập nhật',
-    date: '2026-12-05',
-    excerpt: 'Bổ sung thông tin về lượt khớp và số lượng còn lại.',
-    body: 'Mở chi tiết lệnh để xem số lượng đặt, đã khớp và còn lại trong ví dụ mẫu.',
-  },
-  {
-    title: 'Kết thúc phiên thị trường thử nghiệm cũ',
-    kind: 'Ngừng niêm yết',
-    date: '2026-12-03',
-    excerpt: 'Phiên mẫu SUI/DEMO đã kết thúc.',
-    body: 'Bản tin minh họa cách trình bày thông báo khi một thị trường thử nghiệm ngừng nhận lệnh.',
-  },
-];
 export function AnnouncementsDemo() {
   const [category, setCategory] = useState('Tất cả');
+  const [news, setNews] = useState<z.infer<typeof announcementSchema>[]>([]);
+  const [status, setStatus] = useState('Đang tải bản tin demo…');
+  useEffect(() => {
+    const controller = new AbortController();
+    setStatus('Đang tải bản tin demo…');
+    setNews([]);
+    void fetch(
+      `/api/demo/announcements${category === 'Tất cả' ? '' : `?category=${encodeURIComponent(category)}`}`,
+      { signal: controller.signal },
+    )
+      .then(async (response) => {
+        if (!response.ok) throw new Error();
+        const data = announcementsResponseSchema.parse(await response.json());
+        if (!controller.signal.aborted) {
+          setNews(data.items);
+          setStatus(data.items.length ? '' : 'Chưa có bản tin trong chủ đề này.');
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setStatus('Chưa tải được bản tin demo. Chọn lại chủ đề để thử lại.');
+      });
+    return () => controller.abort();
+  }, [category]);
   return (
     <div className={`${styles.page} ${styles.news}`}>
       <nav className={styles.panel} aria-label="Chủ đề thông báo">
@@ -38,21 +39,21 @@ export function AnnouncementsDemo() {
         ))}
       </nav>
       <section className={styles.panel} aria-label="Bản tin demo">
-        {news
-          .filter((item) => category === 'Tất cả' || item.kind === category)
-          .map((item) => (
-            <details key={item.title}>
-              <summary>
-                <strong>{item.title}</strong>
-                <small>{item.excerpt}</small>
-                <small>
-                  <time dateTime={item.date}>{item.date.split('-').reverse().join('/')}</time> ·{' '}
-                  {item.kind}
-                </small>
-              </summary>
-              <p>{item.body}</p>
-            </details>
-          ))}
+        <p>Nội dung mẫu đã soạn sẵn để trình diễn, không phải thông báo vận hành.</p>
+        <p role="status">{status}</p>
+        {news.map((item) => (
+          <details key={item.id}>
+            <summary>
+              <strong>{item.title}</strong>
+              <small>{item.excerpt}</small>
+              <small>
+                <time dateTime={item.date}>{item.date.split('-').reverse().join('/')}</time> ·{' '}
+                {item.kind}
+              </small>
+            </summary>
+            <p>{item.body}</p>
+          </details>
+        ))}
       </section>
     </div>
   );
