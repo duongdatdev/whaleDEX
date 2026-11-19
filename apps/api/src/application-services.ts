@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { DocumentStore } from './db.js';
 import { createSessionService, serviceError } from './sessions.js';
 import { registerWalletSession } from './wallet-session.js';
+import { registerAlerts } from './alerts.js';
 
 export type ApplicationDependencies = {
   store?: DocumentStore;
@@ -16,6 +17,7 @@ export function registerApplicationServices(
   const { store, origin = 'http://localhost:3000', now = Date.now } = dependencies;
   const sessions = store ? createSessionService({ store, origin, now }) : null;
   if (store && sessions) registerWalletSession(app, { store, sessions, origin, now });
+  if (store && sessions) registerAlerts(app, { store, sessions, now });
   app.get('/v1/demo/session', async (request, reply) => {
     if (!sessions) throw serviceError(503, 'Application storage unavailable');
     await sessions.resolveDemoSession(request, reply);
