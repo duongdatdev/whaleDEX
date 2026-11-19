@@ -13,6 +13,7 @@ import { createSuiReadinessCheck } from './sui.js';
 import { registerMarketRoutes } from './markets.js';
 import { registerExplorerRoutes } from './explorer.js';
 import { registerDemoContentRoutes } from './demo-content.js';
+import { registerLeaderboardRoutes } from './leaderboard.js';
 
 export function buildApp(
   options: FastifyServerOptions = {},
@@ -37,6 +38,7 @@ export function buildApp(
   registerMarketRoutes(app);
   registerExplorerRoutes(app);
   registerDemoContentRoutes(app);
+  registerLeaderboardRoutes(app);
 
   app.get<{ Reply: SuiReadiness }>('/ready', async (_request, reply) => {
     const readiness = await checkSui();
