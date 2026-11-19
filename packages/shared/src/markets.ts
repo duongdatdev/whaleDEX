@@ -173,3 +173,15 @@ export const marketBookSchema = z.object({
 export const marketBookResponseSchema = marketFreshnessSchema.extend({
   data: marketBookSchema.nullable(),
 });
+
+export const marketReferenceResponseSchema = marketFreshnessSchema.extend({
+  data: z
+    .object({
+      quoteSymbol: z.literal('DBUSDC'),
+      prices: z.object({ SUI: number.positive().nullable(), DBUSDC: z.literal(1), DEEP: z.null() }),
+      basis: z.literal('last-trade'),
+      tradeId: z.string().min(1).nullable(),
+    })
+    .nullable(),
+});
+export type MarketReferenceResponse = z.infer<typeof marketReferenceResponseSchema>;
