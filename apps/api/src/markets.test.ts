@@ -73,3 +73,24 @@ it('keeps one-sided books available and distinguishes stale source checkpoints',
     await app.close();
   }
 });
+
+it('bounds candle windows before querying and treats a successful empty series as empty', async () => {
+  const read = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(new Response(JSON.stringify({ candles: [] })));
+  const app = Fastify();
+  registerMarketRoutes(app, { fetch: read, now: () => 2000000 });
+  try {
+    for (const query of ['limit=121', 'start=20&end=10', 'end=2001', 'interval=1m&extra=1'])
+      expect((await app.inject(`/v1/markets/SUI_DBUSDC/candles?${query}`)).statusCode).toBe(400);
+    expect(read).not.toHaveBeenCalled();
+    expect(
+      (
+        await app.inject('/v1/markets/SUI_DBUSDC/candles?interval=1h&limit=3&start=1000&end=2000')
+      ).json(),
+    ).toMatchObject({ status: 'live', data: [], sourceUpdatedAt: null });
+    expect(String(read.mock.calls[0]?.[0])).toContain('start_time=1000');
+  } finally {
+    await app.close();
+  }
+});

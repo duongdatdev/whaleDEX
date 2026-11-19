@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 import { createMarketReader, type MarketReader } from './market-reader.js';
 import {
   parseSpotCandles,
@@ -14,6 +15,17 @@ import {
 
 export const INDEXER = 'https://deepbook-indexer.testnet.mystenlabs.com';
 export const MARKET_ID = 'SUI_DBUSDC';
+const candleQuery = z
+  .object({
+    interval: z.enum(spotIntervals).default('1m'),
+    start: z.coerce.number().int().nonnegative().optional(),
+    end: z.coerce.number().int().nonnegative().optional(),
+    limit: z.coerce.number().int().min(1).max(120).default(120),
+  })
+  .strict()
+  .refine(
+    (query) => query.start === undefined || query.end === undefined || query.start < query.end,
+  );
 export type MarketDependencies = {
   fetch?: typeof fetch;
   now?: () => number;
@@ -54,17 +66,15 @@ export function registerMarketRoutes(app: FastifyInstance, dependencies: MarketD
         },
       });
     } catch {
-      return reply
-        .code(503)
-        .send({
-          network: 'testnet',
-          market: MARKET_ID,
-          source: 'deepbook-rpc',
-          fetchedAt,
-          sourceUpdatedAt: null,
-          status: 'unavailable',
-          data: null,
-        });
+      return reply.code(503).send({
+        network: 'testnet',
+        market: MARKET_ID,
+        source: 'deepbook-rpc',
+        fetchedAt,
+        sourceUpdatedAt: null,
+        status: 'unavailable',
+        data: null,
+      });
     }
   });
   app.get('/v1/markets', async (_request, reply) => {
@@ -94,19 +104,33 @@ export function registerMarketRoutes(app: FastifyInstance, dependencies: MarketD
         if (!spotIntervals.includes(interval as (typeof spotIntervals)[number]))
           return reply.code(400).send({ error: 'INVALID_INTERVAL' });
         const fetchedAt = now();
+        const query = resource === 'candles' ? candleQuery.safeParse(request.query) : null;
+        if (query && !query.success) return reply.code(400).send({ error: 'INVALID_CANDLE_QUERY' });
+        const bounds = query?.success ? query.data : null;
+        if (
+          bounds &&
+          ((bounds.end ?? fetchedAt / 1000) > fetchedAt / 1000 ||
+            (bounds.start ?? 0) > fetchedAt / 1000 ||
+            (bounds.start !== undefined &&
+              (bounds.end ?? fetchedAt / 1000) - bounds.start > 366 * 86400))
+        )
+          return reply.code(400).send({ error: 'INVALID_CANDLE_RANGE' });
         try {
-          const start = Math.floor(fetchedAt / 300_000) * 300 - 365 * 86_400;
+          const start =
+            bounds?.start ?? Math.max(0, Math.floor(fetchedAt / 300_000) * 300 - 365 * 86_400);
           const url = new URL(
             `/${resource === 'candles' ? 'ohclv' : 'trades'}/${MARKET_ID}`,
             INDEXER,
           );
           if (resource === 'candles') url.searchParams.set('interval', interval);
           url.searchParams.set('start_time', String(start));
-          url.searchParams.set('limit', resource === 'candles' ? '120' : '15');
+          url.searchParams.set('limit', String(bounds?.limit ?? 15));
+          if (bounds?.end !== undefined) url.searchParams.set('end_time', String(bounds.end));
           const response = await read(url, { signal: AbortSignal.timeout(4000) });
           if (!response.ok) throw new Error('UPSTREAM_UNAVAILABLE');
           const value: unknown = await response.json();
           const data = resource === 'candles' ? parseSpotCandles(value) : parseSpotTrades(value);
+          if (data.some((item) => item.time > fetchedAt)) throw new Error('FUTURE_MARKET_DATA');
           const sourceUpdatedAt = data.length ? Math.max(...data.map((item) => item.time)) : null;
           return (
             resource === 'candles' ? marketCandlesResponseSchema : marketTradesResponseSchema
