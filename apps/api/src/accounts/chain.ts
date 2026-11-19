@@ -1,4 +1,10 @@
-import { deepbook, testnetPackageIds, testnetCoins } from '@mysten/deepbook-v3';
+import {
+  Account,
+  deepbook,
+  testnetPackageIds,
+  testnetCoins,
+  testnetPools,
+} from '@mysten/deepbook-v3';
 import { bcs } from '@mysten/sui/bcs';
 import type { SuiClientTypes } from '@mysten/sui/client';
 import type { SuiGrpcClient } from '@mysten/sui/grpc';
@@ -122,4 +128,92 @@ export async function readWalletBalances(client: SuiGrpcClient, ownerInput: stri
     }),
   );
   return { network: 'testnet' as const, owner, updatedAt: Date.now(), balances };
+}
+
+const MARKET = {
+  key: 'SUI_DBUSDC',
+  pool: testnetPools.SUI_DBUSDC!.address,
+  base: { type: testnetCoins.SUI!.type },
+  quote: { type: testnetCoins.DBUSDC!.type },
+};
+type BalanceManagerCoinKey = (typeof accountCoins)[number];
+type BalanceManagerPortfolioSnapshot = {
+  owner: string;
+  managerId: string;
+  updatedAt: number;
+  available: Record<BalanceManagerCoinKey, bigint>;
+  locked: Record<BalanceManagerCoinKey, bigint>;
+  settled: Record<BalanceManagerCoinKey, bigint>;
+};
+/** Read exact raw-unit wallet-account, available, locked, and settled balances for the allowlisted pool. */
+export async function readBalanceManagerPortfolio(
+  client: SuiGrpcClient,
+  owner: string,
+  managerId: string,
+): Promise<BalanceManagerPortfolioSnapshot> {
+  const account = normalizeOwner(owner);
+  const manager = await verifyBalanceManager(client, account, managerId);
+  const managerClient = client.$extend(
+    deepbook({
+      address: account,
+      balanceManagers: { [MANAGER_KEY]: { address: manager.id } },
+    }),
+  ).deepbook;
+  const transaction = new Transaction();
+  transaction.setSender(account);
+  const coinKeys: BalanceManagerCoinKey[] = ['SUI', 'DBUSDC', 'DEEP'];
+  for (const coinKey of coinKeys) {
+    managerClient.balanceManager.checkManagerBalance(MANAGER_KEY, coinKey)(transaction);
+  }
+  transaction.moveCall({
+    target: `${testnetPackageIds.DEEPBOOK_PACKAGE_ID}::pool::locked_balance`,
+    typeArguments: [MARKET.base.type, MARKET.quote.type],
+    arguments: [transaction.object(MARKET.pool), transaction.object(manager.id)],
+  });
+  transaction.moveCall({
+    target: `${testnetPackageIds.DEEPBOOK_PACKAGE_ID}::pool::account`,
+    typeArguments: [MARKET.base.type, MARKET.quote.type],
+    arguments: [transaction.object(MARKET.pool), transaction.object(manager.id)],
+  });
+
+  const result = await client.core.simulateTransaction({
+    transaction,
+    include: { commandResults: true },
+  });
+  if (result.$kind === 'FailedTransaction') {
+    throw new Error('Không đọc được số dư tài khoản giao dịch trên Testnet.');
+  }
+  const commands = result.commandResults;
+  if (!commands || commands.length < 5) {
+    throw new Error('DeepBook không trả đủ dữ liệu số dư tài khoản giao dịch.');
+  }
+  const readU64 = (commandIndex: number, returnIndex = 0) => {
+    const bytes = commands[commandIndex]?.returnValues?.[returnIndex]?.bcs;
+    if (!bytes) throw new Error('DeepBook trả dữ liệu số dư không hợp lệ.');
+    return BigInt(bcs.U64.parse(bytes));
+  };
+  const accountBytes = commands[4]?.returnValues?.[0]?.bcs;
+  if (!accountBytes) throw new Error('DeepBook không trả dữ liệu quyết toán hợp lệ.');
+  const settled = Account.parse(accountBytes).settled_balances;
+
+  return {
+    owner: account,
+    managerId: manager.id,
+    updatedAt: Date.now(),
+    available: {
+      SUI: readU64(0),
+      DBUSDC: readU64(1),
+      DEEP: readU64(2),
+    },
+    locked: {
+      SUI: readU64(3, 0),
+      DBUSDC: readU64(3, 1),
+      DEEP: readU64(3, 2),
+    },
+    settled: {
+      SUI: BigInt(settled.base),
+      DBUSDC: BigInt(settled.quote),
+      DEEP: BigInt(settled.deep),
+    },
+  };
 }

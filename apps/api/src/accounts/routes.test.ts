@@ -25,3 +25,32 @@ it('returns verified manager metadata', async () => {
   expect(response.headers['cache-control']).toBe('no-store');
   await app.close();
 });
+
+it('serializes available locked and settled amounts without rounding', async () => {
+  const app = buildApp(
+    {},
+    { defaultNetwork: 'testnet' },
+    {
+      accountReader: {
+        managers: async () => [],
+        verify: async () => {
+          throw new Error();
+        },
+        portfolio: async () => ({
+          owner,
+          managerId: owner,
+          updatedAt: 1,
+          available: { SUI: 9007199254740993n, DBUSDC: 0n, DEEP: 0n },
+          locked: { SUI: 2n, DBUSDC: 3n, DEEP: 4n },
+          settled: { SUI: 5n, DBUSDC: 6n, DEEP: 7n },
+        }),
+      },
+    },
+  );
+  const response = await app.inject('/v1/accounts/' + owner + '/managers/' + owner + '/balances');
+  expect(response.statusCode).toBe(200);
+  expect(response.json().available.SUI).toBe('9007199254740993');
+  expect(response.json().locked.SUI).toBe('2');
+  expect(response.json().settled.SUI).toBe('5');
+  await app.close();
+});
