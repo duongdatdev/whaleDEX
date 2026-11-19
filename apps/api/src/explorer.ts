@@ -4,6 +4,10 @@ import {
   checkpointNumberSchema,
   explorerCheckpointSchema,
   explorerCheckpointsResponseSchema,
+  explorerAddressSchema,
+  explorerTransactionSchema,
+  explorerWalletSchema,
+  transactionDigestSchema,
 } from '@whaledex/shared';
 
 export function createExplorerReader() {
@@ -42,6 +46,46 @@ export function createExplorerReader() {
     });
   }
   return {
+    transaction: async (digest: string) => {
+      await tip();
+      const { response } = await client.ledgerService.getTransaction({
+        digest,
+        readMask: {
+          paths: [
+            'digest',
+            'checkpoint',
+            'timestamp',
+            'transaction.sender',
+            'effects.status.success',
+          ],
+        },
+      });
+      const value = response.transaction;
+      return explorerTransactionSchema.parse({
+        digest: value?.digest,
+        checkpoint: value?.checkpoint?.toString() ?? null,
+        sender: value?.transaction?.sender ?? null,
+        time: value?.timestamp
+          ? Number(value.timestamp.seconds) * 1000 + Math.floor(value.timestamp.nanos / 1e6)
+          : null,
+        status:
+          value?.effects?.status?.success === true
+            ? 'success'
+            : value?.effects?.status?.success === false
+              ? 'failure'
+              : 'unknown',
+      });
+    },
+    wallet: async (address: string) => {
+      await tip();
+      const value = await client.listBalances({ owner: address, limit: 20 });
+      return explorerWalletSchema.parse({
+        address,
+        scope: 'wallet-balances-only',
+        balances: value.balances.map(({ coinType, balance }) => ({ coinType, balance })),
+        hasMore: value.hasNextPage,
+      });
+    },
     checkpoints: async () => {
       const height = await tip();
       return Promise.all(
@@ -57,6 +101,23 @@ export function createExplorerReader() {
   };
 }
 export function registerExplorerRoutes(app: FastifyInstance, reader = createExplorerReader()) {
+  for (const kind of ['transaction', 'wallet'] as const) {
+    app.get<{ Params: { value: string } }>(
+      `/v1/explorer/${kind}/:value`,
+      async (request, reply) => {
+        reply.header('Cache-Control', 'no-store');
+        const value = (
+          kind === 'transaction' ? transactionDigestSchema : explorerAddressSchema
+        ).safeParse(request.params.value);
+        if (!value.success) return reply.code(400).send({ error: 'INVALID_EXPLORER_QUERY' });
+        try {
+          return { network: 'testnet', [kind]: await reader[kind](value.data) };
+        } catch {
+          return reply.code(503).send({ error: 'EXPLORER_LOOKUP_UNAVAILABLE' });
+        }
+      },
+    );
+  }
   app.get('/v1/explorer/checkpoints', async (_request, reply) => {
     reply.header('Cache-Control', 'no-store');
     try {
