@@ -94,3 +94,27 @@ it('bounds candle windows before querying and treats a successful empty series a
     await app.close();
   }
 });
+
+it('returns bounded recent trades with stable distinct event identity', async () => {
+  const trade = { timestamp: 1000, price: 2, base_volume: 1, type: 'buy' };
+  const read = vi.fn<typeof fetch>().mockImplementation(
+    async () =>
+      new Response(
+        JSON.stringify([
+          { ...trade, event_digest: 'b' },
+          { ...trade, event_digest: 'a' },
+          { ...trade, event_digest: 'a' },
+        ]),
+      ),
+  );
+  const app = Fastify();
+  registerMarketRoutes(app, { fetch: read, now: () => 1000010 });
+  try {
+    expect((await app.inject('/v1/markets/SUI_DBUSDC/trades?limit=101')).statusCode).toBe(400);
+    const result = await app.inject('/v1/markets/SUI_DBUSDC/trades?limit=1&since=999999');
+    expect(result.json()).toMatchObject({ data: [{ id: 'a', time: 1000000 }], status: 'live' });
+    expect(String(read.mock.calls[0]?.[0])).toContain('start_time=999');
+  } finally {
+    await app.close();
+  }
+});
