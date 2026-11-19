@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { normalizeSuiAddress } from '@mysten/sui/utils';
 import {
+  readBalanceManagerPortfolio,
   readWalletBalances,
   findOwnedBalanceManagers,
   verifyBalanceManager,
@@ -13,6 +14,10 @@ export const address = z
   .regex(/^0x[a-fA-F0-9]{1,64}$/)
   .transform((value) => normalizeSuiAddress(value));
 export interface AccountReader {
+  portfolio?(
+    owner: string,
+    manager: string,
+  ): Promise<Awaited<ReturnType<typeof readBalanceManagerPortfolio>>>;
   wallet?(owner: string): Promise<Awaited<ReturnType<typeof readWalletBalances>>>;
   managers(owner: string): Promise<VerifiedBalanceManager[]>;
   verify(owner: string, manager: string): Promise<VerifiedBalanceManager>;
@@ -24,6 +29,7 @@ export function createAccountReader(
   }),
 ): AccountReader {
   return {
+    portfolio: (owner, manager) => readBalanceManagerPortfolio(client, owner, manager),
     wallet: (owner) => readWalletBalances(client, owner),
     managers: (owner) => findOwnedBalanceManagers(client, owner),
     verify: (owner, manager) => verifyBalanceManager(client, owner, manager),
@@ -33,6 +39,25 @@ export function registerAccountRoutes(
   app: FastifyInstance,
   reader: AccountReader = createAccountReader(),
 ) {
+  app.get('/v1/accounts/:owner/managers/:manager/balances', async (request, reply) => {
+    const parsed = z.object({ owner: address, manager: address }).safeParse(request.params);
+    if (!parsed.success) return reply.code(400).send({ code: 'INVALID_ACCOUNT' });
+    try {
+      if (!reader.portfolio) throw new Error('Unavailable');
+      const snapshot = await reader.portfolio(parsed.data.owner, parsed.data.manager);
+      return reply
+        .header('Cache-Control', 'no-store')
+        .send(
+          JSON.parse(
+            JSON.stringify(snapshot, (_, value) =>
+              typeof value === 'bigint' ? value.toString() : value,
+            ),
+          ),
+        );
+    } catch {
+      return reply.code(503).send({ code: 'ACCOUNT_SOURCE_UNAVAILABLE' });
+    }
+  });
   app.get('/v1/accounts/:owner/balances', async (request, reply) => {
     const parsed = z.object({ owner: address }).safeParse(request.params);
     if (!parsed.success) return reply.code(400).send({ code: 'INVALID_ACCOUNT' });
