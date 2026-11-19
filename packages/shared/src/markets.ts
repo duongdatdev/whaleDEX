@@ -17,7 +17,25 @@ export type SpotTrade = {
   size: number;
   side: 'buy' | 'sell';
 };
-export type SpotMarketData = { candles: SpotCandle[] | null; trades: SpotTrade[] | null };
+export type SpotMarketData = {
+  candles: SpotCandle[] | null;
+  trades: SpotTrade[] | null;
+  freshness?: {
+    status: 'live' | 'stale' | 'unavailable';
+    sourceUpdatedAt: number | null;
+    fetchedAt?: number;
+  }[];
+};
+
+export function mergeSpotTrades(
+  indexed: SpotTrade[],
+  streamed: SpotTrade[],
+  limit = 250,
+): SpotTrade[] {
+  return [...new Map([...streamed, ...indexed].map((trade) => [trade.id, trade])).values()]
+    .sort((a, b) => b.time - a.time || a.id.localeCompare(b.id))
+    .slice(0, limit);
+}
 
 export const intervalSeconds: Record<SpotInterval, number> = {
   '1m': 60,
