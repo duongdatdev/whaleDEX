@@ -1,4 +1,4 @@
-import { env } from '../../../env';
+import { backendUrl } from '../../../lib/backend';
 import {
   checkpointNumberSchema,
   transactionDigestSchema,
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
             : null;
   if (path === null) return Response.json({ error: 'INVALID_EXPLORER_QUERY' }, { status: 400 });
   try {
-    const response = await fetch(new URL(`/v1/explorer${path}`, env.NEXT_PUBLIC_API_URL), {
+    const response = await fetch(backendUrl(`/v1/explorer${path}`), {
       cache: 'no-store',
       signal: AbortSignal.timeout(5000),
     });

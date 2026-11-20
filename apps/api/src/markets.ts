@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { createReferenceReader } from './market-reference.js';
+import { createMarketTradesReader } from './market-trades.js';
+import { createBoundedFetch } from './read-controls.js';
 import { createMarketReader, type MarketReader } from './market-reader.js';
 import {
   parseSpotCandles,
@@ -38,13 +40,16 @@ export type MarketDependencies = {
   fetch?: typeof fetch;
   now?: () => number;
   reader?: MarketReader;
+  grpcUrl?: string;
+  timeoutMs?: number;
 };
 
 export function registerMarketRoutes(app: FastifyInstance, dependencies: MarketDependencies = {}) {
-  const read = dependencies.fetch ?? fetch;
+  const read = createBoundedFetch(dependencies.fetch ?? fetch);
   const now = dependencies.now ?? Date.now;
-  const reader = dependencies.reader ?? createMarketReader();
+  const reader = dependencies.reader ?? createMarketReader(dependencies);
   const reference = createReferenceReader(read, now);
+  const trades = createMarketTradesReader(read, now);
   app.get<{ Params: { market: string } }>(
     '/v1/markets/:market/reference',
     async (request, reply) => {
@@ -82,6 +87,7 @@ export function registerMarketRoutes(app: FastifyInstance, dependencies: MarketD
           bids: levels(book.bid_prices, book.bid_quantities),
           asks: levels(book.ask_prices, book.ask_quantities),
           checkpoint,
+          checkpointScope: 'observed-before-book',
         },
       });
     } catch {
@@ -132,6 +138,10 @@ export function registerMarketRoutes(app: FastifyInstance, dependencies: MarketD
         const tradeBounds = tradesQuery?.success ? tradesQuery.data : null;
         if (tradeBounds?.since !== undefined && tradeBounds.since > fetchedAt)
           return reply.code(400).send({ error: 'INVALID_TRADE_RANGE' });
+        if (resource === 'trades') {
+          const result = await trades({ limit: tradeBounds?.limit, since: tradeBounds?.since });
+          return reply.code(result.status === 'unavailable' ? 503 : 200).send(result);
+        }
         if (
           bounds &&
           ((bounds.end ?? fetchedAt / 1000) > fetchedAt / 1000 ||
