@@ -26,6 +26,13 @@ const candleQuery = z
   .refine(
     (query) => query.start === undefined || query.end === undefined || query.start < query.end,
   );
+const tradeQuery = z
+  .object({
+    interval: z.enum(spotIntervals).optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(15),
+    since: z.coerce.number().int().nonnegative().optional(),
+  })
+  .strict();
 export type MarketDependencies = {
   fetch?: typeof fetch;
   now?: () => number;
@@ -107,6 +114,12 @@ export function registerMarketRoutes(app: FastifyInstance, dependencies: MarketD
         const query = resource === 'candles' ? candleQuery.safeParse(request.query) : null;
         if (query && !query.success) return reply.code(400).send({ error: 'INVALID_CANDLE_QUERY' });
         const bounds = query?.success ? query.data : null;
+        const tradesQuery = resource === 'trades' ? tradeQuery.safeParse(request.query) : null;
+        if (tradesQuery && !tradesQuery.success)
+          return reply.code(400).send({ error: 'INVALID_TRADE_QUERY' });
+        const tradeBounds = tradesQuery?.success ? tradesQuery.data : null;
+        if (tradeBounds?.since !== undefined && tradeBounds.since > fetchedAt)
+          return reply.code(400).send({ error: 'INVALID_TRADE_RANGE' });
         if (
           bounds &&
           ((bounds.end ?? fetchedAt / 1000) > fetchedAt / 1000 ||
@@ -117,19 +130,27 @@ export function registerMarketRoutes(app: FastifyInstance, dependencies: MarketD
           return reply.code(400).send({ error: 'INVALID_CANDLE_RANGE' });
         try {
           const start =
-            bounds?.start ?? Math.max(0, Math.floor(fetchedAt / 300_000) * 300 - 365 * 86_400);
+            bounds?.start ??
+            (tradeBounds?.since !== undefined
+              ? Math.floor(tradeBounds.since / 1000)
+              : Math.max(0, Math.floor(fetchedAt / 300_000) * 300 - 365 * 86_400));
           const url = new URL(
             `/${resource === 'candles' ? 'ohclv' : 'trades'}/${MARKET_ID}`,
             INDEXER,
           );
           if (resource === 'candles') url.searchParams.set('interval', interval);
           url.searchParams.set('start_time', String(start));
-          url.searchParams.set('limit', String(bounds?.limit ?? 15));
+          url.searchParams.set('limit', String(bounds?.limit ?? tradeBounds?.limit ?? 15));
           if (bounds?.end !== undefined) url.searchParams.set('end_time', String(bounds.end));
           const response = await read(url, { signal: AbortSignal.timeout(4000) });
           if (!response.ok) throw new Error('UPSTREAM_UNAVAILABLE');
           const value: unknown = await response.json();
-          const data = resource === 'candles' ? parseSpotCandles(value) : parseSpotTrades(value);
+          const data =
+            resource === 'candles'
+              ? parseSpotCandles(value).slice(-(bounds?.limit ?? 120))
+              : parseSpotTrades(value)
+                  .filter((trade) => trade.time >= (tradeBounds?.since ?? 0))
+                  .slice(0, tradeBounds?.limit ?? 15);
           if (data.some((item) => item.time > fetchedAt)) throw new Error('FUTURE_MARKET_DATA');
           const sourceUpdatedAt = data.length ? Math.max(...data.map((item) => item.time)) : null;
           return (

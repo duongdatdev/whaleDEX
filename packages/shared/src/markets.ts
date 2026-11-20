@@ -91,7 +91,7 @@ export function parseSpotTrades(value: unknown): SpotTrade[] {
       side: trade.type,
     });
   }
-  return [...trades.values()].sort((a, b) => b.time - a.time);
+  return [...trades.values()].sort((a, b) => b.time - a.time || a.id.localeCompare(b.id));
 }
 
 export const marketIdSchema = z.literal('SUI_DBUSDC');
