@@ -19,3 +19,19 @@ it('returns unknown valuation for old trades and unsupported DEEP without invent
   });
   expect((await createReferenceReader(read, () => 1000001)()).data?.prices.SUI).toBe(2);
 });
+
+it('reads DEEP/SUI references in SUI without implying a USD price', async () => {
+  const read = vi.fn<typeof fetch>().mockResolvedValue(
+    new Response(
+      JSON.stringify([
+        { event_digest: 'deep-event', timestamp: 1000, price: 0.02, base_volume: 3, type: 'buy' },
+      ]),
+    ),
+  );
+  const result = await createReferenceReader(read, () => 1001000)('DEEP_SUI');
+  expect(String(read.mock.calls[0]?.[0])).toContain('/trades/DEEP_SUI');
+  expect(result).toMatchObject({
+    market: 'DEEP_SUI',
+    data: { quoteSymbol: 'SUI', prices: { SUI: 1, DBUSDC: null, DEEP: 0.02 } },
+  });
+});
