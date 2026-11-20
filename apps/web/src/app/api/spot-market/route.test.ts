@@ -41,3 +41,24 @@ it('does not pass malformed upstream payloads through to chart consumers', async
   const response = await GET(new Request('http://localhost/api/spot-market?interval=1m'));
   expect(await response.json()).toMatchObject({ candles: null, trades: null });
 });
+it('routes each selected allowlisted market to its own candle and trade resources', async () => {
+  vi.stubEnv('API_ORIGIN', 'http://localhost:3999');
+  const read = vi.fn().mockResolvedValue(
+    Response.json({
+      network: 'testnet',
+      market: 'DEEP_SUI',
+      source: 'deepbook-indexer',
+      status: 'fresh',
+      fetchedAt: 100000,
+      sourceUpdatedAt: 1000,
+      data: [],
+    }),
+  );
+  vi.stubGlobal('fetch', read);
+  await GET(new Request('http://localhost/api/spot-market?market=DEEP_SUI&interval=1h'));
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(read.mock.calls.map(([url]) => String(url))).toEqual([
+    'http://localhost:3999/v1/markets/DEEP_SUI/candles?interval=1h',
+    'http://localhost:3999/v1/markets/DEEP_SUI/trades?interval=1h',
+  ]);
+});
