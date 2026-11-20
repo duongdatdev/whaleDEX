@@ -165,12 +165,20 @@ export const marketCatalogResponseSchema = z.object({
   markets: z.array(marketCatalogEntrySchema).max(1),
 });
 
-export const marketBookSchema = z.object({
-  bids: z.array(z.tuple([number.positive(), number.positive()])).max(100),
-  asks: z.array(z.tuple([number.positive(), number.positive()])).max(100),
-  checkpoint: z.string().regex(/^\d+$/).nullable(),
-  checkpointScope: z.literal('observed-before-book'),
-});
+export const marketBookSchema = z
+  .object({
+    bids: z.array(z.tuple([number.positive(), number.positive()])).max(100),
+    asks: z.array(z.tuple([number.positive(), number.positive()])).max(100),
+    checkpoint: z.string().regex(/^\d+$/).nullable(),
+    checkpointScope: z.literal('observed-before-book'),
+  })
+  .refine(
+    (book) =>
+      book.bids.every((level, index) => index === 0 || level[0] < book.bids[index - 1]![0]) &&
+      book.asks.every((level, index) => index === 0 || level[0] > book.asks[index - 1]![0]) &&
+      (!book.bids[0] || !book.asks[0] || book.bids[0][0] <= book.asks[0][0]),
+    'Invalid book ordering',
+  );
 export const marketBookResponseSchema = marketFreshnessSchema.extend({
   data: marketBookSchema.nullable(),
 });

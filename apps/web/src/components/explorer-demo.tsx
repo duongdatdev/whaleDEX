@@ -16,11 +16,17 @@ export function ExplorerDemo() {
   const [search, setSearch] = useState('');
   const [transaction, setTransaction] = useState<z.infer<typeof explorerTransactionSchema>>();
   const [wallet, setWallet] = useState<z.infer<typeof explorerWalletSchema>>();
-  useEffect(() => {
-    const controller = new AbortController();
-    setStatus('Đang tải checkpoint Testnet…');
+  const [revision, setRevision] = useState(0);
+  function lookup(value: string) {
+    setSearch(value);
     setTransaction(undefined);
     setWallet(undefined);
+    setCheckpoints([]);
+    setStatus('Đang tải dữ liệu Testnet…');
+    setRevision(revision + 1);
+  }
+  useEffect(() => {
+    const controller = new AbortController();
     void fetch(`/api/explorer${search ? `?q=${encodeURIComponent(search)}` : ''}`, {
       signal: controller.signal,
     })
@@ -55,14 +61,14 @@ export function ExplorerDemo() {
         }
       });
     return () => controller.abort();
-  }, [search]);
+  }, [search, revision]);
   return (
     <div className={styles.page}>
       <form
         className={styles.toolbar}
         onSubmit={(event) => {
           event.preventDefault();
-          setSearch(query.trim());
+          lookup(query.trim());
         }}
       >
         <input
@@ -76,7 +82,7 @@ export function ExplorerDemo() {
           type="button"
           onClick={() => {
             setQuery('');
-            setSearch('');
+            lookup('');
           }}
         >
           Checkpoint gần đây
