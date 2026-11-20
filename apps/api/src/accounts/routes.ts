@@ -4,6 +4,7 @@ import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { normalizeSuiAddress } from '@mysten/sui/utils';
 import {
   readBalanceManagerPortfolio,
+  readOpenOrders,
   readWalletBalances,
   findOwnedBalanceManagers,
   verifyBalanceManager,
@@ -14,6 +15,7 @@ export const address = z
   .regex(/^0x[a-fA-F0-9]{1,64}$/)
   .transform((value) => normalizeSuiAddress(value));
 export interface AccountReader {
+  openOrders?(owner: string, manager: string): Promise<Awaited<ReturnType<typeof readOpenOrders>>>;
   portfolio?(
     owner: string,
     manager: string,
@@ -29,6 +31,7 @@ export function createAccountReader(
   }),
 ): AccountReader {
   return {
+    openOrders: (owner, manager) => readOpenOrders(client, owner, manager),
     portfolio: (owner, manager) => readBalanceManagerPortfolio(client, owner, manager),
     wallet: (owner) => readWalletBalances(client, owner),
     managers: (owner) => findOwnedBalanceManagers(client, owner),
@@ -39,6 +42,27 @@ export function registerAccountRoutes(
   app: FastifyInstance,
   reader: AccountReader = createAccountReader(),
 ) {
+  app.get('/v1/accounts/:owner/managers/:manager/orders', async (request, reply) => {
+    const parsed = z.object({ owner: address, manager: address }).safeParse(request.params);
+    if (!parsed.success) return reply.code(400).send({ code: 'INVALID_ACCOUNT' });
+    try {
+      if (!reader.openOrders) throw new Error('Unavailable');
+      const orders = await reader.openOrders(parsed.data.owner, parsed.data.manager);
+      return reply
+        .header('Cache-Control', 'no-store')
+        .send({
+          network: 'testnet',
+          updatedAt: Date.now(),
+          orders: JSON.parse(
+            JSON.stringify(orders, (_, value) =>
+              typeof value === 'bigint' ? value.toString() : value,
+            ),
+          ),
+        });
+    } catch {
+      return reply.code(503).send({ code: 'ACCOUNT_SOURCE_UNAVAILABLE' });
+    }
+  });
   app.get('/v1/accounts/:owner/managers/:manager/balances', async (request, reply) => {
     const parsed = z.object({ owner: address, manager: address }).safeParse(request.params);
     if (!parsed.success) return reply.code(400).send({ code: 'INVALID_ACCOUNT' });
