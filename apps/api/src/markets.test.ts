@@ -82,7 +82,12 @@ it('reads order book data from the requested verified market', async () => {
   }));
   const app = Fastify();
   registerMarketRoutes(app, {
-    reader: { catalog: async () => { throw new Error('unused'); }, book },
+    reader: {
+      catalog: async () => {
+        throw new Error('unused');
+      },
+      book,
+    },
     now: () => 2010,
   });
   try {
