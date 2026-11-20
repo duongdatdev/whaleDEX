@@ -1,27 +1,40 @@
 import { deepbook, testnetCoins, testnetPools } from '@mysten/deepbook-v3';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { normalizeSuiAddress } from '@mysten/sui/utils';
-import { marketIdSchema, resolveSuiConnection } from '@whaledex/shared';
+import { marketAssetSymbols, marketIdSchema, resolveSuiConnection } from '@whaledex/shared';
 import type { z } from 'zod';
 
 export type MarketId = z.infer<typeof marketIdSchema>;
 
-const suiDbusdc = {
-  id: 'SUI_DBUSDC' as const,
-  network: 'testnet' as const,
-  pool: testnetPools.SUI_DBUSDC!.address,
-  base: { symbol: 'SUI', type: testnetCoins.SUI!.type, decimals: 9 },
-  quote: { symbol: 'DBUSDC', type: testnetCoins.DBUSDC!.type, decimals: 6 },
-};
-const deepSui = {
-  id: 'DEEP_SUI' as const,
-  network: 'testnet' as const,
-  pool: testnetPools.DEEP_SUI!.address,
-  base: { symbol: 'DEEP', type: testnetCoins.DEEP!.type, decimals: 6 },
-  quote: { symbol: 'SUI', type: testnetCoins.SUI!.type, decimals: 9 },
-};
-
-export const testnetMarkets = { SUI_DBUSDC: suiDbusdc, DEEP_SUI: deepSui };
+export const testnetMarkets = Object.fromEntries(
+  Object.entries(marketAssetSymbols).map(([id, [baseSymbol, quoteSymbol]]) => {
+    const baseCoin = testnetCoins[baseSymbol as keyof typeof testnetCoins]!;
+    const quoteCoin = testnetCoins[quoteSymbol as keyof typeof testnetCoins]!;
+    return [
+      id,
+      {
+        id,
+        network: 'testnet' as const,
+        pool: testnetPools[id as keyof typeof testnetPools]!.address,
+        base: { symbol: baseSymbol, type: baseCoin.type, decimals: Math.log10(baseCoin.scalar) },
+        quote: {
+          symbol: quoteSymbol,
+          type: quoteCoin.type,
+          decimals: Math.log10(quoteCoin.scalar),
+        },
+      },
+    ];
+  }),
+) as Record<
+  MarketId,
+  {
+    id: MarketId;
+    network: 'testnet';
+    pool: string;
+    base: { symbol: string; type: string; decimals: number };
+    quote: { symbol: string; type: string; decimals: number };
+  }
+>;
 
 export function createMarketReader(input: { grpcUrl?: string; timeoutMs?: number } = {}) {
   const config = resolveSuiConnection({ network: 'testnet', ...input });

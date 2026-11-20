@@ -1,4 +1,9 @@
-import { marketIdSchema, marketTradesResponseSchema, parseSpotTrades } from '@whaledex/shared';
+import {
+  marketIdSchema,
+  marketTradesResponseSchema,
+  parseSpotTrades,
+  type MarketId,
+} from '@whaledex/shared';
 import { z } from 'zod';
 import { createBoundedFetch } from './read-controls.js';
 const optionsSchema = z
@@ -10,9 +15,7 @@ const optionsSchema = z
   .strict();
 export function createMarketTradesReader(read: typeof fetch = fetch, now: () => number = Date.now) {
   const fetchData = createBoundedFetch(read);
-  return async (
-    options: { market?: 'SUI_DBUSDC' | 'DEEP_SUI'; limit?: number; since?: number } = {},
-  ) => {
+  return async (options: { market?: MarketId; limit?: number; since?: number } = {}) => {
     const query = optionsSchema.parse(options);
     const fetchedAt = now();
     if (query.since !== undefined && query.since > fetchedAt)

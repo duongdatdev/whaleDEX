@@ -114,6 +114,7 @@ export function parseSpotTrades(value: unknown): SpotTrade[] {
 }
 
 export const marketIdSchema = accountHistoryMarketSchema;
+export type MarketId = z.infer<typeof marketIdSchema>;
 export const marketFreshnessSchema = z.object({
   network: z.literal('testnet'),
   market: marketIdSchema,
@@ -163,7 +164,7 @@ export const marketCatalogResponseSchema = z.object({
   network: z.literal('testnet'),
   status: z.enum(['verified', 'unavailable']),
   fetchedAt: z.number().int().nonnegative(),
-  markets: z.array(marketCatalogEntrySchema).max(2),
+  markets: z.array(marketCatalogEntrySchema).max(7),
 });
 
 export const marketBookSchema = z
@@ -187,7 +188,9 @@ export const marketBookResponseSchema = marketFreshnessSchema.extend({
 export const marketReferenceResponseSchema = marketFreshnessSchema.extend({
   data: z
     .object({
-      quoteSymbol: z.enum(['DBUSDC', 'SUI']),
+      baseSymbol: z.enum(['SUI', 'DBUSDC', 'DEEP', 'DBUSDT', 'WAL', 'DBTC']),
+      quoteSymbol: z.enum(['SUI', 'DBUSDC', 'DEEP', 'DBUSDT', 'WAL', 'DBTC']),
+      lastPrice: number.positive().nullable(),
       prices: z.object({
         SUI: z.union([number.positive(), z.literal(1), z.null()]),
         DBUSDC: z.union([z.literal(1), z.null()]),

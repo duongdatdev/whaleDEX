@@ -1,6 +1,8 @@
 import Fastify from 'fastify';
 import { expect, it, vi } from 'vitest';
 import { registerMarketRoutes } from './markets.js';
+import { marketAssetSymbols } from '@whaledex/shared';
+import type { MarketId } from '@whaledex/shared';
 
 it('serves validated Testnet history and rejects unknown markets before upstream I/O', async () => {
   const read = vi
@@ -75,7 +77,7 @@ it('keeps one-sided books available and distinguishes stale source checkpoints',
 });
 
 it('reads order book data from the requested verified market', async () => {
-  const book = vi.fn(async (market: 'SUI_DBUSDC' | 'DEEP_SUI' = 'SUI_DBUSDC') => ({
+  const book = vi.fn(async (market: import('@whaledex/shared').MarketId = 'SUI_DBUSDC') => ({
     book: { bid_prices: [2], bid_quantities: [3], ask_prices: [], ask_quantities: [] },
     checkpoint: '43',
     sourceUpdatedAt: market === 'DEEP_SUI' ? 2000 : 1000,
@@ -98,6 +100,41 @@ it('reads order book data from the requested verified market', async () => {
       status: 'live',
       data: { bids: [[2, 3]], asks: [] },
     });
+  } finally {
+    await app.close();
+  }
+});
+
+it('publishes catalog entries for all SDK-registered Testnet pools', async () => {
+  const app = Fastify();
+  registerMarketRoutes(app, {
+    reader: {
+      catalog: async (id: MarketId = 'SUI_DBUSDC') => {
+        return {
+          id,
+          network: 'testnet',
+          pool: '0x' + 'a'.repeat(64),
+          base: { symbol: marketAssetSymbols[id][0], type: '0x2::coin::BASE', decimals: 6 },
+          quote: { symbol: marketAssetSymbols[id][1], type: '0x2::coin::QUOTE', decimals: 6 },
+          tickSize: '1',
+          lotSize: '1',
+          minSize: '1',
+        };
+      },
+      book: async () => {
+        throw new Error('unused');
+      },
+    },
+  });
+  try {
+    const response = await app.inject('/v1/markets');
+    expect(response.statusCode).toBe(200);
+    expect(
+      response
+        .json()
+        .markets.map((market: { id: string }) => market.id)
+        .sort(),
+    ).toEqual((Object.keys(marketAssetSymbols) as MarketId[]).sort());
   } finally {
     await app.close();
   }
