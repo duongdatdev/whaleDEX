@@ -11,7 +11,13 @@ export interface DemoDependencies {
   };
 }
 export type Subaccount = { id: string; name: string; balance: number };
+export type StakingState = {
+  wallet: number;
+  stakes: number[];
+  entries: Array<{ id: string; name: string; action: string; amount: number; time: number }>;
+};
 export type DemoState = {
+  staking?: StakingState;
   accounts: Subaccount[];
   requests: Record<string, { fingerprint: string; result: unknown }>;
 };
@@ -55,4 +61,8 @@ export function once<T>(state: DemoState, key: string, payload: unknown, operati
   const result = operation();
   state.requests[key] = { fingerprint, result };
   return result;
+}
+
+export function stakingState(state: DemoState): StakingState {
+  return (state.staking ??= { wallet: 10000, stakes: [1200, 0], entries: [] });
 }

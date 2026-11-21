@@ -79,3 +79,14 @@ it('serializes transfers and replays idempotent requests without creating money'
   ).toBe(409);
   await app.close();
 });
+
+it('labels sandbox validators and initializes persisted staking balances', async () => {
+  const app = buildApp({}, { defaultNetwork: 'testnet' }, { demoAccounts: fixture() });
+  const validators = (await app.inject('/v1/demo/staking/validators')).json();
+  expect(validators.mode).toBe('demo');
+  expect(validators.source).toBe('sandbox fixtures');
+  const position = (await app.inject('/v1/demo/staking/positions')).json();
+  expect(position.stakes).toEqual([1200, 0]);
+  expect(position.wallet).toBe(10000);
+  await app.close();
+});
