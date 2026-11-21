@@ -43,3 +43,16 @@ export async function readDemo(deps: DemoDependencies, session: string) {
     accounts: state.accounts,
   }));
 }
+
+export function once<T>(state: DemoState, key: string, payload: unknown, operation: () => T): T {
+  const fingerprint = JSON.stringify(payload);
+  const existing = state.requests[key];
+  if (existing) {
+    if (existing.fingerprint !== fingerprint) throw new DemoError('IDEMPOTENCY_CONFLICT');
+    return existing.result as T;
+  }
+  if (Object.keys(state.requests).length >= 1000) throw new DemoError('SESSION_OPERATION_LIMIT');
+  const result = operation();
+  state.requests[key] = { fingerprint, result };
+  return result;
+}

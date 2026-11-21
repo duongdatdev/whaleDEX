@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import {
+  once,
   DemoError,
   initialState,
   readDemo,
@@ -9,6 +10,46 @@ import {
   type DemoDependencies,
 } from './store.js';
 export function registerDemoAccountRoutes(app: FastifyInstance, dependencies?: DemoDependencies) {
+  app.post('/v1/demo/subaccounts/transfers', async (request, reply) => {
+    const body = z
+      .object({
+        requestId: z.uuid(),
+        source: z.string().min(1).max(64),
+        destination: z.string().min(1).max(64),
+        amount: z.number().int().positive().max(1000000000),
+      })
+      .strict()
+      .safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ code: 'INVALID_TRANSFER' });
+    try {
+      const deps = requireDependencies(dependencies);
+      try {
+        deps.sessions.requireSameOrigin(request);
+      } catch {
+        throw new DemoError('ORIGIN_REJECTED', 403);
+      }
+      const session = await deps.sessions.resolveDemoSession(request, reply);
+      const result = await deps.store.update('account-demo', session, initialState(), (state) =>
+        once(state, body.data.requestId, body.data, () => {
+          const source = state.accounts.find((row) => row.id === body.data.source),
+            destination = state.accounts.find((row) => row.id === body.data.destination);
+          if (!source || !destination || source === destination)
+            throw new DemoError('INVALID_TRANSFER');
+          if (source.balance < body.data.amount) throw new DemoError('INSUFFICIENT_BALANCE');
+          if (!Number.isSafeInteger(destination.balance + body.data.amount))
+            throw new DemoError('BALANCE_OVERFLOW');
+          source.balance -= body.data.amount;
+          destination.balance += body.data.amount;
+          return { mode: 'demo', accounts: structuredClone(state.accounts) };
+        }),
+      );
+      return reply.send(result);
+    } catch (error) {
+      return reply
+        .code(error instanceof DemoError ? error.status : 503)
+        .send({ code: error instanceof DemoError ? error.code : 'DEMO_STORAGE_UNAVAILABLE' });
+    }
+  });
   app.get('/v1/demo/subaccounts', async (request, reply) => {
     try {
       const deps = requireDependencies(dependencies);

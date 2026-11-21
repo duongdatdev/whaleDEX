@@ -53,3 +53,29 @@ it('fails explicitly when persistent demo storage is unconfigured', async () => 
   expect((await app.inject('/v1/demo/subaccounts')).statusCode).toBe(503);
   await app.close();
 });
+
+it('serializes transfers and replays idempotent requests without creating money', async () => {
+  const app = buildApp({}, { defaultNetwork: 'testnet' }, { demoAccounts: fixture() });
+  const payload = {
+    requestId: 'ad43e59a-89e4-41b9-ab1a-e03104164fda',
+    source: 'TK-01',
+    destination: 'TK-02',
+    amount: 70000,
+  };
+  const send = (body = payload) =>
+    app.inject({
+      method: 'POST',
+      url: '/v1/demo/subaccounts/transfers',
+      headers: { origin: 'http://localhost:3000' },
+      payload: body,
+    });
+  const results = await Promise.all(Array.from({ length: 12 }, () => send()));
+  expect(results.every((r) => r.statusCode === 200)).toBe(true);
+  const accounts = (await app.inject('/v1/demo/subaccounts')).json().accounts;
+  expect(accounts.map((a: { balance: number }) => a.balance)).toEqual([30000, 95000]);
+  expect((await send({ ...payload, amount: 1 })).statusCode).toBe(409);
+  expect(
+    (await send({ ...payload, requestId: 'ad43e59a-89e4-41b9-ab1a-e03104164fdb' })).statusCode,
+  ).toBe(409);
+  await app.close();
+});
