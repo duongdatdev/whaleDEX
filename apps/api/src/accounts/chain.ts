@@ -1,4 +1,4 @@
-import { deepbook, testnetPackageIds } from '@mysten/deepbook-v3';
+import { deepbook, testnetPackageIds, testnetCoins } from '@mysten/deepbook-v3';
 import { bcs } from '@mysten/sui/bcs';
 import type { SuiClientTypes } from '@mysten/sui/client';
 import type { SuiGrpcClient } from '@mysten/sui/grpc';
@@ -106,4 +106,20 @@ export async function verifyBalanceManager(
   const account = normalizeOwner(owner);
   const packageOriginalId = await verifyTestnetPackage(client);
   return verifyBalanceManagerWithPackage(client, account, managerId, packageOriginalId);
+}
+
+export const accountCoins = ['SUI', 'DBUSDC', 'DEEP'] as const;
+export async function readWalletBalances(client: SuiGrpcClient, ownerInput: string) {
+  const owner = normalizeOwner(ownerInput);
+  await verifyTestnetPackage(client);
+  const balances = await Promise.all(
+    accountCoins.map(async (symbol) => {
+      const coin = testnetCoins[symbol]!;
+      const { balance } = await client.core.getBalance({ owner, coinType: coin.type });
+      const raw = balance.balance;
+      if (!/^\d+$/.test(raw) || BigInt(raw) > (1n << 64n) - 1n) throw new Error('Invalid balance');
+      return { symbol, coinType: coin.type, decimals: coin.scalar === 1e9 ? 9 : 6, raw };
+    }),
+  );
+  return { network: 'testnet' as const, owner, updatedAt: Date.now(), balances };
 }
