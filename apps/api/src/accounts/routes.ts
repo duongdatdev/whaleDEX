@@ -44,19 +44,45 @@ export function registerAccountRoutes(
   reader: AccountReader = createAccountReader(),
   history = createHistoryReader(),
 ) {
+  app.get('/v1/accounts/:owner/managers/:manager/fills', async (request, reply) => {
+    const parsed = z.object({ owner: address, manager: address }).safeParse(request.params);
+    const query = z
+      .object({ page: z.coerce.number().int().min(1).max(5).default(1) })
+      .strict()
+      .safeParse(request.query);
+    if (!parsed.success || !query.success) return reply.code(400).send({ code: 'INVALID_ACCOUNT' });
+    try {
+      await reader.verify(parsed.data.owner, parsed.data.manager);
+      const [maker, taker] = await Promise.all([
+        history(parsed.data.manager, 'maker'),
+        history(parsed.data.manager, 'taker'),
+      ]);
+      const rows = normalizeAccountHistory(parsed.data.manager, [], maker, taker).fills;
+      const offset = (query.data.page - 1) * 20;
+      return reply
+        .header('Cache-Control', 'no-store')
+        .send({
+          fills: rows.slice(offset, offset + 20),
+          page: query.data.page,
+          nextPage: offset + 20 < rows.length ? query.data.page + 1 : null,
+          bounds: historyBounds,
+          updatedAt: Date.now(),
+        });
+    } catch {
+      return reply.code(503).send({ code: 'HISTORY_SOURCE_UNAVAILABLE' });
+    }
+  });
   app.get('/v1/accounts/:owner/managers/:manager/history', async (request, reply) => {
     const parsed = z.object({ owner: address, manager: address }).safeParse(request.params);
     if (!parsed.success) return reply.code(400).send({ code: 'INVALID_ACCOUNT' });
     try {
       await reader.verify(parsed.data.owner, parsed.data.manager);
       const rows = await history(parsed.data.manager, 'orders');
-      return reply
-        .header('Cache-Control', 'no-store')
-        .send({
-          ...normalizeAccountHistory(parsed.data.manager, rows, [], []),
-          bounds: historyBounds,
-          updatedAt: Date.now(),
-        });
+      return reply.header('Cache-Control', 'no-store').send({
+        ...normalizeAccountHistory(parsed.data.manager, rows, [], []),
+        bounds: historyBounds,
+        updatedAt: Date.now(),
+      });
     } catch {
       return reply.code(503).send({ code: 'HISTORY_SOURCE_UNAVAILABLE' });
     }

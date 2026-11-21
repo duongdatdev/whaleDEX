@@ -7,3 +7,54 @@ it('requests a finite bounded indexer window and does not claim complete history
   expect(historyBounds.pagination).toBe('bounded');
   expect(historyBounds.mayBeTruncated).toBe(true);
 });
+
+import { normalizeAccountHistory } from './history.js';
+
+it('retains partial cancellation and assigns each fill to its correct manager and order', () => {
+  const manager = `0x${'1'.repeat(64)}`;
+  const other = `0x${'2'.repeat(64)}`;
+  const trade = {
+    event_digest: 'fill-1',
+    digest: 'A'.repeat(44),
+    timestamp: 1795758479238,
+    price: 1.55,
+    base_volume: 4,
+    quote_volume: 6.2,
+    taker_is_bid: false,
+    maker_balance_manager_id: manager,
+    taker_balance_manager_id: other,
+    maker_order_id: '42',
+    taker_order_id: '43',
+    maker_fee: 0.03,
+    taker_fee: 0.1,
+    maker_fee_is_deep: true,
+    taker_fee_is_deep: false,
+  };
+  const result = normalizeAccountHistory(
+    manager,
+    [
+      {
+        order_id: '42',
+        balance_manager_id: manager,
+        type: 'buy',
+        current_status: 'canceled',
+        price: 1.55,
+        original_quantity: 10,
+        filled_quantity: 4,
+        remaining_quantity: 6,
+        last_updated_at: 1795758479238,
+      },
+    ],
+    [trade, trade],
+    [trade],
+  );
+  expect(result.fills).toHaveLength(1);
+  expect(result.fills[0]).toMatchObject({
+    order: '42',
+    role: 'maker',
+    side: 'Mua',
+    size: 4,
+    fee: 0.03,
+  });
+  expect(result.orders[0]?.remaining_quantity).toBe(6);
+});
