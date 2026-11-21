@@ -6,7 +6,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   )
     return Response.json({ code: 'INVALID_PATH' }, { status: 400 });
   const origin = request.headers.get('origin');
-  if (request.method !== 'GET' && origin !== new URL(request.url).origin)
+  if (request.method !== 'GET' && !origin)
     return Response.json({ code: 'ORIGIN_REJECTED' }, { status: 403 });
   const headers = new Headers({ 'Content-Type': 'application/json' });
   const cookie = request.headers.get('cookie');
