@@ -54,3 +54,25 @@ it('serializes available locked and settled amounts without rounding', async () 
   expect(response.json().settled.SUI).toBe('5');
   await app.close();
 });
+
+it('refreshes open orders from the source on every request', async () => {
+  const openOrders = vi.fn().mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('offline'));
+  const app = buildApp(
+    {},
+    { defaultNetwork: 'testnet' },
+    {
+      accountReader: {
+        managers: async () => [],
+        verify: async () => {
+          throw new Error();
+        },
+        openOrders,
+      },
+    },
+  );
+  const path = '/v1/accounts/' + owner + '/managers/' + owner + '/orders';
+  expect((await app.inject(path)).json().orders).toEqual([]);
+  expect((await app.inject(path)).statusCode).toBe(503);
+  expect(openOrders).toHaveBeenCalledTimes(2);
+  await app.close();
+});
