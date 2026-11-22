@@ -133,3 +133,34 @@ it('serves explicit sandbox Earn markets and isolated initial positions', async 
   expect(result.unit).toBe('hundredths');
   await app.close();
 });
+
+it('executes all four Earn actions and preserves limits and idempotency', async () => {
+  const app = buildApp({}, { defaultNetwork: 'testnet' }, { demoAccounts: fixture() });
+  let sequence = 0;
+  const send = (action: string, asset: string, amount: number, id?: string) =>
+    app.inject({
+      method: 'POST',
+      url: '/v1/demo/earn/operations',
+      headers: { origin: 'http://localhost:3000' },
+      payload: {
+        requestId: id ?? 'ad43e59a-89e4-41b9-ab1a-' + String(++sequence).padStart(12, '0'),
+        action,
+        asset,
+        amount,
+      },
+    });
+  expect((await send('supply', 'SUI', 1000)).statusCode).toBe(200);
+  expect((await send('withdraw', 'DBUSDC', 1000)).statusCode).toBe(200);
+  const key = 'ad43e59a-89e4-41b9-ab1a-000000000123';
+  expect((await send('borrow', 'DBUSDC', 1000, key)).statusCode).toBe(200);
+  expect((await send('borrow', 'DBUSDC', 1000, key)).statusCode).toBe(200);
+  expect((await send('repay', 'DBUSDC', 1000)).statusCode).toBe(200);
+  const state = (await app.inject('/v1/demo/earn/positions')).json();
+  expect(state.position.debt).toBe(20000);
+  expect(state.entries).toHaveLength(4);
+  expect((await send('borrow', 'SUI', 1)).statusCode).toBe(409);
+  expect((await send('withdraw', 'SUI', 21000)).statusCode).toBe(409);
+  expect((await send('repay', 'DBUSDC', 99999999)).statusCode).toBe(409);
+  expect((await send('supply', 'SUI', 1.5)).statusCode).toBe(400);
+  await app.close();
+});
