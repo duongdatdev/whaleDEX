@@ -1,3 +1,9 @@
+import {
+  initialEarnPosition,
+  type EarnPosition,
+  type EarnAction,
+  type EarnAsset,
+} from '@whaledex/shared';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 export interface DocumentStore {
   get<T>(namespace: string, id: string): Promise<T | null>;
@@ -16,7 +22,18 @@ export type StakingState = {
   stakes: number[];
   entries: Array<{ id: string; name: string; action: string; amount: number; time: number }>;
 };
+export type EarnState = {
+  position: EarnPosition;
+  entries: Array<{
+    id: string;
+    action: EarnAction;
+    asset: EarnAsset;
+    amount: number;
+    time: string;
+  }>;
+};
 export type DemoState = {
+  earn?: EarnState;
   staking?: StakingState;
   accounts: Subaccount[];
   requests: Record<string, { fingerprint: string; result: unknown }>;
@@ -62,4 +79,8 @@ export function once<T>(state: DemoState, key: string, payload: unknown, operati
 
 export function stakingState(state: DemoState): StakingState {
   return (state.staking ??= { wallet: 10000, stakes: [1200, 0], entries: [] });
+}
+
+export function earnState(state: DemoState): EarnState {
+  return (state.earn ??= { position: structuredClone(initialEarnPosition), entries: [] });
 }
