@@ -24,7 +24,7 @@ export default async function TradePage({
             <Link href="/trade" aria-current={demo ? undefined : 'page'}>
               Trade
             </Link>
-            <Link href="/swap">Swap</Link>
+            <Link href={demo ? '/swap?mode=demo' : '/swap'}>Swap</Link>
             <Link href="/trade?mode=demo" aria-current={demo ? 'page' : undefined}>
               Demo giả lập
             </Link>
