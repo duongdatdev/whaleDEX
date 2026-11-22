@@ -64,6 +64,8 @@ beforeEach(() => {
     'fetch',
     vi.fn(async (input: string) => {
       const url = new URL(input, 'http://localhost');
+      if (!url.pathname.startsWith('/api/transaction-status/'))
+        return new Response('{}', { status: 503 });
       const result = await mocks.wait({ digest: url.pathname.split('/').at(-1) });
       const outcome = result.Transaction ?? result.FailedTransaction;
       return new Response(

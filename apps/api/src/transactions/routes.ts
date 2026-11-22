@@ -1,3 +1,4 @@
+import { digestStatusSchema } from '@whaledex/shared';
 import type { FastifyInstance } from 'fastify';
 import type { SuiGrpcClient } from '@mysten/sui/grpc';
 import { normalizeSuiAddress } from '@mysten/sui/utils';
@@ -42,7 +43,7 @@ export function registerTransactionRoutes(app: FastifyInstance, read: Transactio
     try {
       return reply
         .header('Cache-Control', 'no-store')
-        .send(await read(query.data.owner, params.data.digest));
+        .send(digestStatusSchema.parse(await read(query.data.owner, params.data.digest)));
     } catch {
       return reply.header('Cache-Control', 'no-store').code(503).send({
         digest: params.data.digest,

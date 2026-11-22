@@ -25,3 +25,16 @@ export {
   type Asset as EarnAsset,
   type EarnAction,
 } from './earn-demo.js';
+
+export * from './accounts.js';
+
+export * from './account-demo.js';
+
+export {
+  historyLimit,
+  historyDays,
+  managerId,
+  normalizeAccountHistory,
+  spotHistoryResponseSchema,
+  type SpotAccountHistory,
+} from './account-history.js';

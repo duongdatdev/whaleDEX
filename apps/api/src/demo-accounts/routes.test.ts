@@ -164,3 +164,42 @@ it('executes all four Earn actions and preserves limits and idempotency', async 
   expect((await send('supply', 'SUI', 1.5)).statusCode).toBe(400);
   await app.close();
 });
+
+it('rejects cross-origin writes and never leaks one demo session into staking or Earn in another', async () => {
+  const app = buildApp({}, { defaultNetwork: 'testnet' }, { demoAccounts: fixture() });
+  const request = {
+    method: 'POST' as const,
+    url: '/v1/demo/earn/operations',
+    payload: {
+      requestId: 'ad43e59a-89e4-41b9-ab1a-000000000991',
+      action: 'supply',
+      asset: 'SUI',
+      amount: 1000,
+    },
+  };
+  expect(
+    (await app.inject({ ...request, headers: { origin: 'https://evil.example' } })).statusCode,
+  ).toBe(403);
+  expect(
+    (await app.inject({ ...request, headers: { origin: 'http://localhost:3000' } })).statusCode,
+  ).toBe(200);
+  expect(
+    (await app.inject({ url: '/v1/demo/earn/positions', headers: { cookie: 'demo-b' } })).json()
+      .position.wallet.SUI,
+  ).toBe(10000);
+  expect((await app.inject('/v1/demo/earn/positions')).json().position.wallet.SUI).toBe(9000);
+  await app.close();
+});
+it('returns storage unavailable errors rather than initial balances on storage failure', async () => {
+  const deps = fixture();
+  deps.store.get = async () => {
+    throw new Error('postgres://credential');
+  };
+  const app = buildApp({}, { defaultNetwork: 'testnet' }, { demoAccounts: deps });
+  for (const path of ['subaccounts', 'staking/positions', 'earn/positions']) {
+    const response = await app.inject('/v1/demo/' + path);
+    expect(response.statusCode).toBe(503);
+    expect(response.body).not.toContain('credential');
+  }
+  await app.close();
+});

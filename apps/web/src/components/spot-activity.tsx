@@ -8,12 +8,14 @@ const views = ['Lệnh mở', 'Lịch sử lệnh', 'Lịch sử khớp'] as con
 export function SpotActivity({
   children,
   demo = false,
+  owner,
   manager,
   version = 0,
   id = 'open-orders',
 }: {
   children?: ReactNode;
   demo?: boolean;
+  owner?: string;
   manager?: string;
   version?: number;
   id?: string;
@@ -79,9 +81,10 @@ export function SpotActivity({
               <li>2 SUI × 1,56 DBUSDC</li>
             </ul>
           </details>
-        ) : manager ? (
+        ) : manager && owner ? (
           <SpotAccountHistoryPanel
             key={manager}
+            owner={owner}
             manager={manager}
             view={active}
             version={version}

@@ -1,3 +1,4 @@
+import { accountDemoResponseSchema } from '@whaledex/shared';
 import { registerDemoEarnRoutes } from './earn.js';
 import { registerDemoStakingRoutes } from './staking.js';
 import type { FastifyInstance } from 'fastify';
@@ -12,6 +13,19 @@ import {
   type DemoDependencies,
 } from './store.js';
 export function registerDemoAccountRoutes(app: FastifyInstance, dependencies?: DemoDependencies) {
+  app.addHook('preSerialization', async (request, reply, payload) => {
+    if (reply.statusCode >= 400) return payload;
+    const path = request.url.split('?')[0];
+    if (!path?.startsWith('/v1/demo/')) return payload;
+    const schema = accountDemoResponseSchema(path.slice('/v1/demo/'.length), request.method);
+    if (!schema) return payload;
+    const result = schema.safeParse(payload);
+    if (!result.success) {
+      reply.code(503);
+      return { code: 'INVALID_DEMO_STATE' };
+    }
+    return result.data;
+  });
   registerDemoStakingRoutes(app, dependencies);
   registerDemoEarnRoutes(app, dependencies);
   app.post('/v1/demo/subaccounts/transfers', async (request, reply) => {

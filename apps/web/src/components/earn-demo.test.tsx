@@ -56,8 +56,8 @@ it('loads the persistent position and refreshes it after a sandbox supply', asyn
       <EarnDemo description="Sandbox" />
     </main>,
   );
-  await screen.findByRole('heading', { name: 'Earn', exact: true });
-  fireEvent.click(screen.getAllByRole('button', { name: 'Cung cấp', exact: true })[0]!);
+  await screen.findByRole('heading', { name: 'Earn' });
+  fireEvent.click(screen.getAllByRole('button', { name: 'Cung cấp' })[0]!);
   fireEvent.change(screen.getByLabelText('Số lượng'), { target: { value: '5' } });
   fireEvent.click(screen.getByRole('button', { name: 'Xác nhận mô phỏng' }));
   await screen.findByText('Đã mô phỏng: Cung cấp 5 DBUSDC.');
@@ -71,5 +71,5 @@ it('shows unavailable data instead of initial fixture balances on load failure',
     </main>,
   );
   expect(await screen.findByRole('alert')).toHaveTextContent('Không tải được Earn demo');
-  expect(screen.queryByRole('heading', { name: 'Earn', exact: true })).not.toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Earn' })).not.toBeInTheDocument();
 });

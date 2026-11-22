@@ -1,4 +1,10 @@
 import {
+  accountManagersSchema,
+  accountWalletSchema,
+  accountPortfolioSchema,
+} from '@whaledex/shared';
+import { readAccountApi } from './account-read-client';
+import {
   Account,
   deepbook,
   Order,
@@ -43,6 +49,18 @@ async function simulateReads(client: SuiGrpcClient, tx: Transaction) {
 }
 
 export async function readManagerIds(client: SuiGrpcClient, owner: string) {
+  assertTestnet(client);
+  try {
+    const data = await readAccountApi(
+      normalizeSuiAddress(owner) + '/managers',
+      accountManagersSchema,
+    );
+    if (data.managers.some((row) => row.owner !== normalizeSuiAddress(owner)))
+      throw new Error('Owner mismatch');
+    return data.managers.map((row) => row.id);
+  } catch {
+    /* Read-only RPC fallback when the API is unavailable. */
+  }
   await verifyMarket(client);
   return adapter(client, owner).getBalanceManagerIds(owner);
 }
@@ -53,6 +71,44 @@ async function verifyManager(client: SuiGrpcClient, owner: string, manager: stri
 }
 
 export async function readTradingAccount(client: SuiGrpcClient, owner: string, manager: string) {
+  assertTestnet(client);
+  try {
+    const [wallet, portfolio] = await Promise.all([
+      readAccountApi(normalizeSuiAddress(owner) + '/balances', accountWalletSchema),
+      readAccountApi(
+        normalizeSuiAddress(owner) + '/managers/' + normalizeSuiAddress(manager) + '/balances',
+        accountPortfolioSchema,
+      ),
+    ]);
+    if (
+      wallet.owner !== normalizeSuiAddress(owner) ||
+      portfolio.owner !== normalizeSuiAddress(owner) ||
+      portfolio.managerId !== normalizeSuiAddress(manager) ||
+      wallet.balances.some(
+        (row) => TRADING_COINS.find((coin) => coin.symbol === row.symbol)?.type !== row.coinType,
+      )
+    )
+      throw new Error('Account mismatch');
+    const convert = (values: typeof portfolio.available) => ({
+      SUI: BigInt(values.SUI),
+      DBUSDC: BigInt(values.DBUSDC),
+      DEEP: BigInt(values.DEEP),
+    });
+    return {
+      owner,
+      manager,
+      wallet: TRADING_COINS.map((coin) =>
+        BigInt(wallet.balances.find((row) => row.symbol === coin.symbol)!.raw),
+      ),
+      available: convert(portfolio.available),
+      locked: convert(portfolio.locked),
+      settled: convert(portfolio.settled),
+      exists: portfolio.exists,
+      updatedAt: portfolio.updatedAt,
+    };
+  } catch {
+    /* Read-only RPC fallback when the API is unavailable. */
+  }
   await verifyMarket(client);
   const db = await verifyManager(client, owner, manager);
   const wallet = await Promise.all(
