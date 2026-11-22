@@ -8,6 +8,7 @@ const views = ['Lệnh mở', 'Lịch sử lệnh', 'Lịch sử khớp'] as con
 export function SpotActivity({
   children,
   demo = false,
+  demoHistory,
   owner,
   manager,
   version = 0,
@@ -15,6 +16,7 @@ export function SpotActivity({
 }: {
   children?: ReactNode;
   demo?: boolean;
+  demoHistory?: { orders: ReactNode; fills: ReactNode };
   owner?: string;
   manager?: string;
   version?: number;
@@ -45,7 +47,13 @@ export function SpotActivity({
         )}
       </div>
       {active !== 'Lệnh mở' &&
-        (demo ? (
+        (demoHistory ? (
+          active === 'Lịch sử lệnh' ? (
+            demoHistory.orders
+          ) : (
+            demoHistory.fills
+          )
+        ) : demo ? (
           <details className="order-drilldown">
             <summary>
               {active === 'Lịch sử lệnh'
