@@ -5,6 +5,7 @@ describe('API environment', () => {
   it('uses local defaults', () => {
     expect(parseEnv({})).toEqual({
       NODE_ENV: 'development',
+      APP_ORIGIN: 'http://localhost:3000',
       HOST: '127.0.0.1',
       PORT: 3001,
       DEFAULT_SUI_NETWORK: 'testnet',
