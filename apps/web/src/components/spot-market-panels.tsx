@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   applySpotFills,
+  mergeSpotTrades,
   spotIntervals,
   type SpotInterval,
   type SpotMarketData,
@@ -54,6 +55,7 @@ export function SpotMarketPanels({
       setStatus({ ...data, interval });
       setSnapshot((previous) => ({
         interval,
+        freshness: data.freshness,
         candles:
           data.candles && data.trades
             ? data.candles
@@ -76,15 +78,13 @@ export function SpotMarketPanels({
   const indexedTrades = snapshot?.trades;
   const indexedIds = new Set(indexedTrades?.map((trade) => trade.id));
   const indexedTime = indexedTrades?.[0]?.time ?? 0;
-  const pendingFills = liveFills.filter(
+  const pendingFills = mergeSpotTrades([], liveFills).filter(
     (fill) => fill.time >= indexedTime && !indexedIds.has(fill.id),
   );
   const candles = history && applySpotFills(history, pendingFills, interval);
   const trades =
     indexedTrades || pendingFills.length
-      ? [...pendingFills.slice().reverse(), ...(indexedTrades ?? [])]
-          .sort((a, b) => b.time - a.time)
-          .slice(0, 15)
+      ? mergeSpotTrades(indexedTrades ?? [], pendingFills, 15)
       : null;
   const candleStatus = status?.interval === interval ? status : undefined;
 
@@ -137,11 +137,13 @@ export function SpotMarketPanels({
               </p>
             )}
             <p className="spot-feed-note" role="status">
-              {candleStatus && (!candleStatus.candles || !candleStatus.trades)
-                ? 'Mất kết nối nguồn nến · Đang thử lại'
-                : live
-                  ? 'Đang nghe lượt khớp on-chain'
-                  : 'Đang kết nối luồng · Làm mới dự phòng mỗi 5 giây'}
+              {candleStatus?.freshness?.some((feed) => feed.status === 'stale')
+                ? 'Dữ liệu nguồn đã cũ · Đang làm mới'
+                : candleStatus && (!candleStatus.candles || !candleStatus.trades)
+                  ? 'Mất kết nối nguồn nến · Đang thử lại'
+                  : live
+                    ? 'Đang nghe lượt khớp on-chain'
+                    : 'Đang kết nối luồng · Làm mới dự phòng mỗi 5 giây'}
               {Boolean(candles?.length) && ' · Chỉ hiện các kỳ có giao dịch · UTC+7'}
             </p>
           </>

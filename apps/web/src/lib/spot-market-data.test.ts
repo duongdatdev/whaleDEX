@@ -37,3 +37,11 @@ it('keeps separate fills from the same order and removes repeated events', () =>
     { id: 'event-2', time: fill.timestamp, price: 2, size: 0.4, side: 'buy' },
   ]);
 });
+
+it('deduplicates stream replays before adding candle volume', async () => {
+  const { mergeSpotTrades, applySpotFills } = await import('@whaledex/shared');
+  const fill = { id: 'same', time: 1000, price: 2, size: 3, side: 'buy' as const };
+  const fills = mergeSpotTrades([], [fill, fill]);
+  expect(fills).toHaveLength(1);
+  expect(applySpotFills([], fills, '1m')[0]?.volume).toBe(3);
+});
