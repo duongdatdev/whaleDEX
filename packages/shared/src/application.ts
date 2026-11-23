@@ -13,3 +13,17 @@ export const alertResponseSchema = z.object({
   persistent: z.literal(true),
 });
 export type ApplicationAlert = z.infer<typeof alertSchema>;
+export const portfolioWalletSchema = z.object({
+  network: z.literal('testnet'),
+  owner: z.string().regex(/^0x[a-f0-9]{64}$/),
+  updatedAt: z.number().nonnegative(),
+  balances: z.array(
+    z.object({
+      symbol: z.enum(['SUI', 'DBUSDC', 'DEEP']),
+      coinType: z.string(),
+      decimals: z.number().int().min(0).max(18),
+      raw: z.string().regex(/^\d+$/),
+    }),
+  ),
+});
+export type PortfolioWallet = z.infer<typeof portfolioWalletSchema>;

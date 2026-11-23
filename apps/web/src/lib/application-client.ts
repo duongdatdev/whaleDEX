@@ -1,15 +1,16 @@
-let sessionReady: Promise<void> | undefined;
+const bootstrapKey = Symbol.for('whaledex.demo.session.bootstrap');
+const bootstrap = globalThis as typeof globalThis & { [bootstrapKey]?: Promise<void> };
 
 export async function ensureDemoSession(): Promise<void> {
-  sessionReady ??= fetch('/api/application/demo/session', { cache: 'no-store' })
+  bootstrap[bootstrapKey] ??= fetch('/api/application/demo/session', { cache: 'no-store' })
     .then((response) => {
       if (!response.ok) throw new Error('Không mở được phiên ứng dụng. Hãy thử lại.');
     })
     .catch((error: unknown) => {
-      sessionReady = undefined;
+      bootstrap[bootstrapKey] = undefined;
       throw error;
     });
-  return sessionReady;
+  return bootstrap[bootstrapKey];
 }
 
 export async function applicationRequest(path: string, init?: RequestInit) {

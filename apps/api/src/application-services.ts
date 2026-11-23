@@ -4,8 +4,9 @@ import { createSessionService, serviceError } from './sessions.js';
 import { registerWalletSession } from './wallet-session.js';
 import { registerAlerts } from './alerts.js';
 import { createAlertWorker, type AlertTrade } from './alert-worker.js';
+import { registerPortfolio, type PortfolioDependencies } from './portfolio.js';
 
-export type ApplicationDependencies = {
+export type ApplicationDependencies = PortfolioDependencies & {
   store?: DocumentStore;
   origin?: string;
   now?: () => number;
@@ -19,6 +20,7 @@ export function registerApplicationServices(
 ) {
   const { store, origin = 'http://localhost:3000', now = Date.now } = dependencies;
   const sessions = store ? createSessionService({ store, origin, now }) : null;
+  registerPortfolio(app, dependencies);
   if (store && sessions) registerWalletSession(app, { store, sessions, origin, now });
   if (store && sessions) registerAlerts(app, { store, sessions, now });
   if (store && dependencies.loadAlertTrades) {

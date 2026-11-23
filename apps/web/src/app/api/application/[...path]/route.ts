@@ -22,7 +22,9 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
       const value = query.get(key);
       if (value !== null) destination.searchParams.set(key, value);
     }
-    const headers = new Headers({ 'Content-Type': 'application/json' });
+    const body = request.method === 'GET' ? undefined : await request.text();
+    const headers = new Headers();
+    if (body) headers.set('Content-Type', 'application/json');
     for (const key of ['cookie', 'origin']) {
       const value = request.headers.get(key);
       if (value) headers.set(key, value);
@@ -30,7 +32,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     const response = await fetch(destination, {
       method: request.method,
       headers,
-      body: request.method === 'GET' ? undefined : await request.text(),
+      body: body || undefined,
       cache: 'no-store',
       redirect: 'error',
       signal: AbortSignal.timeout(15000),

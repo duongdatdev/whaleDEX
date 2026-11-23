@@ -1,6 +1,28 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { GET, POST } from './route';
+import { GET, POST, DELETE } from './route';
 afterEach(() => vi.unstubAllGlobals());
+it('omits JSON content-type for empty logout and delete requests', async () => {
+  const fetcher = vi.fn(async (_input: URL, init: RequestInit) => {
+    expect(new Headers(init.headers).has('content-type')).toBe(false);
+    expect(init.body).toBeUndefined();
+    return Response.json({});
+  });
+  vi.stubGlobal('fetch', fetcher);
+  for (const [method, path, handler] of [
+    ['POST', ['auth', 'logout'], POST],
+    ['DELETE', ['alerts', '47773f32-dc99-4696-a4ab-e7c385f62900'], DELETE],
+  ] as const) {
+    const result = await handler(
+      new Request('http://localhost/api/application/' + path.join('/'), {
+        method,
+        headers: { origin: 'http://localhost' },
+      }),
+      { params: Promise.resolve({ path: [...path] }) },
+    );
+    expect(result.status).toBe(200);
+  }
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
 it('restricts proxy targets and rejects cross-origin writes before fetching', async () => {
   const fetcher = vi.fn();
   vi.stubGlobal('fetch', fetcher);
