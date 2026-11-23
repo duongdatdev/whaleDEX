@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { SpotActivity } from './spot-activity';
 import styles from '../app/assets/portfolio.module.css';
+import { LivePortfolio } from './live-portfolio';
 
 const values = [
   1000, 1012, 1006, 997, 1018, 1027, 1021, 1038, 1031, 1023, 1043, 1049, 1042, 1065, 1057, 1051,
@@ -16,6 +17,7 @@ export function PortfolioOverview({ demo }: { demo: boolean }) {
   const [days, setDays] = useState(30);
   const [series, setSeries] = useState<(typeof seriesNames)[number]>(seriesNames[0]);
   const [activity, setActivity] = useState(false);
+  if (!demo) return <LivePortfolio />;
   const sample = values.slice(-days);
   const first = sample[0]!;
   const last = sample.at(-1)!;
