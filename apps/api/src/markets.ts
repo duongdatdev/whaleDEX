@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { createReferenceReader } from './market-reference.js';
 import { createMarketReader, type MarketReader } from './market-reader.js';
 import {
   parseSpotCandles,
@@ -43,6 +44,17 @@ export function registerMarketRoutes(app: FastifyInstance, dependencies: MarketD
   const read = dependencies.fetch ?? fetch;
   const now = dependencies.now ?? Date.now;
   const reader = dependencies.reader ?? createMarketReader();
+  const reference = createReferenceReader(read, now);
+  app.get<{ Params: { market: string } }>(
+    '/v1/markets/:market/reference',
+    async (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      if (request.params.market !== MARKET_ID)
+        return reply.code(404).send({ error: 'UNKNOWN_MARKET' });
+      const result = await reference();
+      return reply.code(result.status === 'unavailable' ? 503 : 200).send(result);
+    },
+  );
   app.get<{ Params: { market: string } }>('/v1/markets/:market/book', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     if (request.params.market !== MARKET_ID)
