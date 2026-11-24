@@ -1,8 +1,29 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { GET, POST, DELETE } from './route';
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+it('validates the configured public origin when Next reconstructs an internal URL', async () => {
+  vi.stubEnv('APP_ORIGIN', 'http://127.0.0.1:43100');
+  const fetcher = vi.fn(async (input: URL, init: RequestInit) => {
+    expect(input.pathname).toBe('/v1/auth/logout');
+    expect(new Headers(init.headers).get('origin')).toBe('http://127.0.0.1:43100');
+    return Response.json({ loggedOut: true });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const result = await POST(
+    new Request('http://localhost:3000/api/application/auth/logout', {
+      method: 'POST',
+      headers: { origin: 'http://127.0.0.1:43100' },
+    }),
+    { params: Promise.resolve({ path: ['auth', 'logout'] }) },
+  );
+  expect(result.status).toBe(200);
+});
 it('omits JSON content-type for empty logout and delete requests', async () => {
-  const fetcher = vi.fn(async (_input: URL, init: RequestInit) => {
+  const fetcher = vi.fn(async (input: URL, init: RequestInit) => {
+    expect(input.pathname).toMatch(/^\/v1\//);
     expect(new Headers(init.headers).has('content-type')).toBe(false);
     expect(init.body).toBeUndefined();
     return Response.json({});
@@ -15,7 +36,7 @@ it('omits JSON content-type for empty logout and delete requests', async () => {
     const result = await handler(
       new Request('http://localhost/api/application/' + path.join('/'), {
         method,
-        headers: { origin: 'http://localhost' },
+        headers: { origin: 'http://localhost:3000' },
       }),
       { params: Promise.resolve({ path: [...path] }) },
     );
@@ -50,7 +71,11 @@ it('propagates cookies and every Set-Cookie while stripping unknown query keys',
   const headers = new Headers({ 'Content-Type': 'application/json' });
   headers.append('Set-Cookie', 'one=1; HttpOnly');
   headers.append('Set-Cookie', 'two=2; HttpOnly');
-  const fetcher = vi.fn(async (_input: URL, _init: RequestInit) => new Response('{}', { headers }));
+  const fetcher = vi.fn(async (input: URL, init: RequestInit) => {
+    expect(input.pathname).toBe('/v1/alerts');
+    expect(new Headers(init.headers).get('cookie')).toBe('whaledex_demo=abc');
+    return new Response('{}', { headers });
+  });
   vi.stubGlobal('fetch', fetcher);
   const response = await GET(
     new Request('http://localhost/api/application/alerts?destination=https://evil.test', {

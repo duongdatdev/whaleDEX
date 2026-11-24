@@ -27,3 +27,21 @@ export const portfolioWalletSchema = z.object({
   ),
 });
 export type PortfolioWallet = z.infer<typeof portfolioWalletSchema>;
+export const portfolioHistorySchema = z.object({
+  owner: z.string(),
+  scope: z.literal('supported-wallet-tokens'),
+  quote: z.literal('DBUSDC'),
+  requestedDays: z.number().int().positive(),
+  recordedDays: z.number().int().nonnegative(),
+  complete: z.boolean(),
+  pnl: z.null(),
+  snapshots: z.array(
+    z.object({
+      time: z.number(),
+      value: z.number().finite().nonnegative().nullable(),
+      missingPrices: z.array(z.string()),
+      source: z.literal('observed'),
+    }),
+  ),
+});
+export type PortfolioHistory = z.infer<typeof portfolioHistorySchema>;

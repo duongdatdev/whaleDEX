@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { LivePortfolio, formatRawAmount } from './live-portfolio';
 afterEach(() => {
@@ -14,10 +14,6 @@ it('loads actual wallet data and reports unavailable provider', async () => {
     'fetch',
     vi.fn(async () => new Response('{}', { status: 503 })),
   );
-  render(<LivePortfolio />);
-  fireEvent.change(screen.getByLabelText('Địa chỉ ví Sui'), {
-    target: { value: '0x' + 'a'.repeat(64) },
-  });
-  fireEvent.click(screen.getByRole('button', { name: 'Đọc số dư' }));
+  render(<LivePortfolio owner={'0x' + 'a'.repeat(64)} />);
   expect(await screen.findByRole('alert')).toHaveTextContent('Không đọc được danh mục Testnet');
 });

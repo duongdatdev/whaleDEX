@@ -11,7 +11,7 @@ it('returns exact provider token amounts and rejects invalid addresses without R
     ],
   };
   const loadPortfolio = vi.fn(async () => wallet);
-  const app = buildApp({}, undefined, { loadPortfolio });
+  const app = buildApp({}, undefined, { loadPortfolio, now: () => 10 });
   expect((await app.inject('/v1/portfolio?address=bad')).statusCode).toBe(400);
   expect(loadPortfolio).not.toHaveBeenCalled();
   expect((await app.inject(`/v1/portfolio?address=${owner}`)).json()).toEqual(wallet);

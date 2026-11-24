@@ -1,6 +1,11 @@
 'use client';
-import { useState, type FormEvent } from 'react';
-import { portfolioWalletSchema, type PortfolioWallet } from '@whaledex/shared';
+import { useEffect, useState } from 'react';
+import {
+  portfolioWalletSchema,
+  portfolioHistorySchema,
+  type PortfolioWallet,
+  type PortfolioHistory,
+} from '@whaledex/shared';
 import styles from '../app/assets/portfolio.module.css';
 
 export function formatRawAmount(raw: string, decimals: number) {
@@ -9,49 +14,69 @@ export function formatRawAmount(raw: string, decimals: number) {
   const fraction = padded.slice(-decimals).replace(/0+$/, '');
   return padded.slice(0, -decimals) + (fraction ? '.' + fraction : '');
 }
-export function LivePortfolio() {
+export function LivePortfolio({ owner }: { owner?: string }) {
+  return owner ? (
+    <PortfolioForOwner key={owner} owner={owner} />
+  ) : (
+    <p>Kết nối ví để đọc danh mục Testnet.</p>
+  );
+}
+function PortfolioForOwner({ owner }: { owner: string }) {
   const [wallet, setWallet] = useState<PortfolioWallet>();
-  const [pending, setPending] = useState(false);
+  const [history, setHistory] = useState<PortfolioHistory>();
+  const [pending, setPending] = useState(true);
   const [error, setError] = useState('');
-  async function load(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const address = String(new FormData(event.currentTarget).get('address')).trim().toLowerCase();
-    setPending(true);
-    setWallet(undefined);
-    setError('');
-    try {
-      const response = await fetch(
-        '/api/application/portfolio?address=' + encodeURIComponent(address),
-        { cache: 'no-store' },
-      );
-      if (!response.ok)
-        throw new Error('Không đọc được danh mục Testnet. Kiểm tra địa chỉ rồi thử lại.');
-      setWallet(portfolioWalletSchema.parse(await response.json()));
-    } catch (error) {
-      setError((error as Error).message);
-    } finally {
-      setPending(false);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const response = await fetch(
+          '/api/application/portfolio?address=' + encodeURIComponent(owner),
+          { cache: 'no-store', signal: controller.signal },
+        );
+        if (!response.ok) throw new Error('Không đọc được danh mục Testnet. Hãy thử lại.');
+        const next = portfolioWalletSchema.parse(await response.json());
+        if (!controller.signal.aborted) {
+          setWallet(next);
+          setError('');
+        }
+        const historical = await fetch(
+          '/api/application/portfolio/history?address=' + encodeURIComponent(owner) + '&days=30',
+          { cache: 'no-store', signal: controller.signal },
+        );
+        if (historical.ok) {
+          const data = portfolioHistorySchema.parse(await historical.json());
+          if (!controller.signal.aborted) setHistory(data);
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) setError((error as Error).message);
+      } finally {
+        if (!controller.signal.aborted) setPending(false);
+      }
     }
-  }
+    void load();
+    return () => controller.abort();
+  }, [owner, revision]);
+  const valued = history?.snapshots.filter((point) => point.value !== null) ?? [];
+  const max = Math.max(1, ...valued.map((point) => point.value!));
   return (
     <section className={styles.positions} aria-label="Tổng quan danh mục Testnet">
       <h2>Số dư ví Testnet</h2>
-      <form onSubmit={load}>
-        <label>
-          Địa chỉ ví Sui
-          <input name="address" required pattern="0x[a-fA-F0-9]{64}" placeholder="0x…" />
-        </label>
-        <button className="btn btn-primary" disabled={pending}>
-          Đọc số dư
-        </button>
-      </form>
-      <p>
-        Chỉ đọc số dư ví. Số dư BalanceManager và token khác nằm trong phần tài khoản bên dưới. Chưa
-        quy đổi thành tổng giá trị hoặc lãi/lỗ.
-      </p>
+      <p>Chỉ đọc các token hỗ trợ trong ví. Số dư BalanceManager và token khác nằm bên dưới.</p>
+      <button
+        className="btn btn-secondary"
+        disabled={pending}
+        onClick={() => {
+          setPending(true);
+          setRevision((value) => value + 1);
+        }}
+      >
+        Đọc lại số dư
+      </button>
       {pending && <p role="status">Đang đọc số dư Testnet…</p>}
       {error && <p role="alert">{error}</p>}
-      {wallet ? (
+      {wallet && (
         <>
           <p>Cập nhật: {new Date(wallet.updatedAt).toLocaleString('vi-VN')}</p>
           <table>
@@ -73,8 +98,65 @@ export function LivePortfolio() {
           </table>
           {!wallet.balances.length && <p>Ví chưa có token được hỗ trợ.</p>}
         </>
+      )}
+      <h3>Giá trị lịch sử được ghi nhận</h3>
+      {history ? (
+        <>
+          <p>
+            Độ phủ: {history.recordedDays}/{history.requestedDays} ngày.{' '}
+            {history.complete
+              ? 'Đủ định giá trong kỳ được ghi.'
+              : 'Chưa đủ lịch sử hoặc giá quy đổi.'}{' '}
+            Không tính lãi/lỗ khi chưa có đầy đủ dòng tiền.
+          </p>
+          {valued.length > 1 && (
+            <svg
+              viewBox="0 0 600 160"
+              role="img"
+              aria-label="Các giá trị ví đã quan sát, quy đổi DBUSDC"
+            >
+              <polyline
+                fill="none"
+                stroke="currentColor"
+                points={valued
+                  .map(
+                    (point, index) =>
+                      `${10 + (index * 580) / (valued.length - 1)},${150 - (point.value! * 140) / max}`,
+                  )
+                  .join(' ')}
+              />
+            </svg>
+          )}
+          {history.snapshots.length ? (
+            <table>
+              <caption>Giá trị quan sát, không nội suy ngày thiếu</caption>
+              <thead>
+                <tr>
+                  <th>Thời điểm</th>
+                  <th>Giá trị DBUSDC</th>
+                  <th>Thiếu giá</th>
+                </tr>
+              </thead>
+              <tbody>
+                {history.snapshots.map((point) => (
+                  <tr key={point.time}>
+                    <td>{new Date(point.time).toLocaleDateString('vi-VN')}</td>
+                    <td>
+                      {point.value === null
+                        ? 'Chưa đủ dữ liệu'
+                        : point.value.toLocaleString('vi-VN')}
+                    </td>
+                    <td>{point.missingPrices.join(', ') || 'Không'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p>Chưa ghi nhận lịch sử. Lịch sử bắt đầu từ lần đọc số dư đầu tiên.</p>
+          )}
+        </>
       ) : (
-        !pending && !error && <p>Nhập địa chỉ ví để đọc danh mục.</p>
+        <p>Chưa tải được lịch sử định giá. Không có số liệu lãi/lỗ.</p>
       )}
     </section>
   );

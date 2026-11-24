@@ -5,7 +5,10 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   const { path } = await context.params;
   const endpoint = path.join('/');
   if (!allowed.test(endpoint)) return Response.json({ error: 'Unknown service' }, { status: 404 });
-  if (request.method !== 'GET' && request.headers.get('origin') !== new URL(request.url).origin)
+  if (
+    request.method !== 'GET' &&
+    request.headers.get('origin') !== (process.env.APP_ORIGIN ?? 'http://localhost:3000')
+  )
     return Response.json({ error: 'Origin rejected' }, { status: 403 });
   try {
     const origin = new URL(process.env.API_ORIGIN ?? 'http://127.0.0.1:3001');
