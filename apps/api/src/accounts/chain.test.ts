@@ -1,7 +1,7 @@
 import { it, expect, vi } from 'vitest';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { bcs } from '@mysten/sui/bcs';
-import { testnetPackageIds } from '@mysten/deepbook-v3';
+import { testnetCoins, testnetPackageIds, testnetPools } from '@mysten/deepbook-v3';
 import { verifyBalanceManager, readBalanceManagerPortfolio } from './chain.js';
 const owner = '0x' + '1'.repeat(64),
   manager = '0x' + '2'.repeat(64),
@@ -56,11 +56,17 @@ it('fails closed on wrong chain package object type shared state or Move owner',
   } as never);
   await expect(verifyBalanceManager(client, owner, manager)).rejects.toThrow();
 });
-it('returns real available balances with explicit empty pool account instead of fabricating settlement', async () => {
+it.each([
+  ['SUI_DBUSDC', 'SUI', 'DBUSDC'],
+  ['DEEP_SUI', 'DEEP', 'SUI'],
+] as const)('reads available balances and empty settlement for %s', async (market, base, quote) => {
   const client = fixture();
+  const getPoolIdByAssets = vi.fn(async () => testnetPools[market]!.address);
+  const accountExists = vi.fn(async () => false);
   vi.spyOn(client, '$extend').mockReturnValue({
     deepbook: {
-      accountExists: async () => false,
+      getPoolIdByAssets,
+      accountExists,
       balanceManager: { owner: () => () => {}, checkManagerBalance: () => () => {} },
     },
   } as never);
@@ -75,7 +81,12 @@ it('returns real available balances with explicit empty pool account instead of 
         returnValues: [{ bcs: bcs.U64.serialize(n).toBytes() }],
       })),
     } as never);
-  const result = await readBalanceManagerPortfolio(client, owner, manager);
+  const result = await readBalanceManagerPortfolio(client, owner, manager, market);
+  expect(getPoolIdByAssets).toHaveBeenCalledWith(
+    testnetCoins[base]!.type,
+    testnetCoins[quote]!.type,
+  );
+  expect(accountExists).toHaveBeenCalledWith(market, expect.any(String));
   expect(result.exists).toBe(false);
   expect(result.available).toEqual({ SUI: 1n, DBUSDC: 2n, DEEP: 3n });
   expect(result.locked).toEqual({ SUI: 0n, DBUSDC: 0n, DEEP: 0n });

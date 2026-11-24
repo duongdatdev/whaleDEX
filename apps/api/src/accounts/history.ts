@@ -1,4 +1,4 @@
-import { historyLimit, historyDays } from '@whaledex/shared';
+import { historyLimit, historyDays, type AccountHistoryMarket } from '@whaledex/shared';
 export { normalizeAccountHistory } from '@whaledex/shared';
 export const historyBounds = {
   source: 'DeepBook Testnet indexer',
@@ -8,10 +8,14 @@ export const historyBounds = {
   mayBeTruncated: true,
 };
 export function createHistoryReader(fetcher: typeof fetch = fetch, now = Date.now) {
-  return async (manager: string, kind: 'orders' | 'maker' | 'taker') => {
+  return async (
+    manager: string,
+    kind: 'orders' | 'maker' | 'taker',
+    market: AccountHistoryMarket = 'SUI_DBUSDC',
+  ) => {
     const query =
       'limit=' + historyLimit + '&start_time=' + (Math.floor(now() / 1000) - historyDays * 86400);
-    const path = kind === 'orders' ? '/orders/SUI_DBUSDC/' + manager : '/trades/SUI_DBUSDC';
+    const path = kind === 'orders' ? `/orders/${market}/${manager}` : `/trades/${market}`;
     const suffix = kind === 'orders' ? '' : '&' + kind + '_balance_manager_id=' + manager;
     const response = await fetcher(
       'https://deepbook-indexer.testnet.mystenlabs.com' + path + '?' + query + suffix,

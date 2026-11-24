@@ -1,5 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { buildApp } from '../app.js';
+import Fastify from 'fastify';
+import { registerAccountRoutes } from './routes.js';
 const owner = '0x' + '1'.repeat(64);
 it('validates owners and hides upstream failures', async () => {
   const reader = {
@@ -76,6 +78,37 @@ it('refreshes open orders from the source on every request', async () => {
   expect((await app.inject(path)).statusCode).toBe(503);
   expect(openOrders).toHaveBeenCalledTimes(2);
   await app.close();
+});
+
+it('routes both order and fill history through the selected allowlisted pool', async () => {
+  const manager = { id: owner, owner, network: 'testnet' as const, packageOriginalId: owner };
+  const history = vi.fn().mockResolvedValue([]);
+  const openOrders = vi.fn().mockResolvedValue([]);
+  const app = Fastify();
+  registerAccountRoutes(
+    app,
+    {
+      managers: async () => [manager],
+      verify: async () => manager,
+      openOrders,
+    },
+    history,
+  );
+  const path = '/v1/accounts/' + owner + '/managers/' + manager.id;
+  try {
+    expect((await app.inject(path + '/history?market=DEEP_SUI')).statusCode).toBe(200);
+    expect((await app.inject(path + '/fills?market=DEEP_SUI&page=2')).statusCode).toBe(200);
+    expect((await app.inject(path + '/orders?market=DEEP_SUI')).statusCode).toBe(200);
+    expect((await app.inject(path + '/orders?market=SUI_USDC')).statusCode).toBe(400);
+    expect(openOrders).toHaveBeenCalledExactlyOnceWith(owner, manager.id, 'DEEP_SUI');
+    expect(history.mock.calls).toEqual([
+      [manager.id, 'orders', 'DEEP_SUI'],
+      [manager.id, 'maker', 'DEEP_SUI'],
+      [manager.id, 'taker', 'DEEP_SUI'],
+    ]);
+  } finally {
+    await app.close();
+  }
 });
 
 import { ManagerOwnershipError } from './chain.js';

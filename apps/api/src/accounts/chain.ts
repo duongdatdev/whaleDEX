@@ -132,12 +132,11 @@ export async function readWalletBalances(client: SuiGrpcClient, ownerInput: stri
   return { network: 'testnet' as const, owner, updatedAt: Date.now(), balances };
 }
 
-const MARKET = {
-  key: 'SUI_DBUSDC',
-  pool: testnetPools.SUI_DBUSDC!.address,
-  base: { type: testnetCoins.SUI!.type },
-  quote: { type: testnetCoins.DBUSDC!.type },
-};
+const marketAssets = {
+  SUI_DBUSDC: { base: 'SUI', quote: 'DBUSDC' },
+  DEEP_SUI: { base: 'DEEP', quote: 'SUI' },
+} as const;
+type AccountMarket = keyof typeof marketAssets;
 type BalanceManagerCoinKey = (typeof accountCoins)[number];
 type BalanceManagerPortfolioSnapshot = {
   exists: boolean;
@@ -153,16 +152,20 @@ export async function readBalanceManagerPortfolio(
   client: SuiGrpcClient,
   owner: string,
   managerId: string,
+  market: AccountMarket = 'SUI_DBUSDC',
 ): Promise<BalanceManagerPortfolioSnapshot> {
   const account = normalizeOwner(owner);
-  const manager = await verifyBalanceManager(client, account, managerId);
+  const [manager] = await Promise.all([
+    verifyBalanceManager(client, account, managerId),
+    verifyMarket(client, market),
+  ]);
   const managerClient = client.$extend(
     deepbook({
       address: account,
       balanceManagers: { [MANAGER_KEY]: { address: manager.id } },
     }),
   ).deepbook;
-  const exists = await managerClient.accountExists(MARKET.key, MANAGER_KEY);
+  const exists = await managerClient.accountExists(market, MANAGER_KEY);
   const transaction = new Transaction();
   transaction.setSender(account);
   const coinKeys: BalanceManagerCoinKey[] = ['SUI', 'DBUSDC', 'DEEP'];
@@ -170,15 +173,21 @@ export async function readBalanceManagerPortfolio(
     managerClient.balanceManager.checkManagerBalance(MANAGER_KEY, coinKey)(transaction);
   }
   if (exists) {
+    const { base, quote } = marketAssets[market];
+    const typeArguments = [testnetCoins[base]!.type, testnetCoins[quote]!.type];
+    const args = [
+      transaction.object(testnetPools[market]!.address),
+      transaction.object(manager.id),
+    ];
     transaction.moveCall({
       target: `${testnetPackageIds.DEEPBOOK_PACKAGE_ID}::pool::locked_balance`,
-      typeArguments: [MARKET.base.type, MARKET.quote.type],
-      arguments: [transaction.object(MARKET.pool), transaction.object(manager.id)],
+      typeArguments,
+      arguments: args,
     });
     transaction.moveCall({
       target: `${testnetPackageIds.DEEPBOOK_PACKAGE_ID}::pool::account`,
-      typeArguments: [MARKET.base.type, MARKET.quote.type],
-      arguments: [transaction.object(MARKET.pool), transaction.object(manager.id)],
+      typeArguments,
+      arguments: args,
     });
   }
 
@@ -203,6 +212,17 @@ export async function readBalanceManagerPortfolio(
   const settled = accountBytes
     ? Account.parse(accountBytes).settled_balances
     : { base: '0', quote: '0', deep: '0' };
+  const { base, quote } = marketAssets[market];
+  const lockedBalances = { SUI: 0n, DBUSDC: 0n, DEEP: 0n };
+  const settledBalances = { SUI: 0n, DBUSDC: 0n, DEEP: 0n };
+  if (exists) {
+    lockedBalances[base] += readU64(3, 0);
+    lockedBalances[quote] += readU64(3, 1);
+    lockedBalances.DEEP += readU64(3, 2);
+  }
+  settledBalances[base] += BigInt(settled.base);
+  settledBalances[quote] += BigInt(settled.quote);
+  settledBalances.DEEP += BigInt(settled.deep);
 
   return {
     owner: account,
@@ -214,16 +234,8 @@ export async function readBalanceManagerPortfolio(
       DBUSDC: readU64(1),
       DEEP: readU64(2),
     },
-    locked: {
-      SUI: exists ? readU64(3, 0) : 0n,
-      DBUSDC: exists ? readU64(3, 1) : 0n,
-      DEEP: exists ? readU64(3, 2) : 0n,
-    },
-    settled: {
-      SUI: BigInt(settled.base),
-      DBUSDC: BigInt(settled.quote),
-      DEEP: BigInt(settled.deep),
-    },
+    locked: lockedBalances,
+    settled: settledBalances,
   };
 }
 
@@ -259,10 +271,11 @@ export async function readOpenOrders(
   client: SuiGrpcClient,
   ownerInput: string,
   managerIdInput: string,
+  market: AccountMarket = 'SUI_DBUSDC',
 ): Promise<OpenOrderSnapshot[]> {
   const owner = normalizeOwner(ownerInput);
   const [, manager] = await Promise.all([
-    verifyMarket(client),
+    verifyMarket(client, market),
     verifyBalanceManager(client, owner, managerIdInput),
   ]);
   if (manager.owner !== owner) throw new Error('BalanceManager không thuộc ví hiện tại.');
@@ -271,12 +284,12 @@ export async function readOpenOrders(
   const deepBook = client.$extend(
     deepbook({ address: owner, balanceManagers: { [MANAGER_KEY]: { address: managerId } } }),
   ).deepbook;
-  const orderIds = [...new Set(await deepBook.accountOpenOrders(MARKET.key, MANAGER_KEY))];
+  const orderIds = [...new Set(await deepBook.accountOpenOrders(market, MANAGER_KEY))];
   if (orderIds.length === 0) return [];
 
-  const orders = await deepBook.getOrders(MARKET.key, orderIds);
+  const orders = await deepBook.getOrders(market, orderIds);
   if (!orders || orders.length !== orderIds.length) {
-    throw new Error('Không đọc đủ chi tiết open order từ pool SUI/DBUSDC.');
+    throw new Error('Không đọc đủ chi tiết open order từ pool được chọn.');
   }
 
   const byId = new Map(orders.map((order) => [BigInt(order.order_id).toString(), order]));
@@ -313,11 +326,12 @@ export async function readOpenOrders(
   });
 }
 
-async function verifyMarket(client: SuiGrpcClient) {
+async function verifyMarket(client: SuiGrpcClient, market: AccountMarket) {
   await verifyTestnetPackage(client);
   const db = client.$extend(deepbook({ address: '0x1' })).deepbook;
-  const pool = await db.getPoolIdByAssets(MARKET.base.type, MARKET.quote.type);
-  if (normalizeSuiAddress(pool) !== normalizeSuiAddress(MARKET.pool))
+  const { base, quote } = marketAssets[market];
+  const pool = await db.getPoolIdByAssets(testnetCoins[base]!.type, testnetCoins[quote]!.type);
+  if (normalizeSuiAddress(pool) !== normalizeSuiAddress(testnetPools[market]!.address))
     throw new Error('Pool mismatch');
   return db;
 }
