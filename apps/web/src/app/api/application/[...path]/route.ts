@@ -1,5 +1,5 @@
 const allowed =
-  /^(?:demo\/session|auth\/(?:challenge|verify|session|logout)|admin\/(?:auth\/(?:challenge|verify|session|logout)|console|announcements)|announcements|alerts(?:\/(?:[a-f0-9-]{36}|import))?|portfolio(?:\/history)?|points(?:\/checkin)?|wallet\/referrals(?:\/(?:create|redeem))?|demo\/(?:points|referrals|claim|outcomes)(?:\/[a-z0-9-]+)*)$/;
+  /^(?:demo\/session|auth\/(?:challenge|verify|session|logout)|admin\/(?:auth\/(?:challenge|verify|session|logout)|console|announcements)|announcements|alerts(?:\/(?:[a-f0-9-]{36}|import))?|portfolio(?:\/history)?|points(?:\/checkin)?|wallet\/referrals(?:\/(?:create|redeem))?|activity-leaderboard|demo\/(?:points|referrals|claim|outcomes)(?:\/[a-z0-9-]+)*)$/;
 
 async function readAdminBody(request: Request) {
   const reader = request.body?.getReader();
@@ -46,7 +46,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
       throw new Error('Invalid API origin');
     const destination = new URL(`/v1/${endpoint}`, origin);
     const query = new URL(request.url).searchParams;
-    for (const key of ['address', 'days', 'category']) {
+    for (const key of ['address', 'days', 'category', 'period']) {
       const value = query.get(key);
       if (value !== null) destination.searchParams.set(key, value);
     }
