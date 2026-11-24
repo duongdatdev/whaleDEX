@@ -107,6 +107,26 @@ it('forwards repeat legacy alert imports through the same-origin proxy', async (
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
 
+it('forwards account-scoped portfolio PnL queries through the same-origin proxy', async () => {
+  const owner = '0x' + 'a'.repeat(64);
+  const manager = '0x' + 'b'.repeat(64);
+  const fetcher = vi.fn(async (input: URL) => {
+    expect(input.pathname).toBe('/v1/portfolio/pnl');
+    expect(input.searchParams.get('address')).toBe(owner);
+    expect(input.searchParams.get('manager')).toBe(manager);
+    expect(input.searchParams.has('unrelated')).toBe(false);
+    return Response.json({});
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const response = await GET(
+    new Request(
+      `http://localhost/api/application/portfolio/pnl?address=${owner}&manager=${manager}&unrelated=x`,
+    ),
+    { params: Promise.resolve({ path: ['portfolio', 'pnl'] }) },
+  );
+  expect(response.status).toBe(200);
+});
+
 it('forwards the admin session cookie without exposing unrelated admin paths', async () => {
   const fetcher = vi.fn(async (input: URL, init: RequestInit) => {
     expect(input.pathname).toBe('/v1/admin/auth/verify');
