@@ -163,7 +163,7 @@ function SubaccountsSession() {
       }
       const executed = await client.core.getTransaction({
         digest: created.digest,
-        include: { effects: true },
+        include: { effects: true, objectTypes: true },
       });
       const managerId = await resolveCreatedSubaccount(client, executed);
       setPendingCreateDigest(created.digest);
@@ -190,7 +190,7 @@ function SubaccountsSession() {
     try {
       const executed = await client.core.getTransaction({
         digest: pendingCreateDigest,
-        include: { effects: true },
+        include: { effects: true, objectTypes: true },
       });
       const managerId = await resolveCreatedSubaccount(client, executed);
       const registration = await prepareSubaccountRegistration(client, account.address, managerId);
