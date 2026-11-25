@@ -11,6 +11,7 @@ import {
 } from '@whaledex/shared';
 import { createSuiReadinessCheck } from './sui.js';
 import { registerMarketRoutes } from './markets.js';
+import { registerExplorerRoutes } from './explorer.js';
 
 export function buildApp(
   options: FastifyServerOptions = {},
@@ -33,6 +34,7 @@ export function buildApp(
     return healthResponseSchema.parse({ status: 'ok' });
   });
   registerMarketRoutes(app);
+  registerExplorerRoutes(app);
 
   app.get<{ Reply: SuiReadiness }>('/ready', async (_request, reply) => {
     const readiness = await checkSui();
