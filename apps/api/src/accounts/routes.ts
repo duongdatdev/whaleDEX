@@ -59,15 +59,13 @@ export function registerAccountRoutes(
       ]);
       const rows = normalizeAccountHistory(parsed.data.manager, [], maker, taker).fills;
       const offset = (query.data.page - 1) * 20;
-      return reply
-        .header('Cache-Control', 'no-store')
-        .send({
-          fills: rows.slice(offset, offset + 20),
-          page: query.data.page,
-          nextPage: offset + 20 < rows.length ? query.data.page + 1 : null,
-          bounds: historyBounds,
-          updatedAt: Date.now(),
-        });
+      return reply.header('Cache-Control', 'no-store').send({
+        fills: rows.slice(offset, offset + 20),
+        page: query.data.page,
+        nextPage: offset + 20 < rows.length ? query.data.page + 1 : null,
+        bounds: historyBounds,
+        updatedAt: Date.now(),
+      });
     } catch {
       return reply.code(503).send({ code: 'HISTORY_SOURCE_UNAVAILABLE' });
     }

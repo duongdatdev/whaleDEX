@@ -1,7 +1,7 @@
 'use client';
 
-import { useCurrentClient, useDAppKit } from '@mysten/dapp-kit-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCurrentAccount, useCurrentClient, useDAppKit } from '@mysten/dapp-kit-react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { Transaction } from '@mysten/sui/transactions';
 import { readSpotFillReceipt, type SpotReceiptKey } from '../lib/spot-fill-receipt';
 
@@ -51,6 +51,7 @@ function restore(): TxRecord | null {
 
 export function useTradingTransaction(onConfirmed: () => void) {
   const client = useCurrentClient();
+  const account = useCurrentAccount();
   const kit = useDAppKit();
   const [record, setRecord] = useState<TxRecord | null>(restore);
   const [busy, setBusy] = useState(false);
@@ -96,17 +97,41 @@ export function useTradingTransaction(onConfirmed: () => void) {
   async function check(tx: TxRecord) {
     setChecking(true);
     try {
-      const result = await client.core.waitForTransaction({ digest: tx.digest, timeout: 20_000 });
-      const outcome = result.Transaction ?? result.FailedTransaction;
-      if (!outcome || outcome.digest !== tx.digest) throw new Error('Invalid transaction response');
-      save({ ...tx, status: result.FailedTransaction ? 'failed' : 'confirmed' });
-      if (!result.FailedTransaction) onConfirmed();
+      const response = await fetch(
+        '/api/transaction-status/' + tx.digest + '?owner=' + encodeURIComponent(tx.owner),
+        { cache: 'no-store', signal: AbortSignal.timeout(15000) },
+      );
+      if (!response.ok) throw new Error('Transaction source unavailable');
+      const result: { digest?: string; owner?: string; network?: string; status?: string } =
+        await response.json();
+      if (
+        result.digest !== tx.digest ||
+        result.owner !== tx.owner ||
+        result.network !== 'testnet' ||
+        !['confirmed', 'failed'].includes(result.status ?? '')
+      )
+        throw new Error('Invalid transaction response');
+      save({ ...tx, status: result.status === 'confirmed' ? 'confirmed' : 'failed' });
+      if (result.status === 'confirmed') onConfirmed();
     } catch {
       save({ ...tx, status: 'unknown' });
     } finally {
       setChecking(false);
     }
   }
+  const recover = useEffectEvent(() => {
+    if (
+      record &&
+      record.owner === account?.address &&
+      client.network === 'testnet' &&
+      ['unknown', 'submitted', 'awaiting-signature'].includes(record.status)
+    )
+      void check(record);
+  });
+  useEffect(() => {
+    const timer = setTimeout(() => recover(), 0);
+    return () => clearTimeout(timer);
+  }, [account?.address, client.network]);
   async function execute(prepared: {
     transaction: Transaction;
     digest: string;
