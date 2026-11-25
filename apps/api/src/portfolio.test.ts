@@ -102,6 +102,7 @@ it('serves account-scoped FIFO PnL only to the wallet session and persists dedup
     store,
     now: () => 1000,
     loadPnlFills: async () => ({ fills: [buy, sell], mayBeTruncated: false }),
+    loadWalletActivity: async () => ({ transactions: [], mayBeTruncated: false }),
     loadManagerPortfolio: async () => ({
       owner,
       managerId: manager,
@@ -127,4 +128,97 @@ it('serves account-scoped FIFO PnL only to the wallet session and persists dedup
     (await store.get<{ fills: unknown[] }>('portfolio_pnl_ledger', owner + ':' + manager))?.fills,
   ).toHaveLength(2);
   await app.close();
+});
+
+it('combines pool balances for one manager without counting available funds twice', async () => {
+  const store = createTestStore();
+  const token = 'c'.repeat(64);
+  const manager = '0x' + 'd'.repeat(64);
+  await store.update(
+    'wallet_sessions',
+    token,
+    { address: owner, expiresAt: 1001 },
+    () => undefined,
+  );
+  const saved = {
+    owner,
+    managerId: manager,
+    available: { SUI: 800_000_000n, DBUSDC: 8_000_000n, DEEP: 20_000_000n },
+    locked: { SUI: 0n, DBUSDC: 0n, DEEP: 0n },
+    settled: { SUI: 0n, DBUSDC: 0n, DEEP: 0n },
+  };
+  const common = { digest: 'A'.repeat(44), feeRaw: '0', feeAsset: 'DBUSDC' as const };
+  const fills = [
+    {
+      ...common,
+      id: '1',
+      time: 1,
+      side: 'buy',
+      market: 'SUI_DBUSDC',
+      baseRaw: '1000000000',
+      quoteRaw: '2000000',
+    },
+    {
+      ...common,
+      id: '2',
+      time: 2,
+      side: 'buy',
+      market: 'DEEP_SUI',
+      baseRaw: '50000000',
+      quoteRaw: '500000000',
+    },
+    {
+      ...common,
+      id: '3',
+      time: 3,
+      side: 'sell',
+      market: 'DEEP_SUI',
+      baseRaw: '20000000',
+      quoteRaw: '300000000',
+    },
+  ] as const;
+  const point = (suiPriceE9: string) => ({
+    suiPriceE9,
+    deepPriceE9: '50000000',
+    suiAsOf: 1,
+    deepAsOf: 1,
+  });
+  const app = buildApp({}, undefined, {
+    store,
+    now: () => 1000,
+    loadPnlFills: async () => ({ fills: [...fills], mayBeTruncated: false }),
+    loadWalletActivity: async () => ({ transactions: [], mayBeTruncated: false }),
+    loadManagerPortfolio: async () => saved,
+    loadDeepSuiPortfolio: async () => ({
+      ...saved,
+      locked: { ...saved.locked, DEEP: 10_000_000n },
+    }),
+    loadPnlMarks: async () => ({
+      marks: new Map([
+        [2, point('3000000000')],
+        [3, point('4000000000')],
+        [1000, point('4000000000')],
+      ]),
+      mayBeTruncated: false,
+    }),
+  });
+  try {
+    const result = await app.inject({
+      url: `/v1/portfolio/pnl?address=${owner}&manager=${manager}`,
+      headers: { cookie: 'whaledex_wallet=' + token },
+    });
+    expect(result.statusCode).toBe(200);
+    expect(result.json()).toMatchObject({
+      scope: 'balance-manager:spot',
+      currentValue: 12.7,
+      realized: 1.1,
+      unrealized: 1.6,
+      realizedSeries: [
+        { time: 2, value: 0.5 },
+        { time: 3, value: 1.1 },
+      ],
+    });
+  } finally {
+    await app.close();
+  }
 });

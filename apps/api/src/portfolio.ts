@@ -16,8 +16,17 @@ import {
   type PnlFill,
 } from './portfolio-pnl.js';
 import type { WalletActivity } from './portfolio-wallet-activity.js';
+import type { createPortfolioPnlMarkReader } from './portfolio-pnl-marks.js';
+import { calculateCrossMarketPortfolioPnl } from './portfolio-pnl-cross-market.js';
 
 export type PortfolioPrice = { symbol: string; price: number; asOf: number };
+type ManagerPortfolio = {
+  owner: string;
+  managerId: string;
+  available: { SUI: bigint; DBUSDC: bigint; DEEP: bigint };
+  locked: { SUI: bigint; DBUSDC: bigint; DEEP: bigint };
+  settled: { SUI: bigint; DBUSDC: bigint; DEEP: bigint };
+};
 export type PortfolioDependencies = {
   loadPortfolio?: (owner: string) => Promise<PortfolioWallet>;
   loadPortfolioPrices?: () => Promise<PortfolioPrice[]>;
@@ -26,16 +35,9 @@ export type PortfolioDependencies = {
     owner: string,
     managerIds: readonly string[],
   ) => Promise<{ transactions: WalletActivity[]; mayBeTruncated: boolean }>;
-  loadManagerPortfolio?: (
-    owner: string,
-    manager: string,
-  ) => Promise<{
-    owner: string;
-    managerId: string;
-    available: { SUI: bigint; DBUSDC: bigint; DEEP: bigint };
-    locked: { SUI: bigint; DBUSDC: bigint; DEEP: bigint };
-    settled: { SUI: bigint; DBUSDC: bigint; DEEP: bigint };
-  }>;
+  loadManagerPortfolio?: (owner: string, manager: string) => Promise<ManagerPortfolio>;
+  loadDeepSuiPortfolio?: (owner: string, manager: string) => Promise<ManagerPortfolio>;
+  loadPnlMarks?: ReturnType<typeof createPortfolioPnlMarkReader>;
 };
 async function hasMatchingWalletSession(
   request: import('fastify').FastifyRequest,
@@ -67,6 +69,8 @@ export function registerPortfolio(
     loadPnlFills,
     loadWalletActivity,
     loadManagerPortfolio,
+    loadDeepSuiPortfolio,
+    loadPnlMarks,
     store,
     now = Date.now,
   }: PortfolioDependencies & { store?: DocumentStore; now?: () => number },
@@ -177,15 +181,25 @@ export function registerPortfolio(
       throw serviceError(401, 'Matching wallet session required');
     const loadFills = loadPnlFills ?? createPortfolioPnlFillReader();
     try {
-      const [portfolio, observed, prices, observedActivity] = await Promise.all([
+      const [portfolio, observed, prices, observedActivity, deepPortfolio] = await Promise.all([
         loadManagerPortfolio(query.address, query.manager),
         loadFills(query.manager),
         loadPortfolioPrices?.().catch(() => []) ?? Promise.resolve([]),
         loadWalletActivity?.(query.address, [query.manager]).catch(() => null) ??
           Promise.resolve(null),
+        loadDeepSuiPortfolio?.(query.address, query.manager).catch(() => null) ??
+          Promise.resolve(null),
       ]);
       if (portfolio.owner !== query.address || portfolio.managerId !== query.manager)
         throw new Error('Mismatched balance manager');
+      const assets = ['SUI', 'DBUSDC', 'DEEP'] as const;
+      const consistentDeepPortfolio =
+        deepPortfolio &&
+        deepPortfolio.owner === query.address &&
+        deepPortfolio.managerId === query.manager &&
+        assets.every((asset) => deepPortfolio.available[asset] === portfolio.available[asset])
+          ? deepPortfolio
+          : null;
       const stored = await store.update(
         'portfolio_pnl_ledger',
         query.address + ':' + query.manager,
@@ -261,14 +275,51 @@ export function registerPortfolio(
             }
           : undefined,
       });
+      const snapshotAt = now();
+      let scope = 'balance-manager:SUI_DBUSDC';
+      let result: typeof pnl & { realizedSeries?: { time: number; value: number }[] } = pnl;
+      if (consistentDeepPortfolio && loadPnlMarks) {
+        const { marks } = await loadPnlMarks([
+          ...new Set(stored.fills.map(({ time }) => time)),
+          snapshotAt,
+        ]);
+        const netBalances = {
+          SUI:
+            balances.SUI + consistentDeepPortfolio.locked.SUI + consistentDeepPortfolio.settled.SUI,
+          DBUSDC:
+            balances.DBUSDC +
+            consistentDeepPortfolio.locked.DBUSDC +
+            consistentDeepPortfolio.settled.DBUSDC,
+          DEEP:
+            balances.DEEP +
+            consistentDeepPortfolio.locked.DEEP +
+            consistentDeepPortfolio.settled.DEEP,
+        };
+        const cross = calculateCrossMarketPortfolioPnl({
+          fills: stored.fills,
+          balances: netBalances,
+          marks,
+          snapshotAt,
+          mayBeTruncated: stored.mayBeTruncated,
+          inventoryMovementUncertain: stored.activities.some(
+            (activity) =>
+              activity.kind === 'manager-transfer' &&
+              activity.managerId === query.manager &&
+              (BigInt(activity.deltas.SUI ?? '0') !== 0n ||
+                BigInt(activity.deltas.DEEP ?? '0') !== 0n),
+          ),
+        });
+        result = { ...cross, coverage: { ...pnl.coverage, ...cross.coverage } };
+        scope = 'balance-manager:spot';
+      }
       return portfolioPnlSchema.parse({
         owner: query.address,
         managerId: query.manager,
         network: 'testnet',
         quote: 'DBUSDC',
-        scope: 'balance-manager:SUI_DBUSDC',
-        updatedAt: now(),
-        ...pnl,
+        scope,
+        updatedAt: snapshotAt,
+        ...result,
       });
     } catch {
       throw serviceError(503, 'Portfolio PnL unavailable');

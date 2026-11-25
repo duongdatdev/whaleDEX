@@ -50,11 +50,19 @@ export const portfolioPnlSchema = z.object({
   managerId: z.string().regex(/^0x[a-f0-9]{64}$/),
   network: z.literal('testnet'),
   quote: z.literal('DBUSDC'),
-  scope: z.literal('balance-manager:SUI_DBUSDC'),
+  scope: z.enum(['balance-manager:SUI_DBUSDC', 'balance-manager:spot']),
   updatedAt: z.number().int().nonnegative(),
   realized: z.number().finite().nullable(),
   unrealized: z.number().finite().nullable(),
   currentValue: z.number().finite().nonnegative().nullable(),
+  realizedSeries: z
+    .array(
+      z.object({
+        time: z.number().int().nonnegative(),
+        value: z.number().finite(),
+      }),
+    )
+    .default([]),
   coverage: z.object({
     observedFills: z.number().int().nonnegative(),
     mayBeTruncated: z.boolean(),
@@ -66,7 +74,7 @@ export const portfolioPnlSchema = z.object({
     walletSwaps: z.number().int().nonnegative(),
     externalTransfers: z.number().int().nonnegative(),
     unclassifiedActivity: z.number().int().nonnegative(),
-    walletGasSuiRaw: z.string().regex(/^\d+$/),
+    walletGasSuiRaw: z.string().regex(/^-?\d+$/),
     unsupportedMarkets: z.array(z.string()),
     unknownBasisAssets: z.array(z.string()),
     unpricedFees: z.number().int().nonnegative(),
