@@ -7,6 +7,7 @@ import { accountManagersSchema, portfolioPnlSchema } from '@whaledex/shared';
 import { applicationRequest } from '../lib/application-client';
 import { LivePortfolio, formatRawAmount } from './live-portfolio';
 import styles from '../app/assets/portfolio.module.css';
+import { RealizedPnlHistory } from './realized-pnl-history';
 
 const sessionSchema = z.object({ address: z.string(), expiresAt: z.number().int().positive() });
 const challengeSchema = z.object({
@@ -145,6 +146,10 @@ export function PortfolioPnlPanel({ owner }: { owner: string }) {
         const ids = data.managers.map(({ id }) => id);
         setManagers(ids);
         setManager((current) => (ids.includes(current) ? current : (ids[0] ?? '')));
+        if (!ids.length) {
+          setPending(false);
+          setPnl(undefined);
+        }
         setError('');
       } catch {
         if (!controller.signal.aborted) setError('Không đọc được danh sách tài khoản DeepBook.');
@@ -157,8 +162,6 @@ export function PortfolioPnlPanel({ owner }: { owner: string }) {
   useEffect(() => {
     const controller = new AbortController();
     if (!manager) {
-      setPending(false);
-      setPnl(undefined);
       return () => controller.abort();
     }
     async function loadPnl() {
@@ -215,8 +218,9 @@ export function PortfolioPnlPanel({ owner }: { owner: string }) {
       {pnl && (
         <>
           <p>
-            Phạm vi: tài khoản đã chọn · SUI/DBUSDC · Testnet · {pnl.coverage.observedFills} fills
-            đã xác minh.
+            Phạm vi: tài khoản đã chọn ·{' '}
+            {pnl.scope === 'balance-manager:spot' ? 'SUI/DBUSDC và DEEP/SUI' : 'SUI/DBUSDC'} ·
+            Testnet · {pnl.coverage.observedFills} fills đã xác minh.
           </p>
           <dl>
             <div>
@@ -255,13 +259,11 @@ export function PortfolioPnlPanel({ owner }: { owner: string }) {
             chưa phân loại. Gas ví đã quan sát: {formatRawAmount(pnl.coverage.walletGasSuiRaw, 9)}{' '}
             SUI.
           </p>
-          {!!pnl.coverage.reasons.length && (
-            <ul aria-label="Giới hạn dữ liệu PnL">
-              {pnl.coverage.reasons.map((reason) => (
-                <li key={reason}>{reason}</li>
-              ))}
-            </ul>
-          )}
+          <RealizedPnlHistory
+            series={pnl.realizedSeries}
+            reasons={pnl.coverage.reasons}
+            now={pnl.updatedAt}
+          />
         </>
       )}
     </section>

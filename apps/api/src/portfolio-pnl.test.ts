@@ -138,7 +138,7 @@ it('uses raw OrderFilled event quantities and fees rather than indexer floats', 
             {
               event_digest: 'event-1',
               digest: transactionDigest,
-              timestamp: 1_999_999_999_000,
+              timestamp: 1_999_999_998_790,
               price: 1,
               base_volume: 1,
               quote_volume: 1,
@@ -188,6 +188,44 @@ it('uses raw OrderFilled event quantities and fees rather than indexer floats', 
     quoteRaw: '707048',
     feeRaw: '250000',
     feeAsset: 'DEEP',
+    time: 1_999_999_999_000,
   });
   expect(calls).toHaveLength(4);
+});
+
+it('skips self-matches and marks the observed ledger partial', async () => {
+  const manager = '0x' + 'a'.repeat(64);
+  const read = vi.fn(async (input: unknown) => {
+    const url = new URL(String(input));
+    return Response.json(
+      url.pathname.endsWith('SUI_DBUSDC')
+        ? [
+            {
+              event_digest: 'self-fill',
+              digest: 'A'.repeat(44),
+              timestamp: 1_999_999_999_000,
+              price: 1,
+              base_volume: 1,
+              quote_volume: 1,
+              taker_is_bid: true,
+              maker_balance_manager_id: manager,
+              taker_balance_manager_id: manager,
+              maker_order_id: '12',
+              taker_order_id: '13',
+            },
+          ]
+        : [],
+    );
+  });
+  const reader = createPortfolioPnlFillReader(
+    read as typeof fetch,
+    () => 2_000_000_000_000,
+    async () => {
+      throw new Error('Self-match should not request transaction data');
+    },
+  );
+  const result = await reader(manager);
+  expect(result.fills).toEqual([]);
+  expect(result.skippedSelfMatches).toBe(1);
+  expect(result.mayBeTruncated).toBe(true);
 });

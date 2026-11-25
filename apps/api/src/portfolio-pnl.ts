@@ -120,16 +120,19 @@ export function createPortfolioPnlFillReader(
         const unique = new Map<string, PnlFill>();
         const consumedEvents = new Map<string, Set<number>>();
         let unmatchedEvents = 0;
+        let skippedSelfMatches = 0;
         for (const fill of records) {
-          const role: 'maker' | 'taker' | null =
-            fill.maker_balance_manager_id === manager
-              ? 'maker'
-              : fill.taker_balance_manager_id === manager
-                ? 'taker'
-                : null;
+          const isMaker = fill.maker_balance_manager_id === manager;
+          const isTaker = fill.taker_balance_manager_id === manager;
+          if (isMaker && isTaker) {
+            skippedSelfMatches++;
+            continue;
+          }
+          const role: 'maker' | 'taker' | null = isMaker ? 'maker' : isTaker ? 'taker' : null;
           if (!role) continue;
-          const time = fill.timestamp < 1_000_000_000_000 ? fill.timestamp * 1000 : fill.timestamp;
-          if (time > now() || time < now() - 365 * 86400000) continue;
+          const indexedTime =
+            fill.timestamp < 1_000_000_000_000 ? fill.timestamp * 1000 : fill.timestamp;
+          if (indexedTime > now() || indexedTime < now() - 365 * 86400000) continue;
           const events = transactions.get(fill.digest) ?? [];
           const consumed = consumedEvents.get(fill.digest) ?? new Set<number>();
           consumedEvents.set(fill.digest, consumed);
@@ -145,7 +148,7 @@ export function createPortfolioPnlFillReader(
               item.taker_order_id === fill.taker_order_id &&
               item.maker_balance_manager_id === fill.maker_balance_manager_id &&
               item.taker_balance_manager_id === fill.taker_balance_manager_id &&
-              Math.abs(eventTime - time) < 1000
+              Math.abs(eventTime - indexedTime) < 1000
             );
           });
           if (eventIndex < 0) {
@@ -154,6 +157,9 @@ export function createPortfolioPnlFillReader(
           }
           consumed.add(eventIndex);
           const exact = events[eventIndex]!.json;
+          const rawEventTime = Number(exact.timestamp);
+          const time = rawEventTime < 1_000_000_000_000 ? rawEventTime * 1000 : rawEventTime;
+          if (time > now() || time < now() - 365 * 86400000) continue;
           const feeIsDeep = role === 'maker' ? exact.maker_fee_is_deep : exact.taker_fee_is_deep;
           const side = (role === 'taker' ? exact.taker_is_bid : !exact.taker_is_bid)
             ? 'buy'
@@ -178,7 +184,9 @@ export function createPortfolioPnlFillReader(
           mayBeTruncated:
             roleRows.some((rows) => rows.length >= 100) ||
             unavailableTransactions > 0 ||
-            unmatchedEvents > 0,
+            unmatchedEvents > 0 ||
+            skippedSelfMatches > 0,
+          skippedSelfMatches,
         };
       }),
     );
@@ -187,6 +195,7 @@ export function createPortfolioPnlFillReader(
         ...new Map(responses.flatMap((item) => item.fills).map((fill) => [fill.id, fill])).values(),
       ].sort((a, b) => a.time - b.time || a.id.localeCompare(b.id)),
       mayBeTruncated: responses.some((item) => item.mayBeTruncated),
+      skippedSelfMatches: responses.reduce((total, item) => total + item.skippedSelfMatches, 0),
     };
   };
 }
