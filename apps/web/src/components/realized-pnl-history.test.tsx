@@ -21,6 +21,8 @@ it('subtracts the last pre-window cumulative value and offers 24 hour, 7 day, an
   expect(container.querySelector('time')?.getAttribute('dateTime')).toBe(
     new Date(now - 2 * 86400000).toISOString(),
   );
+  const firstPoint = container.querySelector('polyline')?.getAttribute('points')?.split(' ')[0];
+  expect(Number(firstPoint?.split(',')[0])).toBeCloseTo(12 + (5 / 7) * 576);
   expect(screen.getByText('2')).toBeInTheDocument();
   expect(screen.getByText('3')).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Khoảng thời gian PnL đã thực hiện'), {

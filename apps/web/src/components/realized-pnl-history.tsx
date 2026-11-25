@@ -15,23 +15,24 @@ export function RealizedPnlHistory({
   now: number;
 }) {
   const [days, setDays] = useState(7);
+  const windowMs = days * 86_400_000;
+  const cutoff = now - windowMs;
   const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 6 });
   const points = useMemo(() => {
     const ordered = [...series].sort((a, b) => a.time - b.time);
-    const cutoff = now - days * 86400000;
     const baseline = ordered.filter(({ time }) => time < cutoff).at(-1)?.value;
     return ordered
       .filter(({ time }) => time >= cutoff && time <= now)
       .map((point) => ({ ...point, value: point.value - (baseline ?? 0) }));
-  }, [days, now, series]);
+  }, [cutoff, now, series]);
   const values = points.map(({ value }) => value);
   const low = Math.min(0, ...values);
   const high = Math.max(0, ...values);
   const span = high - low || 1;
   const coordinates = points
     .map(
-      (point, index) =>
-        `${12 + (index * 576) / Math.max(points.length - 1, 1)},${145 - ((point.value - low) * 120) / span}`,
+      (point) =>
+        `${12 + ((point.time - cutoff) * 576) / windowMs},${145 - ((point.value - low) * 120) / span}`,
     )
     .join(' ');
   return (
@@ -72,7 +73,7 @@ export function RealizedPnlHistory({
             : 'Chưa có fill đã thực hiện trong khoảng thời gian này.'}
         </p>
       )}
-      {points.length > 0 && !series.some(({ time }) => time < now - days * 86400000) && (
+      {points.length > 0 && !series.some(({ time }) => time < cutoff) && (
         <p>Chưa có mốc trước kỳ; biểu đồ bắt đầu từ lũy kế của fill quan sát đầu tiên.</p>
       )}
       <p>
