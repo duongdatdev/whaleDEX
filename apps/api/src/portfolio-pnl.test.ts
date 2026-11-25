@@ -96,6 +96,34 @@ it('applies a non-DEEP sell fee in the base token to FIFO inventory exactly', ()
   expect(pnl.unrealized).toBeCloseTo((999000000 / 1e9) * 12 - 9.99);
 });
 
+it('keeps manager transfers and unclassified wallet activity visible as coverage gaps', () => {
+  const pnl = calculatePortfolioPnl({
+    fills: [fill({ baseRaw: '1000000000', quoteRaw: '10000000' })],
+    balances: { SUI: 1000000000n, DBUSDC: 0n, DEEP: 0n },
+    suiPrice: 12,
+    mayBeTruncated: false,
+    activity: {
+      available: true,
+      mayBeTruncated: true,
+      observedActivity: 3,
+      managerTransfers: [{ deltas: { SUI: '-100000000' } }],
+      walletSwaps: 0,
+      externalTransfers: 0,
+      unclassifiedActivity: 1,
+      walletGasSuiRaw: '0',
+    },
+  });
+  expect(pnl.realized).toBeNull();
+  expect(pnl.coverage).toMatchObject({
+    activityAvailable: true,
+    activityMayBeTruncated: true,
+    observedActivity: 3,
+    managerTransfers: 1,
+    unclassifiedActivity: 1,
+  });
+  expect(pnl.coverage.reasons).toContain('A manager SUI transfer has no observed FIFO basis.');
+});
+
 it('uses raw OrderFilled event quantities and fees rather than indexer floats', async () => {
   const manager = '0x' + 'a'.repeat(64);
   const transactionDigest = 'A'.repeat(44);
@@ -127,8 +155,9 @@ it('uses raw OrderFilled event quantities and fees rather than indexer floats', 
   const loadTransaction = async () => ({
     Transaction: {
       events: [
+        { eventType: '0x0::balance_manager::Deposit', json: { amount: '1' } },
         {
-          type: '0x0::order_info::OrderFilled',
+          eventType: '0x0::order_info::OrderFilled',
           json: {
             pool_id: eventPool,
             maker_order_id: '12',

@@ -15,12 +15,17 @@ import {
   createPortfolioPnlFillReader,
   type PnlFill,
 } from './portfolio-pnl.js';
+import type { WalletActivity } from './portfolio-wallet-activity.js';
 
 export type PortfolioPrice = { symbol: string; price: number; asOf: number };
 export type PortfolioDependencies = {
   loadPortfolio?: (owner: string) => Promise<PortfolioWallet>;
   loadPortfolioPrices?: () => Promise<PortfolioPrice[]>;
   loadPnlFills?: (manager: string) => Promise<{ fills: PnlFill[]; mayBeTruncated: boolean }>;
+  loadWalletActivity?: (
+    owner: string,
+    managerIds: readonly string[],
+  ) => Promise<{ transactions: WalletActivity[]; mayBeTruncated: boolean }>;
   loadManagerPortfolio?: (
     owner: string,
     manager: string,
@@ -60,6 +65,7 @@ export function registerPortfolio(
     loadPortfolio,
     loadPortfolioPrices,
     loadPnlFills,
+    loadWalletActivity,
     loadManagerPortfolio,
     store,
     now = Date.now,
@@ -171,24 +177,42 @@ export function registerPortfolio(
       throw serviceError(401, 'Matching wallet session required');
     const loadFills = loadPnlFills ?? createPortfolioPnlFillReader();
     try {
-      const [portfolio, observed, prices] = await Promise.all([
+      const [portfolio, observed, prices, observedActivity] = await Promise.all([
         loadManagerPortfolio(query.address, query.manager),
         loadFills(query.manager),
         loadPortfolioPrices?.().catch(() => []) ?? Promise.resolve([]),
+        loadWalletActivity?.(query.address, [query.manager]).catch(() => null) ??
+          Promise.resolve(null),
       ]);
       if (portfolio.owner !== query.address || portfolio.managerId !== query.manager)
         throw new Error('Mismatched balance manager');
       const stored = await store.update(
         'portfolio_pnl_ledger',
         query.address + ':' + query.manager,
-        { fills: [] as PnlFill[], mayBeTruncated: false },
+        {
+          fills: [] as PnlFill[],
+          mayBeTruncated: false,
+          activities: [] as WalletActivity[],
+          activityMayBeTruncated: false,
+        },
         (state) => {
+          state.activities ??= [];
+          state.activityMayBeTruncated ??= false;
           const merged = new Map(state.fills.map((fill) => [fill.id, fill]));
           for (const fill of observed.fills) merged.set(fill.id, fill);
           state.fills = [...merged.values()].sort(
             (a, b) => a.time - b.time || a.id.localeCompare(b.id),
           );
           state.mayBeTruncated ||= observed.mayBeTruncated;
+          if (observedActivity) {
+            const activities = new Map(state.activities.map((item) => [item.digest, item]));
+            for (const activity of observedActivity.transactions)
+              activities.set(activity.digest, activity);
+            state.activities = [...activities.values()]
+              .sort((a, b) => a.time - b.time || a.digest.localeCompare(b.digest))
+              .slice(-730);
+            state.activityMayBeTruncated ||= observedActivity.mayBeTruncated;
+          }
           return structuredClone(state);
         },
       );
@@ -210,6 +234,32 @@ export function registerPortfolio(
         balances,
         suiPrice,
         mayBeTruncated: stored.mayBeTruncated,
+        activity: observedActivity
+          ? {
+              available: true,
+              mayBeTruncated: stored.activityMayBeTruncated,
+              observedActivity: stored.activities.length,
+              managerTransfers: stored.activities.filter(
+                (transaction) =>
+                  transaction.kind === 'manager-transfer' &&
+                  transaction.managerId === query.manager,
+              ),
+              walletSwaps: stored.activities.filter((transaction) => transaction.kind === 'swap')
+                .length,
+              externalTransfers: stored.activities.filter(
+                (transaction) => transaction.kind === 'external-transfer',
+              ).length,
+              unclassifiedActivity: stored.activities.filter(
+                (transaction) => transaction.kind === 'unclassified',
+              ).length,
+              walletGasSuiRaw: String(
+                stored.activities.reduce(
+                  (total, activity) => total + BigInt(activity.gasSuiRaw),
+                  0n,
+                ),
+              ),
+            }
+          : undefined,
       });
       return portfolioPnlSchema.parse({
         owner: query.address,
