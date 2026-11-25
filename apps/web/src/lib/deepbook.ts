@@ -11,11 +11,11 @@ export type MarketId = z.infer<typeof marketIdSchema>;
 
 export const MARKETS = {
   SUI_DBUSDC: {
-  key: 'SUI_DBUSDC',
-  pool: testnetPools.SUI_DBUSDC!.address,
-  base: { symbol: 'SUI', type: testnetCoins.SUI!.type, decimals: 9 },
-  quote: { symbol: 'DBUSDC', type: testnetCoins.DBUSDC!.type, decimals: 6 },
-  fee: { symbol: 'DEEP', type: testnetCoins.DEEP!.type, decimals: 6 },
+    key: 'SUI_DBUSDC',
+    pool: testnetPools.SUI_DBUSDC!.address,
+    base: { symbol: 'SUI', type: testnetCoins.SUI!.type, decimals: 9 },
+    quote: { symbol: 'DBUSDC', type: testnetCoins.DBUSDC!.type, decimals: 6 },
+    fee: { symbol: 'DEEP', type: testnetCoins.DEEP!.type, decimals: 6 },
   },
   DEEP_SUI: {
     key: 'DEEP_SUI',

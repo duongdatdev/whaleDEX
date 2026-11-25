@@ -15,7 +15,9 @@ export default function TradePage() {
       <main id="main-content" className={`container app-page trade-page ${styles.terminal}`}>
         <div className="pair-header">
           <div>
-            <h1>{market.base.symbol} <span>/</span> {market.quote.symbol}</h1>
+            <h1>
+              {market.base.symbol} <span>/</span> {market.quote.symbol}
+            </h1>
             <p>Spot trên DeepBookV3</p>
           </div>
           <nav className="section-nav" aria-label="Khu vực giao dịch">

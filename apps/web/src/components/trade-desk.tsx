@@ -538,11 +538,16 @@ export function TradeDesk({
               <dl className="ticket-summary">
                 <div>
                   <dt>Khớp trong giao dịch này</dt>
-                  <dd>{tracker.fillReceipt.base} {receiptMarket.base.symbol}</dd>
+                  <dd>
+                    {tracker.fillReceipt.base} {receiptMarket.base.symbol}
+                  </dd>
                 </div>
                 <div>
                   <dt>Giá trung bình</dt>
-                  <dd>{tracker.fillReceipt.average} {receiptMarket.quote.symbol}/{receiptMarket.base.symbol}</dd>
+                  <dd>
+                    {tracker.fillReceipt.average} {receiptMarket.quote.symbol}/
+                    {receiptMarket.base.symbol}
+                  </dd>
                 </div>
                 <div>
                   <dt>Số lần khớp</dt>
@@ -606,7 +611,11 @@ export function TradeDesk({
           {view === 'terminal' && <summary>Sổ lệnh</summary>}
           <div className={view === 'terminal' ? 'terminal-market-content' : undefined}>
             <div className="row">
-              <h2 id="market-heading">{view === 'terminal' ? 'Sổ lệnh' : `${marketDefinition.base.symbol} / ${marketDefinition.quote.symbol}`}</h2>
+              <h2 id="market-heading">
+                {view === 'terminal'
+                  ? 'Sổ lệnh'
+                  : `${marketDefinition.base.symbol} / ${marketDefinition.quote.symbol}`}
+              </h2>
               {view === 'terminal' && onMarketChange && (
                 <label className="trade-pair-picker">
                   Cặp giao dịch
@@ -715,8 +724,8 @@ export function TradeDesk({
                     </div>
                   )}
                   <p>
-                    Lot size: {market.params.lotSize} {marketDefinition.base.symbol} · Minimum size: {market.params.minSize}{' '}
-                    {marketDefinition.base.symbol}
+                    Lot size: {market.params.lotSize} {marketDefinition.base.symbol} · Minimum size:{' '}
+                    {market.params.minSize} {marketDefinition.base.symbol}
                   </p>
                 </>
               )}
@@ -755,7 +764,9 @@ export function TradeDesk({
             <section className="panel">
               <h2>Thị trường Spot</h2>
               <div className="spot-market-row">
-                <strong>{marketDefinition.base.symbol} / {marketDefinition.quote.symbol}</strong>
+                <strong>
+                  {marketDefinition.base.symbol} / {marketDefinition.quote.symbol}
+                </strong>
                 <span>Testnet</span>
               </div>
               <dl className="ticket-summary">
