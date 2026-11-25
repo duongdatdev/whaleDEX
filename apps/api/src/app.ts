@@ -1,3 +1,8 @@
+import {
+  registerTransactionRoutes,
+  createTransactionReader,
+  type TransactionReader,
+} from './transactions/routes.js';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import {
   registerAccountRoutes,
@@ -28,7 +33,11 @@ export function buildApp(
   network: { defaultNetwork: SuiNetworkName; grpcUrl?: string; timeoutMs?: number } = {
     defaultNetwork: DEFAULT_SUI_NETWORK,
   },
-  dependencies: { accountReader?: AccountReader; checkSui?: () => Promise<SuiReadiness> } = {},
+  dependencies: {
+    transactionReader?: TransactionReader;
+    accountReader?: AccountReader;
+    checkSui?: () => Promise<SuiReadiness>;
+  } = {},
 ) {
   const defaultNetwork = suiNetworkNameSchema.parse(network.defaultNetwork);
   const checkSui =
@@ -64,6 +73,17 @@ export function buildApp(
     grpcUrl: network.grpcUrl,
     timeoutMs: network.timeoutMs,
   });
+  registerTransactionRoutes(
+    app,
+    dependencies.transactionReader ??
+      createTransactionReader(
+        new SuiGrpcClient({
+          network: connection.network,
+          baseUrl: connection.grpcUrl,
+          timeout: connection.timeoutMs,
+        }),
+      ),
+  );
   registerAccountRoutes(
     app,
     dependencies.accountReader ??
