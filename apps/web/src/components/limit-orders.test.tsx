@@ -98,8 +98,8 @@ beforeEach(() => {
     deepFee: 100n,
   });
 });
-function mount() {
-  return render(<LimitOrders tracker={tracker} now={Date.now()} version={0} />);
+function mount(marketId: 'SUI_DBUSDC' | 'DEEP_SUI' = 'SUI_DBUSDC') {
+  return render(<LimitOrders tracker={tracker} now={Date.now()} version={0} marketId={marketId} />);
 }
 it('reviews deposits before calling the wallet and invalidates review when inputs change', async () => {
   mount();
@@ -113,7 +113,7 @@ it('reviews deposits before calling the wallet and invalidates review when input
     manager,
     coin: 'SUI',
     amount: '1',
-  });
+  }, 'SUI_DBUSDC');
   fireEvent.change(screen.getByLabelText('Số lượng nạp/rút'), { target: { value: '0.5' } });
   expect(screen.queryByText('Xác nhận thao tác & ký')).not.toBeInTheDocument();
   fireEvent.click(screen.getByText('Xem lại nạp token'));
@@ -125,7 +125,7 @@ it('offers manager creation after a successful empty registry read', async () =>
   mount();
   fireEvent.click(await screen.findByText('Xem lại tạo tài khoản'));
   await screen.findByText('Xác nhận thao tác & ký');
-  expect(mocks.prepare).toHaveBeenCalledWith(client, mocks.account.address, { kind: 'create' });
+  expect(mocks.prepare).toHaveBeenCalledWith(client, mocks.account.address, { kind: 'create' }, 'SUI_DBUSDC');
   expect(tracker.execute).not.toHaveBeenCalled();
 });
 it('discards an in-flight review after the wallet connection changes', async () => {
@@ -166,7 +166,7 @@ it('reviews exact limit details and submits only after confirmation', async () =
     quantity: '1',
     postOnly: false,
     hours: 24,
-  });
+  }, 'SUI_DBUSDC');
   view.rerender(<LimitOrders tracker={tracker} now={Date.now() + 31000} version={0} />);
   expect(button).toBeDisabled();
   view.rerender(<LimitOrders tracker={tracker} now={Date.now()} version={0} />);
@@ -226,7 +226,7 @@ it('shows partial fills and reviews cancellation before signing', async () => {
   expect(await screen.findByText('Khớp một phần')).toBeInTheDocument();
   fireEvent.click(screen.getByLabelText(`Xem lại hủy lệnh ${order.id}`));
   await screen.findByLabelText('Xem lại hủy lệnh');
-  expect(mocks.cancel).toHaveBeenCalledWith(client, mocks.account.address, manager, order.id);
+  expect(mocks.cancel).toHaveBeenCalledWith(client, mocks.account.address, manager, order.id, 'SUI_DBUSDC');
   expect(tracker.execute).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('Giữ lệnh mở'));
   expect(screen.queryByText('Xác nhận hủy lệnh & ký')).not.toBeInTheDocument();

@@ -8,7 +8,7 @@ export function SpotFundingHint({
   canDeposit,
 }: {
   kind: FundingShortfall;
-  token: 'SUI' | 'DBUSDC';
+  token: 'SUI' | 'DBUSDC' | 'DEEP';
   canDeposit: boolean;
 }) {
   const coin = kind === 'fee' ? 'DEEP' : kind === 'gas' ? 'SUI' : token;

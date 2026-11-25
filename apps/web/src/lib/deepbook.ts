@@ -4,14 +4,30 @@ import type { SuiGrpcClient } from '@mysten/sui/grpc';
 import { Transaction } from '@mysten/sui/transactions';
 import { normalizeSuiAddress } from '@mysten/sui/utils';
 import { formatUnits, parseUnits } from './amounts';
+import type { marketIdSchema } from '@whaledex/shared';
+import type { z } from 'zod';
 
-export const MARKET = {
+export type MarketId = z.infer<typeof marketIdSchema>;
+
+export const MARKETS = {
+  SUI_DBUSDC: {
   key: 'SUI_DBUSDC',
   pool: testnetPools.SUI_DBUSDC!.address,
   base: { symbol: 'SUI', type: testnetCoins.SUI!.type, decimals: 9 },
   quote: { symbol: 'DBUSDC', type: testnetCoins.DBUSDC!.type, decimals: 6 },
   fee: { symbol: 'DEEP', type: testnetCoins.DEEP!.type, decimals: 6 },
+  },
+  DEEP_SUI: {
+    key: 'DEEP_SUI',
+    pool: testnetPools.DEEP_SUI!.address,
+    base: { symbol: 'DEEP', type: testnetCoins.DEEP!.type, decimals: 6 },
+    quote: { symbol: 'SUI', type: testnetCoins.SUI!.type, decimals: 9 },
+    fee: { symbol: 'DEEP', type: testnetCoins.DEEP!.type, decimals: 6 },
+  },
 } as const;
+export const MARKET = MARKETS.SUI_DBUSDC;
+export type MarketDefinition = (typeof MARKETS)[MarketId];
+export const getMarket = (id: MarketId): MarketDefinition => MARKETS[id];
 export type Side = 'sell' | 'buy';
 export const GAS_BUDGET = 100_000_000n;
 export const QUOTE_TTL = 30_000;
@@ -23,25 +39,25 @@ function adapter(client: SuiGrpcClient, owner = '0x1') {
   assertTestnet(client);
   return client.$extend(deepbook({ address: owner })).deepbook;
 }
-export async function verifyMarket(client: SuiGrpcClient) {
+export async function verifyMarket(client: SuiGrpcClient, market: MarketDefinition = MARKET) {
   const db = adapter(client);
   const [{ response }, pool] = await Promise.all([
     client.ledgerService.getServiceInfo({}),
-    db.getPoolIdByAssets(MARKET.base.type, MARKET.quote.type),
+    db.getPoolIdByAssets(market.base.type, market.quote.type),
   ]);
   if (
     response.chain !== 'testnet' ||
-    normalizeSuiAddress(pool) !== normalizeSuiAddress(MARKET.pool)
+    normalizeSuiAddress(pool) !== normalizeSuiAddress(market.pool)
   ) {
     throw new Error('Network hoặc pool không khớp allowlist Testnet.');
   }
   return db;
 }
-export async function readMarket(client: SuiGrpcClient) {
-  const db = await verifyMarket(client);
+export async function readMarket(client: SuiGrpcClient, market: MarketDefinition = MARKET) {
+  const db = await verifyMarket(client, market);
   const [book, params] = await Promise.all([
-    db.getLevel2TicksFromMid(MARKET.key, 8),
-    db.poolBookParams(MARKET.key),
+    db.getLevel2TicksFromMid(market.key, 8),
+    db.poolBookParams(market.key),
   ]);
   return { book, params, updatedAt: Date.now() };
 }
@@ -97,6 +113,7 @@ function formatFraction(value: Fraction, decimals: number) {
 export function estimatePriceImpact(
   quote: SwapQuote,
   market: MarketSnapshot,
+  marketDefinition: MarketDefinition = MARKET,
 ): PriceImpactEstimate | null {
   const bestBid = market.book.bid_prices[0];
   const bestAsk = market.book.ask_prices[0];
@@ -114,8 +131,8 @@ export function estimatePriceImpact(
   const baseAmount = quote.side === 'sell' ? inputSpent : quote.output;
   const quoteAmount = quote.side === 'sell' ? quote.output : inputSpent;
   const execution: Fraction = {
-    numerator: quoteAmount * 10n ** BigInt(MARKET.base.decimals),
-    denominator: baseAmount * 10n ** BigInt(MARKET.quote.decimals),
+    numerator: quoteAmount * 10n ** BigInt(marketDefinition.base.decimals),
+    denominator: baseAmount * 10n ** BigInt(marketDefinition.quote.decimals),
   };
   if (execution.denominator <= 0n) return null;
 

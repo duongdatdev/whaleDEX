@@ -1,10 +1,11 @@
-import { spotHistoryResponseSchema } from '@whaledex/shared';
+import { accountHistoryMarketSchema, spotHistoryResponseSchema } from '@whaledex/shared';
 import { managerId } from '../../../lib/spot-account-history';
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
   const manager = managerId.safeParse(query.get('manager'));
   const owner = managerId.safeParse(query.get('owner'));
-  if (!manager.success || !owner.success)
+  const market = accountHistoryMarketSchema.safeParse(query.get('market') ?? 'SUI_DBUSDC');
+  if (!manager.success || !owner.success || !market.success)
     return Response.json({ code: 'INVALID_ACCOUNT' }, { status: 400 });
   const base =
     (process.env.API_ORIGIN ?? 'http://127.0.0.1:3001') +
@@ -13,10 +14,13 @@ export async function GET(request: Request) {
     '/managers/' +
     manager.data;
   async function read(path: string) {
-    const response = await fetch(base + path, {
+    const response = await fetch(
+      base + path + (path.includes('?') ? '&' : '?') + `market=${market.data}`,
+      {
       cache: 'no-store',
       signal: AbortSignal.timeout(12000),
-    });
+      },
+    );
     if (!response.ok) throw new Error('History unavailable');
     return response.json();
   }

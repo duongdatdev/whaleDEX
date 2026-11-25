@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { SpotAccountHistoryPanel } from './spot-account-history';
+import type { MarketId } from '../lib/deepbook';
 
 const views = ['Lệnh mở', 'Lịch sử lệnh', 'Lịch sử khớp'] as const;
 
@@ -13,6 +14,7 @@ export function SpotActivity({
   manager,
   version = 0,
   id = 'open-orders',
+  marketId = 'SUI_DBUSDC',
 }: {
   children?: ReactNode;
   demo?: boolean;
@@ -21,6 +23,7 @@ export function SpotActivity({
   manager?: string;
   version?: number;
   id?: string;
+  marketId?: MarketId;
 }) {
   const [active, setActive] = useState<(typeof views)[number]>('Lệnh mở');
   return (
@@ -91,9 +94,10 @@ export function SpotActivity({
           </details>
         ) : manager && owner ? (
           <SpotAccountHistoryPanel
-            key={manager}
+            key={`${manager}:${marketId}`}
             owner={owner}
             manager={manager}
+            marketId={marketId}
             view={active}
             version={version}
           />
