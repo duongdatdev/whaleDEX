@@ -1,24 +1,17 @@
 'use client';
-import { accountWalletSchema } from '@whaledex/shared';
-import { readAccountApi } from '../lib/account-read-client';
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { SuiGrpcClient } from '@mysten/sui/grpc';
 import { formatUnits, parseUnits } from '../lib/amounts';
-import { GAS_BUDGET, MARKET, type Side, type SwapQuote } from '../lib/deepbook';
+import { GAS_BUDGET, getMarket, type MarketId, type Side, type SwapQuote } from '../lib/deepbook';
 import styles from './swap-balance-summary.module.css';
 
-type WalletBalances = {
-  SUI: bigint;
-  DBUSDC: bigint;
-  DEEP: bigint;
-};
 type BalanceSnapshot = {
   owner: string;
   network: string;
   requestKey: string;
-  balances?: WalletBalances;
+  balances?: Record<string, bigint>;
   error: boolean;
 };
 
@@ -29,6 +22,7 @@ export function SwapBalanceSummary({
   amount,
   refreshVersion,
   review,
+  marketId = 'SUI_DBUSDC',
 }: {
   client: SuiGrpcClient;
   owner?: string;
@@ -36,11 +30,13 @@ export function SwapBalanceSummary({
   amount: string;
   refreshVersion: number;
   review?: { quote: SwapQuote };
+  marketId?: MarketId;
 }) {
   const [snapshot, setSnapshot] = useState<BalanceSnapshot>();
   const [refresh, setRefresh] = useState(0);
-  const inputCoin = side === 'buy' ? MARKET.quote : MARKET.base;
-  const requestKey = `${refresh}:${refreshVersion}`;
+  const market = getMarket(marketId);
+  const inputCoin = side === 'buy' ? market.quote : market.base;
+  const requestKey = `${refresh}:${refreshVersion}:${marketId}`;
   const current =
     snapshot &&
     owner &&
@@ -59,46 +55,23 @@ export function SwapBalanceSummary({
 
   useEffect(() => {
     if (!owner || client.network !== 'testnet') return;
-
     let active = true;
-    readAccountApi(owner + '/balances', accountWalletSchema)
-      .then((data) => {
-        if (
-          data.owner !== owner ||
-          data.balances.some(
-            (row) =>
-              [MARKET.base, MARKET.quote, MARKET.fee].find((coin) => coin.symbol === row.symbol)
-                ?.type !== row.coinType,
-          )
-        )
-          throw new Error('Account mismatch');
-        return [MARKET.base, MARKET.quote, MARKET.fee].map((coin) => ({
-          balance: { balance: data.balances.find((row) => row.symbol === coin.symbol)!.raw },
-        })) as [
-          { balance: { balance: string } },
-          { balance: { balance: string } },
-          { balance: { balance: string } },
-        ];
-      })
-      .catch(() =>
-        Promise.all([
-          client.core.getBalance({ owner }),
-          client.core.getBalance({ owner, coinType: MARKET.quote.type }),
-          client.core.getBalance({ owner, coinType: MARKET.fee.type }),
-        ]),
-      )
-      .then(([sui, dbusdc, deep]) => {
+    const coins = [market.base, market.quote, market.fee, getMarket('SUI_DBUSDC').base];
+    const uniqueCoins = [...new Map(coins.map((coin) => [coin.type, coin])).values()];
+    Promise.all(
+      uniqueCoins.map(async (coin) => {
+        const result = await client.core.getBalance({ owner, coinType: coin.type });
+        return [coin.type, BigInt(result.balance.balance)] as const;
+      }),
+    )
+      .then((entries) => {
         if (active) {
           setSnapshot({
             owner,
             network: client.network,
             requestKey,
             error: false,
-            balances: {
-              SUI: BigInt(sui.balance.balance),
-              DBUSDC: BigInt(dbusdc.balance.balance),
-              DEEP: BigInt(deep.balance.balance),
-            },
+            balances: Object.fromEntries(entries),
           });
         }
       })
@@ -108,10 +81,17 @@ export function SwapBalanceSummary({
     return () => {
       active = false;
     };
-  }, [client, owner, requestKey]);
+  }, [client, market, owner, requestKey]);
 
-  const inputBalance = current?.[inputCoin.symbol];
-  const reviewed = review?.quote.owner === owner ? review : undefined;
+  const inputBalance = current?.[inputCoin.type];
+  const suiCoin = getMarket('SUI_DBUSDC').base;
+  const deepCoin = market.fee;
+  const suiBalance = current?.[suiCoin.type];
+  const deepBalance = current?.[deepCoin.type];
+  const reviewed =
+    review && review.quote.owner === owner && review.quote.marketId === marketId
+      ? review
+      : undefined;
   let amountIn = 0n;
   try {
     if (amount) amountIn = parseUnits(amount, inputCoin.decimals);
@@ -119,11 +99,15 @@ export function SwapBalanceSummary({
     amountIn = 0n;
   }
   const inputRequired = reviewed?.quote.amount ?? amountIn;
+  const deepRequired = reviewed?.quote.deepFee ?? 0n;
   const inputGap = inputBalance !== undefined && !!inputRequired && inputRequired > inputBalance;
   const gasGap =
-    current !== undefined &&
-    current.SUI < GAS_BUDGET + (side === 'sell' ? (reviewed?.quote.amount ?? amountIn) : 0n);
-  const deepGap = reviewed && current && reviewed.quote.deepFee > current.DEEP;
+    suiBalance !== undefined &&
+    suiBalance < GAS_BUDGET + (inputCoin.type === suiCoin.type ? inputRequired : 0n);
+  const deepGap =
+    deepBalance !== undefined && inputCoin.type === deepCoin.type
+      ? deepBalance < inputRequired + deepRequired
+      : deepBalance !== undefined && deepBalance < deepRequired;
 
   return (
     <section className={styles.summary} aria-label="Số dư cần cho giao dịch" aria-live="polite">
@@ -135,10 +119,10 @@ export function SwapBalanceSummary({
                 Số dư {inputCoin.symbol}: {formatUnits(inputBalance ?? 0n, inputCoin.decimals)}
               </span>
               <span>
-                SUI khả dụng cho input và gas: {formatUnits(current.SUI, MARKET.base.decimals)}
+                SUI cho gas: {formatUnits(suiBalance ?? 0n, suiCoin.decimals)} (dự phòng{' '}
+                {formatUnits(GAS_BUDGET, suiCoin.decimals)})
               </span>
-              <span>Gas dự phòng: {formatUnits(GAS_BUDGET, MARKET.base.decimals)} SUI</span>
-              <span>Phí DEEP: {formatUnits(current.DEEP, MARKET.fee.decimals)}</span>
+              <span>DEEP: {formatUnits(deepBalance ?? 0n, deepCoin.decimals)}</span>
             </div>
             {inputGap && (
               <p role="alert">
@@ -154,12 +138,6 @@ export function SwapBalanceSummary({
                 </a>
               </p>
             )}
-            {current.DEEP === 0n && !reviewed && (
-              <p role="status">
-                Số dư DEEP đang bằng 0.{' '}
-                <Link href="/help#get-testnet-tokens">Xem cách yêu cầu DEEP Testnet.</Link>
-              </p>
-            )}
             {deepGap && (
               <p role="alert">
                 Thiếu DEEP để trả phí giao dịch.{' '}
@@ -167,7 +145,7 @@ export function SwapBalanceSummary({
               </p>
             )}
             <p className={styles.links}>
-              <Link href="/help#get-testnet-tokens">Cách nhận SUI, DBUSDC và DEEP</Link>
+              <Link href="/help#get-testnet-tokens">Cách nhận SUI, token giao dịch và DEEP</Link>
             </p>
           </>
         ) : error ? (

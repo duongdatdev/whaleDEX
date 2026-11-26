@@ -22,6 +22,7 @@ import {
   assertTestnet,
   GAS_BUDGET,
   getMarket,
+  MARKETS,
   MARKET,
   QUOTE_TTL,
   verifyMarket,
@@ -31,8 +32,20 @@ import {
 const PACKAGE = testnetPackageIds.DEEPBOOK_PACKAGE_ID;
 const MANAGER_KEY = 'trading';
 export const TRADING_COINS = [MARKET.base, MARKET.quote, MARKET.fee];
-export type TradingCoin = (typeof TRADING_COINS)[number]['symbol'];
-const ZERO_BALANCES = { SUI: 0n, DBUSDC: 0n, DEEP: 0n };
+const ALL_TRADING_COINS = [
+  ...new Map(
+    Object.values(MARKETS).flatMap((market) =>
+      [market.base, market.quote, market.fee].map((coin) => [coin.symbol, coin] as const),
+    ),
+  ).values(),
+];
+export type TradingCoin = (typeof ALL_TRADING_COINS)[number]['symbol'];
+export function getTradingCoins(marketId: MarketId = 'SUI_DBUSDC') {
+  const market = getMarket(marketId);
+  return [
+    ...new Map([market.base, market.quote, market.fee].map((coin) => [coin.symbol, coin])).values(),
+  ];
+}
 
 function adapter(client: SuiGrpcClient, owner: string, manager?: string) {
   assertTestnet(client);
@@ -90,6 +103,7 @@ export async function readTradingAccount(
 ) {
   assertTestnet(client);
   const market = getMarket(marketId);
+  const coins = getTradingCoins(marketId);
   try {
     const [wallet, portfolio] = await Promise.all([
       readAccountApi(normalizeSuiAddress(owner) + '/balances', accountWalletSchema),
@@ -107,21 +121,27 @@ export async function readTradingAccount(
       portfolio.owner !== normalizeSuiAddress(owner) ||
       portfolio.managerId !== normalizeSuiAddress(manager) ||
       wallet.balances.some(
-        (row) => TRADING_COINS.find((coin) => coin.symbol === row.symbol)?.type !== row.coinType,
+        (row) =>
+          ALL_TRADING_COINS.find((coin) => coin.symbol === row.symbol)?.type !== row.coinType,
       )
     )
       throw new Error('Account mismatch');
-    const convert = (values: typeof portfolio.available) => ({
-      SUI: BigInt(values.SUI),
-      DBUSDC: BigInt(values.DBUSDC),
-      DEEP: BigInt(values.DEEP),
-    });
+    const convert = (values: typeof portfolio.available) =>
+      Object.fromEntries(
+        coins.map((coin) => {
+          const value = values[coin.symbol as keyof typeof values];
+          if (value === undefined) throw new Error(`Missing ${coin.symbol} portfolio balance`);
+          return [coin.symbol, BigInt(value)];
+        }),
+      ) as Record<TradingCoin, bigint>;
     return {
       owner,
       manager,
-      wallet: TRADING_COINS.map((coin) =>
-        BigInt(wallet.balances.find((row) => row.symbol === coin.symbol)!.raw),
-      ),
+      wallet: coins.map((coin) => {
+        const balance = wallet.balances.find((row) => row.symbol === coin.symbol);
+        if (!balance) throw new Error(`Missing ${coin.symbol} wallet balance`);
+        return BigInt(balance.raw);
+      }),
       available: convert(portfolio.available),
       locked: convert(portfolio.locked),
       settled: convert(portfolio.settled),
@@ -134,7 +154,7 @@ export async function readTradingAccount(
   await verifyMarket(client, market);
   const db = await verifyManager(client, owner, manager);
   const wallet = await Promise.all(
-    TRADING_COINS.map(async (coin) => {
+    coins.map(async (coin) => {
       const result = await client.core.getBalance({ owner, coinType: coin.type });
       return BigInt(result.balance.balance);
     }),
@@ -142,26 +162,39 @@ export async function readTradingAccount(
   const exists = await db.accountExists(market.key, MANAGER_KEY);
   const tx = new Transaction();
   tx.setSender(owner);
-  TRADING_COINS.forEach((coin) =>
-    tx.add(db.balanceManager.checkManagerBalance(MANAGER_KEY, coin.symbol)),
-  );
+  coins.forEach((coin) => tx.add(db.balanceManager.checkManagerBalance(MANAGER_KEY, coin.symbol)));
   if (exists) {
     tx.add(db.deepBook.lockedBalance(market.key, MANAGER_KEY));
     tx.add(db.deepBook.account(market.key, MANAGER_KEY));
   }
   const values = await simulateReads(client, tx);
-  const available = { ...ZERO_BALANCES };
-  const locked = { ...ZERO_BALANCES };
-  const settled = { ...ZERO_BALANCES };
-  const account = exists ? Account.parse(values[4]!.returnValues[0]!.bcs) : undefined;
-  TRADING_COINS.forEach((coin, index) => {
+  const available: Record<string, bigint> = Object.fromEntries(
+    coins.map(({ symbol }) => [symbol, 0n]),
+  );
+  const locked: Record<string, bigint> = Object.fromEntries(
+    coins.map(({ symbol }) => [symbol, 0n]),
+  );
+  const settled: Record<string, bigint> = Object.fromEntries(
+    coins.map(({ symbol }) => [symbol, 0n]),
+  );
+  const account = exists
+    ? Account.parse(values[coins.length + 1]!.returnValues[0]!.bcs)
+    : undefined;
+  coins.forEach((coin, index) => {
     available[coin.symbol] = BigInt(bcs.U64.parse(values[index]!.returnValues[0]!.bcs));
-    if (exists) locked[coin.symbol] = BigInt(bcs.U64.parse(values[3]!.returnValues[index]!.bcs));
-    if (account)
-      settled[coin.symbol] = BigInt(
-        account.settled_balances[(['base', 'quote', 'deep'] as const)[index]!],
-      );
   });
+  if (exists) {
+    const poolCoins = [market.base, market.quote, market.fee];
+    poolCoins.forEach((coin, index) => {
+      locked[coin.symbol] =
+        (locked[coin.symbol] ?? 0n) +
+        BigInt(bcs.U64.parse(values[coins.length]!.returnValues[index]!.bcs));
+      if (account)
+        settled[coin.symbol] =
+          (settled[coin.symbol] ?? 0n) +
+          BigInt(account.settled_balances[(['base', 'quote', 'deep'] as const)[index]!]);
+    });
+  }
   return { owner, manager, wallet, available, locked, settled, exists, updatedAt: Date.now() };
 }
 export type TradingAccount = Awaited<ReturnType<typeof readTradingAccount>>;
@@ -178,6 +211,7 @@ export function buildAccountAction(
   marketId: MarketId = 'SUI_DBUSDC',
 ) {
   const market = getMarket(marketId);
+  const coins = getTradingCoins(marketId);
   const db = adapter(client, owner, action.kind === 'create' ? undefined : action.manager);
   const tx = new Transaction();
   tx.setSender(owner);
@@ -190,7 +224,7 @@ export function buildAccountAction(
     });
     tx.add(db.balanceManager.shareBalanceManager(manager));
   } else {
-    const coin = TRADING_COINS.find((coin) => coin.symbol === action.coin);
+    const coin = coins.find((coin) => coin.symbol === action.coin);
     if (!coin) throw new Error('Coin không thuộc allowlist.');
     const amount = parseUnits(action.amount, coin.decimals);
     if (action.kind === 'deposit') {
@@ -366,6 +400,7 @@ export async function prepareLimitOrder(
   marketId: MarketId = 'SUI_DBUSDC',
 ) {
   const market = getMarket(marketId);
+  const coins = getTradingCoins(marketId);
   const immediate = 'slippageBps' in input;
   const account = await readTradingAccount(client, owner, manager, marketId);
   const db = adapter(client, owner, manager);
@@ -431,21 +466,23 @@ export async function prepareLimitOrder(
       ? (replacedOrder.price * replacedOrder.remaining + 999999999n) / 1000000000n
       : replacedOrder.remaining
     : 0n;
+  const required = buying ? quoteAmount : quantity;
   const inputBalance =
     account.available[inputCoin] + (replacedOrder?.side === input.side ? released : 0n);
-  const required = buying ? quoteAmount : quantity;
-  if (inputBalance < required)
+  const combinedInputRequirement = required + (inputSymbol === market.fee.symbol ? deepFee : 0n);
+  if (inputBalance < combinedInputRequirement)
     throw new OrderFundingError(
       'Thiếu tiền khả dụng trong BalanceManager. Nạp token hoặc rút phần đã quyết toán trước.',
       'input',
-      (account.wallet[TRADING_COINS.findIndex((coin) => coin.symbol === inputSymbol)] ?? 0n) >=
-        required - inputBalance,
+      (account.wallet[coins.findIndex((coin) => coin.symbol === inputSymbol)] ?? 0n) >=
+        combinedInputRequirement - inputBalance,
     );
-  if (account.available.DEEP < deepFee)
+  if (inputSymbol !== market.fee.symbol && account.available[market.fee.symbol] < deepFee)
     throw new OrderFundingError(
       'Thiếu DEEP trong BalanceManager để dự phòng phí. Nạp thêm DEEP.',
       'fee',
-      account.wallet[2]! >= deepFee - account.available.DEEP,
+      account.wallet[coins.findIndex((coin) => coin.symbol === market.fee.symbol)]! >=
+        deepFee - account.available[market.fee.symbol],
     );
   const intent: LimitOrderIntent = {
     marketId,
@@ -616,11 +653,12 @@ export async function prepareAccountAction(
   if (action.kind !== 'create') {
     const account = await readTradingAccount(client, owner, action.manager, marketId);
     exists = account.exists;
-    const coin = TRADING_COINS.find((coin) => coin.symbol === action.coin);
+    const coin = getTradingCoins(marketId).find((coin) => coin.symbol === action.coin);
     if (!coin) throw new Error('Coin không thuộc allowlist.');
     const amount = parseUnits(action.amount, coin.decimals);
     if (action.kind === 'deposit') {
-      const balance = account.wallet[TRADING_COINS.indexOf(coin)]!;
+      const balance =
+        account.wallet[getTradingCoins(marketId).findIndex((item) => item.symbol === coin.symbol)]!;
       if (amount + (coin.symbol === 'SUI' ? GAS_BUDGET : 0n) > balance)
         throw new Error('Không đủ số dư ví. Khi nạp SUI, giữ lại 0,1 SUI dự phòng gas.');
     } else if (amount > account.available[coin.symbol] + account.settled[coin.symbol])

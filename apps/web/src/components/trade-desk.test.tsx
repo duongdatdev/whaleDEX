@@ -93,6 +93,7 @@ beforeEach(() => {
     updatedAt: Date.now(),
   });
   mocks.quote.mockResolvedValue({
+    marketId: 'SUI_DBUSDC',
     owner: mocks.account.address,
     side: 'buy',
     amount: 2000000n,
@@ -365,7 +366,7 @@ it('fails closed and hides RPC endpoint details when preflight reads fail', asyn
   expect(mocks.prepare).not.toHaveBeenCalled();
   expect(mocks.sign).not.toHaveBeenCalled();
 });
-it('blocks signing when the order book cannot provide a price impact reference', async () => {
+it('allows a slippage-bounded quote when the order book lacks a price impact reference', async () => {
   mocks.market.mockResolvedValue({
     book: { bid_prices: [], bid_quantities: [], ask_prices: [], ask_quantities: [] },
     params: { lotSize: 0.1, minSize: 1 },
@@ -374,9 +375,13 @@ it('blocks signing when the order book cannot provide a price impact reference',
   render(<TradeDesk onConfirmed={vi.fn()} />);
   fireEvent.change(screen.getByLabelText('Số lượng DBUSDC'), { target: { value: '2' } });
   fireEvent.click(screen.getByText('Lấy quote & mô phỏng'));
-  await screen.findByText('Chưa đủ dữ liệu hai phía của sổ lệnh để tính tác động giá.');
-  expect(mocks.prepare).not.toHaveBeenCalled();
+  await screen.findByText('Xem lại trước khi ký');
+  expect(screen.getByText(/quote vẫn bị giới hạn theo mức trượt giá đã chọn/)).toBeInTheDocument();
+  expect(mocks.prepare).toHaveBeenCalledOnce();
   expect(mocks.sign).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Xác nhận & ký trong ví'));
+  await screen.findByText('Đã xác nhận on-chain');
+  expect(mocks.sign).toHaveBeenCalledOnce();
 });
 it('restores a pending digest after reload and can recheck without a wallet', async () => {
   localStorage.setItem(

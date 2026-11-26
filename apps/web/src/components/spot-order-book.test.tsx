@@ -23,3 +23,18 @@ it('accumulates each side from its best price and displays the spread', () => {
   expect(totals('Bên mua')).toEqual(['2', '7']);
   expect(screen.getByText('Chênh lệch mua/bán').parentElement).toHaveTextContent('1 DBUSDC');
 });
+
+it('labels rows in the selected pair units', () => {
+  render(
+    <SpotOrderBook
+      asks={[{ price: 1.55, size: 2 }]}
+      bids={[{ price: 1.5, size: 1 }]}
+      baseSymbol="DBTC"
+      quoteSymbol="DBUSDC"
+    />,
+  );
+  expect(screen.getByRole('table', { name: 'Sổ lệnh DBTC / DBUSDC' })).toBeInTheDocument();
+  expect(screen.getByText('Giá (DBUSDC)')).toBeInTheDocument();
+  expect(screen.getByText('SL (DBTC)')).toBeInTheDocument();
+  expect(screen.getByText('Tổng (DBTC)')).toBeInTheDocument();
+});
