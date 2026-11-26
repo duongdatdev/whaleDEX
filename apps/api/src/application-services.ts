@@ -5,6 +5,7 @@ import { registerWalletSession } from './wallet-session.js';
 import { registerAlerts } from './alerts.js';
 import { createAlertWorker, type AlertTrade } from './alert-worker.js';
 import { registerPortfolio, type PortfolioDependencies } from './portfolio.js';
+import { registerPoints } from './points.js';
 
 export type ApplicationDependencies = PortfolioDependencies & {
   store?: DocumentStore;
@@ -23,6 +24,7 @@ export function registerApplicationServices(
   registerPortfolio(app, dependencies);
   if (store && sessions) registerWalletSession(app, { store, sessions, origin, now });
   if (store && sessions) registerAlerts(app, { store, sessions, now });
+  if (store && sessions) registerPoints(app, { store, sessions, now });
   if (store && dependencies.loadAlertTrades) {
     const worker = createAlertWorker({ store, loadTrades: dependencies.loadAlertTrades, now });
     let timer: ReturnType<typeof setTimeout> | undefined;

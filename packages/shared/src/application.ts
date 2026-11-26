@@ -45,3 +45,17 @@ export const portfolioHistorySchema = z.object({
   ),
 });
 export type PortfolioHistory = z.infer<typeof portfolioHistorySchema>;
+export const pointsLedgerSchema = z.object({
+  mode: z.literal('sandbox'),
+  total: z.number().int().nonnegative(),
+  entries: z.array(
+    z.object({
+      id: z.string(),
+      period: z.string(),
+      points: z.number().int(),
+      finalized: z.boolean(),
+      createdAt: z.number(),
+    }),
+  ),
+});
+export type PointsLedger = z.infer<typeof pointsLedgerSchema>;
