@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { ConnectedPortfolio } from './connected-portfolio';
+import { ConnectedPortfolio, PortfolioPnlPanel } from './connected-portfolio';
 
 const mocks = vi.hoisted(() => ({
   account: { address: '0x' + 'a'.repeat(64) },
@@ -17,6 +17,7 @@ vi.mock('./live-portfolio', () => ({
   LivePortfolio: ({ historyEnabled }: { historyEnabled?: boolean }) => (
     <p>{historyEnabled ? 'Đã bật lịch sử' : 'Chưa bật lịch sử'}</p>
   ),
+  formatRawAmount: (amount: string) => amount,
 }));
 
 beforeEach(() => {
@@ -73,4 +74,58 @@ it('does not restore a session owned by the previously selected wallet', async (
     ).toHaveLength(2),
   );
   expect(screen.getByText('Chưa bật lịch sử')).toBeInTheDocument();
+});
+
+it('refreshes the selected account on focus and keeps the last result visible during the read', async () => {
+  const owner = mocks.account.address;
+  const managerId = '0x' + 'c'.repeat(64);
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      network: 'testnet',
+      managers: [{ id: managerId, owner, network: 'testnet', packageOriginalId: managerId }],
+    }),
+  );
+  const result = (observedFills: number) =>
+    Response.json({
+      owner,
+      managerId,
+      network: 'testnet',
+      quote: 'DBUSDC',
+      scope: 'balance-manager:spot',
+      updatedAt: Date.now(),
+      realized: 0,
+      unrealized: null,
+      currentValue: null,
+      coverage: {
+        observedFills,
+        mayBeTruncated: false,
+        outsideTransfersKnown: false,
+        activityAvailable: true,
+        activityMayBeTruncated: false,
+        observedActivity: 0,
+        managerTransfers: 0,
+        walletSwaps: 0,
+        externalTransfers: 0,
+        unclassifiedActivity: 0,
+        walletGasSuiRaw: '0',
+        unsupportedMarkets: [],
+        unknownBasisAssets: [],
+        unpricedFees: 0,
+        complete: false,
+        reasons: [],
+      },
+    });
+  let resolveRefresh!: (response: Response) => void;
+  mocks.request.mockResolvedValueOnce(result(0)).mockImplementationOnce(
+    () =>
+      new Promise<Response>((resolve) => {
+        resolveRefresh = resolve;
+      }),
+  );
+  render(<PortfolioPnlPanel owner={owner} />);
+  await screen.findByText(/0 lượt khớp đã xác minh/);
+  fireEvent.focus(window);
+  expect(screen.getByText(/0 lượt khớp đã xác minh/)).toBeInTheDocument();
+  resolveRefresh(result(1));
+  await screen.findByText(/1 lượt khớp đã xác minh/);
 });
