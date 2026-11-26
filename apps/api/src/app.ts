@@ -1,3 +1,5 @@
+import { registerDemoAccountRoutes } from './demo-accounts/routes.js';
+import type { DemoDependencies } from './demo-accounts/store.js';
 import {
   registerTransactionRoutes,
   createTransactionReader,
@@ -29,6 +31,7 @@ export function buildApp(
     defaultNetwork: DEFAULT_SUI_NETWORK,
   },
   dependencies: {
+    demoAccounts?: DemoDependencies;
     transactionReader?: TransactionReader;
     accountReader?: AccountReader;
     checkSui?: () => Promise<SuiReadiness>;
@@ -61,6 +64,7 @@ export function buildApp(
     grpcUrl: network.grpcUrl,
     timeoutMs: network.timeoutMs,
   });
+  registerDemoAccountRoutes(app, dependencies.demoAccounts);
   registerTransactionRoutes(
     app,
     dependencies.transactionReader ??
