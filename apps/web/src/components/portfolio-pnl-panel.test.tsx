@@ -31,7 +31,7 @@ it('selects a verified manager and displays account-scoped PnL with coverage gap
       managerId,
       network: 'testnet',
       quote: 'DBUSDC',
-      scope: 'balance-manager:SUI_DBUSDC',
+      scope: 'balance-manager:spot',
       updatedAt: 10,
       realized: null,
       unrealized: 2,
@@ -58,8 +58,8 @@ it('selects a verified manager and displays account-scoped PnL with coverage gap
         externalTransfers: 1,
         unclassifiedActivity: 1,
         walletGasSuiRaw: '100000000',
-        unsupportedMarkets: [],
-        unknownBasisAssets: ['SUI'],
+        unsupportedMarkets: ['DBTC_DBUSDC'],
+        unknownBasisAssets: ['SUI', 'WAL'],
         unpricedFees: 0,
         complete: false,
         reasons: ['Some SUI balance has no observed FIFO acquisition basis.'],
@@ -70,6 +70,8 @@ it('selects a verified manager and displays account-scoped PnL with coverage gap
   render(<PortfolioPnlPanel owner={owner} />);
   expect(await screen.findByText('Chưa đủ dữ liệu')).toBeInTheDocument();
   expect(screen.getByText(/4 lượt khớp đã xác minh/)).toBeInTheDocument();
+  expect(screen.getByText(/Cặp chưa đủ dữ liệu để quy đổi PnL: DBTC\/DBUSDC/)).toBeInTheDocument();
+  expect(screen.getByText(/Token chưa xác minh đủ giá vốn: SUI, WAL/)).toBeInTheDocument();
   expect(screen.getByText(/2 swap/)).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Tài khoản DeepBook để tính PnL'), {
     target: { value: managers[1] },

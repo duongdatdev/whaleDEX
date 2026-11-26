@@ -239,9 +239,10 @@ export function PortfolioPnlPanel({ owner }: { owner: string }) {
       {pnl && (
         <>
           <p>
-            Phạm vi: tài khoản đã chọn ·{' '}
-            {pnl.scope === 'balance-manager:spot' ? 'SUI/DBUSDC và DEEP/SUI' : 'SUI/DBUSDC'} ·
-            Testnet · {pnl.coverage.observedFills} lượt khớp đã xác minh · Cập nhật{' '}
+            {pnl.scope === 'balance-manager:spot'
+              ? 'Thị trường Spot của tài khoản đã chọn'
+              : 'SUI/DBUSDC của tài khoản đã chọn'}{' '}
+            · Testnet · {pnl.coverage.observedFills} lượt khớp đã xác minh · Cập nhật{' '}
             <time dateTime={new Date(pnl.updatedAt).toISOString()}>
               {new Date(pnl.updatedAt).toLocaleTimeString('vi-VN')}
             </time>
@@ -275,6 +276,16 @@ export function PortfolioPnlPanel({ owner }: { owner: string }) {
             Độ phủ: {pnl.coverage.complete ? 'đầy đủ' : 'chưa đầy đủ'}. Dữ liệu fills có thể bị giới
             hạn. Giá vốn chưa xác minh chỉ xuất hiện trong phần ước tính khi có dữ liệu Testnet.
           </p>
+          {pnl.coverage.unsupportedMarkets.length > 0 && (
+            <p>
+              Cặp chưa đủ dữ liệu để quy đổi PnL:{' '}
+              {pnl.coverage.unsupportedMarkets.map((market) => market.replace('_', '/')).join(', ')}
+              .
+            </p>
+          )}
+          {pnl.coverage.unknownBasisAssets.length > 0 && (
+            <p>Token chưa xác minh đủ giá vốn: {pnl.coverage.unknownBasisAssets.join(', ')}.</p>
+          )}
           <p>
             Hoạt động ví gần đây (ngoài PnL tài khoản): {pnl.coverage.observedActivity} giao dịch đã
             đọc, {pnl.coverage.walletSwaps} swap, {pnl.coverage.externalTransfers} chuyển ngoài,{' '}
