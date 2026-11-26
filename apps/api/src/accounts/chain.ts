@@ -10,6 +10,7 @@ import type { SuiClientTypes } from '@mysten/sui/client';
 import type { SuiGrpcClient } from '@mysten/sui/grpc';
 import { Transaction } from '@mysten/sui/transactions';
 import { isValidSuiAddress, normalizeSuiAddress, normalizeStructTag } from '@mysten/sui/utils';
+import type { AccountHistoryMarket } from '@whaledex/shared';
 export class ManagerOwnershipError extends Error {}
 const MANAGER_KEY = 'WHALEDEX_ACCOUNT';
 export type VerifiedBalanceManager = {
@@ -116,7 +117,7 @@ export async function verifyBalanceManager(
   return verifyBalanceManagerWithPackage(client, account, managerId, packageOriginalId);
 }
 
-export const accountCoins = ['SUI', 'DBUSDC', 'DEEP'] as const;
+export const accountCoins = ['SUI', 'DBUSDC', 'DEEP', 'DBUSDT', 'WAL', 'DBTC'] as const;
 export async function readWalletBalances(client: SuiGrpcClient, ownerInput: string) {
   const owner = normalizeOwner(ownerInput);
   await verifyTestnetPackage(client);
@@ -126,7 +127,7 @@ export async function readWalletBalances(client: SuiGrpcClient, ownerInput: stri
       const { balance } = await client.core.getBalance({ owner, coinType: coin.type });
       const raw = balance.balance;
       if (!/^\d+$/.test(raw) || BigInt(raw) > (1n << 64n) - 1n) throw new Error('Invalid balance');
-      return { symbol, coinType: coin.type, decimals: coin.scalar === 1e9 ? 9 : 6, raw };
+      return { symbol, coinType: coin.type, decimals: Math.log10(coin.scalar), raw };
     }),
   );
   return { network: 'testnet' as const, owner, updatedAt: Date.now(), balances };
@@ -135,17 +136,28 @@ export async function readWalletBalances(client: SuiGrpcClient, ownerInput: stri
 const marketAssets = {
   SUI_DBUSDC: { base: 'SUI', quote: 'DBUSDC' },
   DEEP_SUI: { base: 'DEEP', quote: 'SUI' },
-} as const;
-type AccountMarket = keyof typeof marketAssets;
+  DEEP_DBUSDC: { base: 'DEEP', quote: 'DBUSDC' },
+  DBUSDT_DBUSDC: { base: 'DBUSDT', quote: 'DBUSDC' },
+  WAL_SUI: { base: 'WAL', quote: 'SUI' },
+  WAL_DBUSDC: { base: 'WAL', quote: 'DBUSDC' },
+  DBTC_DBUSDC: { base: 'DBTC', quote: 'DBUSDC' },
+} as const satisfies Record<
+  AccountHistoryMarket,
+  { base: keyof typeof testnetCoins; quote: keyof typeof testnetCoins }
+>;
+type AccountMarket = AccountHistoryMarket;
 type BalanceManagerCoinKey = (typeof accountCoins)[number];
 type BalanceManagerPortfolioSnapshot = {
   exists: boolean;
   owner: string;
   managerId: string;
   updatedAt: number;
-  available: Record<BalanceManagerCoinKey, bigint>;
-  locked: Record<BalanceManagerCoinKey, bigint>;
-  settled: Record<BalanceManagerCoinKey, bigint>;
+  available: Pick<Record<BalanceManagerCoinKey, bigint>, 'SUI' | 'DBUSDC' | 'DEEP'> &
+    Partial<Record<'DBUSDT' | 'WAL' | 'DBTC', bigint>>;
+  locked: Pick<Record<BalanceManagerCoinKey, bigint>, 'SUI' | 'DBUSDC' | 'DEEP'> &
+    Partial<Record<'DBUSDT' | 'WAL' | 'DBTC', bigint>>;
+  settled: Pick<Record<BalanceManagerCoinKey, bigint>, 'SUI' | 'DBUSDC' | 'DEEP'> &
+    Partial<Record<'DBUSDT' | 'WAL' | 'DBTC', bigint>>;
 };
 /** Read exact raw-unit wallet-account, available, locked, and settled balances for the allowlisted pool. */
 export async function readBalanceManagerPortfolio(
@@ -168,7 +180,7 @@ export async function readBalanceManagerPortfolio(
   const exists = await managerClient.accountExists(market, MANAGER_KEY);
   const transaction = new Transaction();
   transaction.setSender(account);
-  const coinKeys: BalanceManagerCoinKey[] = ['SUI', 'DBUSDC', 'DEEP'];
+  const coinKeys: BalanceManagerCoinKey[] = [...accountCoins];
   for (const coinKey of coinKeys) {
     managerClient.balanceManager.checkManagerBalance(MANAGER_KEY, coinKey)(transaction);
   }
@@ -199,7 +211,7 @@ export async function readBalanceManagerPortfolio(
     throw new Error('Không đọc được số dư tài khoản giao dịch trên Testnet.');
   }
   const commands = result.commandResults;
-  if (!commands || commands.length < (exists ? 5 : 3)) {
+  if (!commands || commands.length < (exists ? accountCoins.length + 2 : accountCoins.length)) {
     throw new Error('DeepBook không trả đủ dữ liệu số dư tài khoản giao dịch.');
   }
   const readU64 = (commandIndex: number, returnIndex = 0) => {
@@ -207,14 +219,18 @@ export async function readBalanceManagerPortfolio(
     if (!bytes) throw new Error('DeepBook trả dữ liệu số dư không hợp lệ.');
     return BigInt(bcs.U64.parse(bytes));
   };
-  const accountBytes = commands[4]?.returnValues?.[0]?.bcs;
+  const accountBytes = commands[accountCoins.length + 1]?.returnValues?.[0]?.bcs;
   if (exists && !accountBytes) throw new Error('DeepBook không trả dữ liệu quyết toán hợp lệ.');
   const settled = accountBytes
     ? Account.parse(accountBytes).settled_balances
     : { base: '0', quote: '0', deep: '0' };
   const { base, quote } = marketAssets[market];
-  const lockedBalances = { SUI: 0n, DBUSDC: 0n, DEEP: 0n };
-  const settledBalances = { SUI: 0n, DBUSDC: 0n, DEEP: 0n };
+  const lockedBalances: Record<BalanceManagerCoinKey, bigint> = Object.fromEntries(
+    accountCoins.map((coin) => [coin, 0n]),
+  ) as Record<BalanceManagerCoinKey, bigint>;
+  const settledBalances: Record<BalanceManagerCoinKey, bigint> = Object.fromEntries(
+    accountCoins.map((coin) => [coin, 0n]),
+  ) as Record<BalanceManagerCoinKey, bigint>;
   if (exists) {
     lockedBalances[base] += readU64(3, 0);
     lockedBalances[quote] += readU64(3, 1);
@@ -233,6 +249,9 @@ export async function readBalanceManagerPortfolio(
       SUI: readU64(0),
       DBUSDC: readU64(1),
       DEEP: readU64(2),
+      DBUSDT: readU64(3),
+      WAL: readU64(4),
+      DBTC: readU64(5),
     },
     locked: lockedBalances,
     settled: settledBalances,

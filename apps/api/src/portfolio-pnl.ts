@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { testnetPools } from '@mysten/deepbook-v3';
 import { createBoundedFetch } from './read-controls.js';
+import { marketAssetSymbols, type AccountHistoryMarket } from '@whaledex/shared';
 
-export const pnlMarkets = ['SUI_DBUSDC', 'DEEP_SUI'] as const;
-export type PnlMarket = (typeof pnlMarkets)[number];
+export const pnlMarkets = Object.keys(marketAssetSymbols) as AccountHistoryMarket[];
+export type PnlMarket = AccountHistoryMarket;
 export type PnlFill = {
   id: string;
   digest: string;
@@ -13,7 +14,7 @@ export type PnlFill = {
   baseRaw: string;
   quoteRaw: string;
   feeRaw: string;
-  feeAsset: 'DBUSDC' | 'DEEP' | 'SUI';
+  feeAsset: 'DBUSDC' | 'DEEP' | 'SUI' | 'DBUSDT' | 'WAL' | 'DBTC';
 };
 
 const rawFill = z.object({
@@ -57,7 +58,7 @@ const safeUnits = (value: bigint, decimals: number) =>
     ? units(value, decimals)
     : null;
 
-/** Read bounded Testnet fills from both supported account pools. */
+/** Read bounded Testnet fills and attribute each one to its verified pool event. */
 export function createPortfolioPnlFillReader(
   read: typeof fetch = fetch,
   now = Date.now,
@@ -67,9 +68,16 @@ export function createPortfolioPnlFillReader(
   return async (manager: string) => {
     if (!loadTransactionEvents) throw new Error('On-chain fill verification unavailable');
     const since = Math.floor((now() - 365 * 86400000) / 1000);
-    const responses = await Promise.all(
-      pnlMarkets.map(async (market) => {
-        const roleRows = await Promise.all(
+    const responses: {
+      market: PnlMarket;
+      fills: PnlFill[];
+      mayBeTruncated: boolean;
+      skippedSelfMatches: number;
+    }[] = [];
+    for (const market of pnlMarkets) {
+      let roleRows: z.infer<typeof rawFill>[][];
+      try {
+        roleRows = await Promise.all(
           (['maker', 'taker'] as const).map(async (role) => {
             const url = new URL(
               '/trades/' + market,
@@ -88,108 +96,116 @@ export function createPortfolioPnlFillReader(
             return payload.map((row) => rawFill.parse(row));
           }),
         );
-        const roleUnique = new Map(roleRows.flat().map((fill) => [fill.event_digest, fill]));
-        const records = [...roleUnique.values()];
-        const transactions = new Map<string, z.infer<typeof event>[]>();
-        let unavailableTransactions = 0;
-        for (const digest of new Set(records.map((fill) => fill.digest))) {
-          const result = await loadTransactionEvents(digest).catch(() => null);
-          if (!result) {
-            unavailableTransactions++;
-            continue;
-          }
-          const record = z
-            .object({
-              Transaction: z
+      } catch {
+        responses.push({ market, fills: [], mayBeTruncated: true, skippedSelfMatches: 0 });
+        continue;
+      }
+      const roleUnique = new Map(roleRows.flat().map((fill) => [fill.event_digest, fill]));
+      const records = [...roleUnique.values()];
+      const transactions = new Map<string, z.infer<typeof event>[]>();
+      let unavailableTransactions = 0;
+      const digests = [...new Set(records.map((fill) => fill.digest))];
+      for (let offset = 0; offset < digests.length; offset += 6) {
+        await Promise.all(
+          digests.slice(offset, offset + 6).map(async (digest) => {
+            const result = await loadTransactionEvents(digest).catch(() => null);
+            if (!result) {
+              unavailableTransactions++;
+              return;
+            }
+            try {
+              const record = z
                 .object({
-                  events: z
-                    .array(z.object({ eventType: z.string(), json: z.unknown() }))
+                  Transaction: z
+                    .object({
+                      events: z
+                        .array(z.object({ eventType: z.string(), json: z.unknown() }))
+                        .optional(),
+                    })
                     .optional(),
                 })
-                .optional(),
-            })
-            .safeParse(result);
-          if (!record.success) throw new Error('Invalid on-chain transaction events');
-          transactions.set(
-            digest,
-            (record.data.Transaction?.events ?? [])
-              .filter((item) => item.eventType.endsWith('::order_info::OrderFilled'))
-              .map((item) => event.parse(item)),
+                .parse(result);
+              transactions.set(
+                digest,
+                (record.Transaction?.events ?? [])
+                  .filter((item) => item.eventType.endsWith('::order_info::OrderFilled'))
+                  .map((item) => event.parse(item)),
+              );
+            } catch {
+              unavailableTransactions++;
+            }
+          }),
+        );
+      }
+      const unique = new Map<string, PnlFill>();
+      const consumedEvents = new Map<string, Set<number>>();
+      let unmatchedEvents = 0;
+      let skippedSelfMatches = 0;
+      for (const fill of records) {
+        const isMaker = fill.maker_balance_manager_id === manager;
+        const isTaker = fill.taker_balance_manager_id === manager;
+        if (isMaker && isTaker) {
+          skippedSelfMatches++;
+          continue;
+        }
+        const role: 'maker' | 'taker' | null = isMaker ? 'maker' : isTaker ? 'taker' : null;
+        if (!role) continue;
+        const indexedTime =
+          fill.timestamp < 1_000_000_000_000 ? fill.timestamp * 1000 : fill.timestamp;
+        if (indexedTime > now() || indexedTime < now() - 365 * 86400000) continue;
+        const events = transactions.get(fill.digest) ?? [];
+        const consumed = consumedEvents.get(fill.digest) ?? new Set<number>();
+        consumedEvents.set(fill.digest, consumed);
+        const expectedPool = testnetPools[market]!.address.toLowerCase();
+        const eventIndex = events.findIndex((candidate, index) => {
+          if (consumed.has(index)) return false;
+          const item = candidate.json;
+          const timestamp = Number(item.timestamp);
+          const eventTime = timestamp < 1_000_000_000_000 ? timestamp * 1000 : timestamp;
+          return (
+            item.pool_id.toLowerCase() === expectedPool &&
+            item.maker_order_id === fill.maker_order_id &&
+            item.taker_order_id === fill.taker_order_id &&
+            item.maker_balance_manager_id === fill.maker_balance_manager_id &&
+            item.taker_balance_manager_id === fill.taker_balance_manager_id &&
+            Math.abs(eventTime - indexedTime) < 1000
           );
+        });
+        if (eventIndex < 0) {
+          unmatchedEvents++;
+          continue;
         }
-        const unique = new Map<string, PnlFill>();
-        const consumedEvents = new Map<string, Set<number>>();
-        let unmatchedEvents = 0;
-        let skippedSelfMatches = 0;
-        for (const fill of records) {
-          const isMaker = fill.maker_balance_manager_id === manager;
-          const isTaker = fill.taker_balance_manager_id === manager;
-          if (isMaker && isTaker) {
-            skippedSelfMatches++;
-            continue;
-          }
-          const role: 'maker' | 'taker' | null = isMaker ? 'maker' : isTaker ? 'taker' : null;
-          if (!role) continue;
-          const indexedTime =
-            fill.timestamp < 1_000_000_000_000 ? fill.timestamp * 1000 : fill.timestamp;
-          if (indexedTime > now() || indexedTime < now() - 365 * 86400000) continue;
-          const events = transactions.get(fill.digest) ?? [];
-          const consumed = consumedEvents.get(fill.digest) ?? new Set<number>();
-          consumedEvents.set(fill.digest, consumed);
-          const expectedPool = testnetPools[market]!.address.toLowerCase();
-          const eventIndex = events.findIndex((candidate, index) => {
-            if (consumed.has(index)) return false;
-            const item = candidate.json;
-            const timestamp = Number(item.timestamp);
-            const eventTime = timestamp < 1_000_000_000_000 ? timestamp * 1000 : timestamp;
-            return (
-              item.pool_id.toLowerCase() === expectedPool &&
-              item.maker_order_id === fill.maker_order_id &&
-              item.taker_order_id === fill.taker_order_id &&
-              item.maker_balance_manager_id === fill.maker_balance_manager_id &&
-              item.taker_balance_manager_id === fill.taker_balance_manager_id &&
-              Math.abs(eventTime - indexedTime) < 1000
-            );
-          });
-          if (eventIndex < 0) {
-            unmatchedEvents++;
-            continue;
-          }
-          consumed.add(eventIndex);
-          const exact = events[eventIndex]!.json;
-          const rawEventTime = Number(exact.timestamp);
-          const time = rawEventTime < 1_000_000_000_000 ? rawEventTime * 1000 : rawEventTime;
-          if (time > now() || time < now() - 365 * 86400000) continue;
-          const feeIsDeep = role === 'maker' ? exact.maker_fee_is_deep : exact.taker_fee_is_deep;
-          const side = (role === 'taker' ? exact.taker_is_bid : !exact.taker_is_bid)
-            ? 'buy'
-            : 'sell';
-          const baseAsset = market === 'SUI_DBUSDC' ? 'SUI' : 'DEEP';
-          const quoteAsset = market === 'SUI_DBUSDC' ? 'DBUSDC' : 'SUI';
-          unique.set(fill.event_digest, {
-            id: market + ':' + fill.digest + ':' + eventIndex,
-            digest: fill.digest,
-            market,
-            time,
-            side,
-            baseRaw: String(integer(exact.base_quantity)),
-            quoteRaw: String(integer(exact.quote_quantity)),
-            feeRaw: String(integer(role === 'maker' ? exact.maker_fee : exact.taker_fee)),
-            feeAsset: feeIsDeep ? 'DEEP' : side === 'buy' ? quoteAsset : baseAsset,
-          });
-        }
-        return {
+        consumed.add(eventIndex);
+        const exact = events[eventIndex]!.json;
+        const rawEventTime = Number(exact.timestamp);
+        const time = rawEventTime < 1_000_000_000_000 ? rawEventTime * 1000 : rawEventTime;
+        if (time > now() || time < now() - 365 * 86400000) continue;
+        const feeIsDeep = role === 'maker' ? exact.maker_fee_is_deep : exact.taker_fee_is_deep;
+        const side = (role === 'taker' ? exact.taker_is_bid : !exact.taker_is_bid) ? 'buy' : 'sell';
+        const [baseAsset, quoteAsset] = marketAssetSymbols[market];
+        unique.set(fill.event_digest, {
+          id: market + ':' + fill.digest + ':' + eventIndex,
+          digest: fill.digest,
           market,
-          fills: [...unique.values()],
-          mayBeTruncated:
-            roleRows.some((rows) => rows.length >= 100) ||
-            unavailableTransactions > 0 ||
-            unmatchedEvents > 0 ||
-            skippedSelfMatches > 0,
-          skippedSelfMatches,
-        };
-      }),
-    );
+          time,
+          side,
+          baseRaw: String(integer(exact.base_quantity)),
+          quoteRaw: String(integer(exact.quote_quantity)),
+          feeRaw: String(integer(role === 'maker' ? exact.maker_fee : exact.taker_fee)),
+          feeAsset: feeIsDeep ? 'DEEP' : side === 'buy' ? quoteAsset : baseAsset,
+        });
+      }
+      responses.push({
+        market,
+        fills: [...unique.values()],
+        mayBeTruncated:
+          roleRows.some((rows) => rows.length >= 100) ||
+          unavailableTransactions > 0 ||
+          unmatchedEvents > 0 ||
+          skippedSelfMatches > 0,
+        skippedSelfMatches,
+      });
+    }
     return {
       fills: [
         ...new Map(responses.flatMap((item) => item.fills).map((fill) => [fill.id, fill])).values(),

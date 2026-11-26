@@ -19,7 +19,7 @@ export const portfolioWalletSchema = z.object({
   updatedAt: z.number().nonnegative(),
   balances: z.array(
     z.object({
-      symbol: z.enum(['SUI', 'DBUSDC', 'DEEP']),
+      symbol: z.enum(['SUI', 'DBUSDC', 'DEEP', 'DBUSDT', 'WAL', 'DBTC']),
       coinType: z.string(),
       decimals: z.number().int().min(0).max(18),
       raw: z.string().regex(/^\d+$/),

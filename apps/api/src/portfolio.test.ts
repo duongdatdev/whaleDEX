@@ -1,16 +1,16 @@
 import { expect, it, vi } from 'vitest';
 import { buildApp } from './app.js';
+import { pnlMarkets } from './portfolio-pnl.js';
 import type { PnlMark } from './portfolio-pnl-marks.js';
 import { createTestStore } from './test-store.js';
 const owner = '0x' + 'a'.repeat(64);
-it('publishes a separate estimate from verified transfers and prior Testnet trade prices', async () => {
+it('keeps seven-pool PnL out of full scope when only a two-pool snapshot is available', async () => {
   const manager = '0x' + 'c'.repeat(64);
   const token = 'b'.repeat(64);
   const store = createTestStore();
   const now = Date.UTC(2026, 11, 10);
   const depositedAt = now - 30 * 86400000;
   const filledAt = now - 60_000;
-  const previousTrade = now - 86400000;
   await store.update(
     'wallet_sessions',
     token,
@@ -25,26 +25,8 @@ it('publishes a separate estimate from verified transfers and prior Testnet trad
     locked: zero,
     settled: zero,
   };
-  const historical = {
-    suiPriceE9: '2000000000',
-    deepPriceE9: '50000000',
-    suiAsOf: previousTrade,
-    deepAsOf: previousTrade,
-  };
   const loadPnlMarks = vi.fn(async () => ({
-    marks: new Map<number, PnlMark>([
-      [
-        depositedAt,
-        {
-          suiPriceE9: '1000000000',
-          deepPriceE9: null,
-          suiAsOf: depositedAt - 86400000,
-          deepAsOf: null,
-        },
-      ],
-      [filledAt, historical],
-      [now, historical],
-    ]),
+    marks: new Map<number, PnlMark>(),
     mayBeTruncated: false,
   }));
   const app = buildApp({}, undefined, {
@@ -82,7 +64,6 @@ it('publishes a separate estimate from verified transfers and prior Testnet trad
       mayBeTruncated: false,
     }),
     loadManagerPortfolio: async () => saved,
-    loadDeepSuiPortfolio: async () => saved,
   });
   try {
     const result = await app.inject({
@@ -90,19 +71,13 @@ it('publishes a separate estimate from verified transfers and prior Testnet trad
       headers: { cookie: 'whaledex_wallet=' + token },
     });
     expect(result.statusCode).toBe(200);
-    expect(loadPnlMarks).toHaveBeenCalledWith([filledAt, depositedAt, now]);
+    expect(loadPnlMarks).not.toHaveBeenCalled();
     expect(result.json()).toMatchObject({
       realized: null,
       unrealized: null,
       currentValue: null,
-      estimate: {
-        realized: 0.25,
-        unrealized: 0.75,
-        currentValue: 2,
-        suiAsOf: previousTrade,
-        usesTransferBasis: true,
-      },
-      coverage: { observedFills: 1 },
+      scope: 'balance-manager:SUI_DBUSDC',
+      coverage: { observedFills: 1, unsupportedMarkets: ['DEEP_SUI'] },
     });
   } finally {
     await app.close();
@@ -236,7 +211,7 @@ it('serves account-scoped FIFO PnL only to the wallet session and persists dedup
   await app.close();
 });
 
-it('combines pool balances for one manager without counting available funds twice', async () => {
+it('combines all seven pool balances without counting available funds twice', async () => {
   const store = createTestStore();
   const token = 'c'.repeat(64);
   const manager = '0x' + 'd'.repeat(64);
@@ -295,10 +270,11 @@ it('combines pool balances for one manager without counting available funds twic
     loadPnlFills: async () => ({ fills: [...fills], mayBeTruncated: false }),
     loadWalletActivity: async () => ({ transactions: [], mayBeTruncated: false }),
     loadManagerPortfolio: async () => saved,
-    loadDeepSuiPortfolio: async () => ({
-      ...saved,
-      locked: { ...saved.locked, DEEP: 10_000_000n },
-    }),
+    loadPnlPoolPortfolios: async () =>
+      pnlMarkets.map((market) => ({
+        ...saved,
+        locked: market === 'DEEP_SUI' ? { ...saved.locked, DEEP: 10_000_000n } : saved.locked,
+      })),
     loadPnlMarks: async () => ({
       marks: new Map([
         [2, point('3000000000')],

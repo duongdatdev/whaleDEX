@@ -17,9 +17,16 @@ it('reads only allowlisted coins and preserves integer precision', async () => {
     core: { getBalance },
   } as unknown as SuiGrpcClient;
   const result = await readWalletBalances(client, '0x' + '1'.repeat(64));
-  expect(result.balances.map((b) => b.symbol)).toEqual(['SUI', 'DBUSDC', 'DEEP']);
+  expect(result.balances.map((b) => b.symbol)).toEqual([
+    'SUI',
+    'DBUSDC',
+    'DEEP',
+    'DBUSDT',
+    'WAL',
+    'DBTC',
+  ]);
   expect(result.balances.every((b) => b.raw === '9007199254740993')).toBe(true);
-  expect(getBalance).toHaveBeenCalledTimes(3);
+  expect(getBalance).toHaveBeenCalledTimes(6);
   getBalance.mockResolvedValue({ balance: { balance: '1.5' } });
   await expect(readWalletBalances(client, '0x' + '1'.repeat(64))).rejects.toThrow(
     'Invalid balance',
