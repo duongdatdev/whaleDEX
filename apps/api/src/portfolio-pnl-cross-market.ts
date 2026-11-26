@@ -10,6 +10,10 @@ const pairs: Record<PnlMarket, readonly [PositionAsset, Asset]> = {
   DEEP_SUI: ['DEEP', 'SUI'],
 };
 const positionAssets = ['SUI', 'DEEP'] as const;
+type ManagerTransfer = {
+  time: number;
+  deltas: Partial<Record<Asset, string>>;
+};
 
 function valueInQuote(asset: Asset, units: bigint, mark: PnlMark | undefined) {
   if (units === 0n || asset === 'DBUSDC') return units;
@@ -54,6 +58,7 @@ export function calculateCrossMarketPortfolioPnl({
   snapshotAt,
   mayBeTruncated,
   inventoryMovementUncertain = false,
+  transfers = [],
 }: {
   fills: readonly PnlFill[];
   balances: Record<Asset, bigint>;
@@ -61,15 +66,40 @@ export function calculateCrossMarketPortfolioPnl({
   snapshotAt: number;
   mayBeTruncated: boolean;
   inventoryMovementUncertain?: boolean;
+  transfers?: readonly ManagerTransfer[];
 }) {
   const lots: Record<PositionAsset, Lot[]> = { SUI: [], DEEP: [] };
   const unknownAssets = new Set<PositionAsset>();
   let realized = 0n;
   let realizedUnknown = mayBeTruncated;
   let unpricedFees = 0;
+  let transferBasisUnknown = false;
   const realizedSeries: { time: number; value: number }[] = [];
   const ordered = [...fills].sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
+  const movements = [...transfers].sort((a, b) => a.time - b.time);
+  let nextMovement = 0;
+  function applyTransfers(through: number) {
+    while (nextMovement < movements.length && movements[nextMovement]!.time <= through) {
+      const transfer = movements[nextMovement++]!;
+      for (const asset of positionAssets) {
+        // Activity deltas are from the wallet's side of the BalanceManager transfer.
+        const units = -BigInt(transfer.deltas[asset] ?? '0');
+        if (units > 0n) {
+          const basis = valueInQuote(asset, units, marks.get(transfer.time));
+          lots[asset].push({ units, basis });
+          if (basis === null) {
+            transferBasisUnknown = true;
+            unknownAssets.add(asset);
+          }
+        } else if (units < 0n && takeBasis(lots[asset], -units) === null) {
+          transferBasisUnknown = true;
+          unknownAssets.add(asset);
+        }
+      }
+    }
+  }
   for (const fill of ordered) {
+    applyTransfers(fill.time);
     const previousRealized = realized;
     const [base, quote] = pairs[fill.market];
     const baseUnits = BigInt(fill.baseRaw);
@@ -118,7 +148,8 @@ export function calculateCrossMarketPortfolioPnl({
       realizedSeries.push({ time: fill.time, value: point });
   }
   let totalBasis = 0n;
-  let inventoryUnknown = mayBeTruncated || inventoryMovementUncertain;
+  applyTransfers(snapshotAt);
+  let inventoryUnknown = mayBeTruncated || inventoryMovementUncertain || transferBasisUnknown;
   for (const asset of positionAssets) {
     const units = lots[asset].reduce((sum, lot) => sum + lot.units, 0n);
     if (balances[asset] !== units || lots[asset].some((lot) => lot.basis === null)) {

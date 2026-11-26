@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { createPortfolioPnlMarkReader } from './portfolio-pnl-marks.js';
 
-it('quotes historical DBUSDC marks without using later trades or stale observations', async () => {
+it('carries recent historical marks with source timestamps and rejects future and expired trades', async () => {
   const at = Date.UTC(2026, 11, 8, 12);
   const fetcher = vi.fn<typeof fetch>().mockImplementation(async (request) =>
     Response.json(
@@ -18,6 +18,7 @@ it('quotes historical DBUSDC marks without using later trades or stale observati
     at,
     at - 60000,
     at + 12 * 60 * 60 * 1000,
+    at + 8 * 24 * 60 * 60 * 1000,
   ]);
   expect(mayBeTruncated).toBe(false);
   expect(marks.get(at)).toEqual({
@@ -28,6 +29,11 @@ it('quotes historical DBUSDC marks without using later trades or stale observati
   });
   expect(marks.get(at - 60000)).toMatchObject({ suiPriceE9: null, deepPriceE9: null });
   expect(marks.get(at + 12 * 60 * 60 * 1000)).toMatchObject({
+    suiPriceE9: '9000000000',
+    deepPriceE9: '180000000',
+    suiAsOf: at + 1,
+  });
+  expect(marks.get(at + 8 * 24 * 60 * 60 * 1000)).toMatchObject({
     suiPriceE9: null,
     deepPriceE9: null,
   });

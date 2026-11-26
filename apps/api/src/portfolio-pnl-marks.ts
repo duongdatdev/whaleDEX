@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { createBoundedFetch } from './read-controls.js';
 
 const indexer = 'https://deepbook-indexer.testnet.mystenlabs.com';
-const windowMs = 6 * 60 * 60 * 1000;
+export const freshPnlMarkMs = 6 * 60 * 60 * 1000;
+const maximumMarkAgeMs = 7 * 24 * 60 * 60 * 1000;
 const tradeLimit = 500;
 const priceScale = 1_000_000_000n;
 const rowsSchema = z.array(
@@ -24,7 +25,7 @@ function toPriceE9(price: number) {
 }
 
 function recentMark(rows: z.infer<typeof rowsSchema>, at: number) {
-  return rows.find(({ timestamp }) => timestamp <= at && timestamp >= at - windowMs);
+  return rows.find(({ timestamp }) => timestamp <= at && timestamp >= at - maximumMarkAgeMs);
 }
 
 /** Mark a wallet's supported assets using only observations already available at each fill time. */
@@ -34,7 +35,7 @@ export function createPortfolioPnlMarkReader(fetcher: typeof fetch = fetch) {
     if (times.some((at) => !Number.isSafeInteger(at) || at <= 0))
       throw new Error('Invalid mark timestamps');
     if (!times.length) return { marks: new Map<number, PnlMark>(), mayBeTruncated: false };
-    const first = Math.min(...times) - windowMs;
+    const first = Math.min(...times) - maximumMarkAgeMs;
     const last = Math.max(...times);
     async function load(market: 'SUI_DBUSDC' | 'DEEP_SUI') {
       const url = new URL('/trades/' + market, indexer);

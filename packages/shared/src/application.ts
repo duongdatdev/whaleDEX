@@ -55,6 +55,16 @@ export const portfolioPnlSchema = z.object({
   realized: z.number().finite().nullable(),
   unrealized: z.number().finite().nullable(),
   currentValue: z.number().finite().nonnegative().nullable(),
+  estimate: z
+    .object({
+      realized: z.number().finite().nullable(),
+      unrealized: z.number().finite().nullable(),
+      currentValue: z.number().finite().nonnegative().nullable(),
+      suiAsOf: z.number().int().positive().nullable(),
+      deepAsOf: z.number().int().positive().nullable(),
+      usesTransferBasis: z.boolean(),
+    })
+    .optional(),
   realizedSeries: z
     .array(
       z.object({
