@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { accountDemoRequest } from '../lib/account-demo-client';
 import styles from './more-demo.module.css';
 
 const initial = [
@@ -11,6 +12,27 @@ const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
 
 export function SubAccountsDemo() {
   const [accounts, setAccounts] = useState(initial);
+  const [loaded, setLoaded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const pending = useRef<{ fingerprint: string; id: string } | null>(null);
+  useEffect(() => {
+    let active = true;
+    accountDemoRequest('subaccounts')
+      .then((r) => r.json())
+      .then((data: { accounts: typeof initial }) => {
+        if (active) {
+          setAccounts(data.accounts);
+          setLoaded(true);
+        }
+      })
+      .catch(() => {
+        if (active) setError('Không tải được tài khoản demo.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [retry]);
   const [action, setAction] = useState<'create' | 'transfer'>();
   const [target, setTarget] = useState('TK-02');
   const [direction, setDirection] = useState('out');
@@ -62,6 +84,13 @@ export function SubAccountsDemo() {
       </section>
     );
   }
+  if (!loaded)
+    return (
+      <p role={error ? 'alert' : 'status'}>
+        {error || 'Đang tải tài khoản demo…'}
+        {error && <button onClick={() => setRetry((n) => n + 1)}>Thử lại</button>}
+      </p>
+    );
   return (
     <div className={styles.page}>
       <div className={styles.toolbar}>
@@ -74,9 +103,11 @@ export function SubAccountsDemo() {
       {action && (
         <form
           className={`${styles.panel} ${styles.form}`}
-          onSubmit={(event) => {
+          onSubmit={async (event) => {
             event.preventDefault();
+            if (busy) return;
             const input = value.trim();
+            let amount = 0;
             if (action === 'create') {
               if (
                 !input ||
@@ -87,37 +118,56 @@ export function SubAccountsDemo() {
                 setError('Nhập tên tài khoản mới và chưa được dùng.');
                 return;
               }
-              setAccounts((previous) => [
-                ...previous,
-                {
-                  id: 'TK-' + String(previous.length + 1).padStart(2, '0'),
-                  name: input,
-                  balance: 0,
-                },
-              ]);
-              setStatus('Đã tạo tài khoản ' + input + '.');
             } else {
-              const amount = /^\d+(?:[.,]\d{1,2})?$/.test(input)
+              amount = /^\d+(?:[.,]\d{1,2})?$/.test(input)
                 ? Math.round(Number(input.replace(',', '.')) * 100)
                 : 0;
               if (!Number.isSafeInteger(amount) || amount <= 0 || amount > source.balance) {
                 setError('Nhập số dương trong số dư khả dụng, tối đa hai chữ số thập phân.');
                 return;
               }
-              setAccounts((previous) =>
-                previous.map((row) =>
-                  row.id === source.id
-                    ? { ...row, balance: row.balance - amount }
-                    : row.id === destination.id
-                      ? { ...row, balance: row.balance + amount }
-                      : row,
-                ),
-              );
-              setStatus(
-                `Đã chuyển ${number.format(amount / 100)} DBUSDC từ ${source.name} sang ${destination.name}.`,
-              );
             }
-            setAction(undefined);
+            setBusy(true);
+            setError('');
+            try {
+              if (action === 'create') {
+                const response = await accountDemoRequest('subaccounts', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ name: input }),
+                });
+                const data = (await response.json()) as { account: (typeof initial)[number] };
+                setAccounts((previous) => [...previous, data.account]);
+                setStatus('Đã tạo tài khoản ' + input + '.');
+              } else {
+                const body = { source: source.id, destination: destination.id, amount };
+                const fingerprint = JSON.stringify(body);
+                if (pending.current?.fingerprint !== fingerprint)
+                  pending.current = { fingerprint, id: crypto.randomUUID() };
+                const response = await accountDemoRequest('subaccounts/transfers', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ ...body, requestId: pending.current.id }),
+                });
+                const data = (await response.json()) as { accounts: typeof initial };
+                setAccounts(data.accounts);
+                pending.current = null;
+                setStatus(
+                  'Đã chuyển ' +
+                    number.format(amount / 100) +
+                    ' DBUSDC từ ' +
+                    source.name +
+                    ' sang ' +
+                    destination.name +
+                    '.',
+                );
+              }
+              setAction(undefined);
+            } catch {
+              setError('Chưa xác nhận được thao tác demo. Thử lại để kiểm tra cùng yêu cầu.');
+            } finally {
+              setBusy(false);
+            }
           }}
         >
           {action === 'transfer' && (
@@ -148,7 +198,9 @@ export function SubAccountsDemo() {
               }}
             />
           </label>
-          <button>{action === 'create' ? 'Tạo tài khoản demo' : 'Xác nhận chuyển demo'}</button>
+          <button disabled={busy}>
+            {action === 'create' ? 'Tạo tài khoản demo' : 'Xác nhận chuyển demo'}
+          </button>
           <button type="button" onClick={() => setAction(undefined)}>
             Hủy
           </button>
