@@ -59,3 +59,18 @@ export const pointsLedgerSchema = z.object({
   ),
 });
 export type PointsLedger = z.infer<typeof pointsLedgerSchema>;
+export const referralCodeSchema = z.string().regex(/^[A-Z0-9-]{4,16}$/);
+export const referralsSchema = z.object({
+  mode: z.literal('sandbox'),
+  appliedCode: z.string().nullable(),
+  codes: z.array(
+    z.object({
+      code: z.string(),
+      referrals: z.number().int().nonnegative(),
+      rewards: z.number().nonnegative(),
+    }),
+  ),
+  available: z.number().nonnegative(),
+  claimed: z.number().nonnegative(),
+});
+export type Referrals = z.infer<typeof referralsSchema>;
