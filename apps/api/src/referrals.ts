@@ -5,7 +5,12 @@ import type { DocumentStore } from './db.js';
 import { serviceError, type SessionService } from './sessions.js';
 import { parseBody } from './wallet-session.js';
 
-export type ReferralAccount = { appliedCode: string | null; available: number; claimed: number };
+export type ReferralAccount = {
+  appliedCode: string | null;
+  available: number;
+  claimed: number;
+  claims?: { id: string; amount: number; time: number }[];
+};
 export type ReferralState = {
   codes: Record<string, { owner: string; referrals: number; rewards: number }>;
   accounts: Record<string, ReferralAccount>;
