@@ -2,14 +2,18 @@
 
 import { useState } from 'react';
 import styles from './more-demo.module.css';
-
-const periods = [
-  { name: 'Tuần 2', points: 120, status: 'Đang tính' },
-  { name: 'Tuần 1', points: 95, status: 'Đã chốt' },
-];
-const total = periods.reduce((sum, period) => sum + period.points, 0);
+import { pointsLedgerSchema } from '@whaledex/shared';
+import { useSandbox } from '../lib/use-sandbox';
 
 export function PointsDemo() {
+  const { data, pending, error, request } = useSandbox('demo/points', pointsLedgerSchema);
+  const total = data?.total ?? 0;
+  const periods =
+    data?.entries.map((entry) => ({
+      name: entry.period,
+      points: entry.points,
+      status: entry.finalized ? 'Đã chốt' : 'Đang tính',
+    })) ?? [];
   const [finalized, setFinalized] = useState(false);
   const [notice, setNotice] = useState('');
   function download() {
@@ -42,9 +46,19 @@ export function PointsDemo() {
   return (
     <div className={`${styles.page} ${styles.points}`}>
       <div>
+        <p>Điểm sandbox từ dữ liệu mẫu và điểm danh, không có giá trị quy đổi.</p>
+        {pending && <p role="status">Đang tải sổ điểm…</p>}
+        {error && (
+          <p role="alert">
+            {error} <button onClick={() => void request()}>Tải lại</button>
+          </p>
+        )}
+        <button disabled={pending} onClick={() => void request('/checkin')}>
+          Điểm danh demo hôm nay
+        </button>
         <div className={styles.metrics}>
           {[
-            ['Tổng điểm', total],
+            ['Tổng điểm', data ? total : 'Chưa tải'],
             ['Hạng mẫu', '4'],
             ['Hạng thưởng', 'Bạc'],
           ].map(([label, value]) => (
@@ -88,7 +102,9 @@ export function PointsDemo() {
         <div>
           WhaleDEX<strong>{total}</strong>Hạng 4 · Bạc
         </div>
-        <button onClick={download}>Lưu ảnh PNG</button>
+        <button onClick={download} disabled={!data || pending}>
+          Lưu ảnh PNG
+        </button>
         {notice && <p role="status">{notice}</p>}
       </section>
     </div>
