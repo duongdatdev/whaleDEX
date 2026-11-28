@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { Be_Vietnam_Pro, JetBrains_Mono } from 'next/font/google';
 import { PriceAlertMonitor } from '../components/price-alerts';
+import { DemoWalletProvider } from '../components/demo-wallet';
 import './globals.css';
 
 const beVietnamPro = Be_Vietnam_Pro({
@@ -28,7 +29,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
   return (
     <html lang="vi" className={`${beVietnamPro.variable} ${jetBrainsMono.variable}`}>
       <body>
-        {children}
+        <DemoWalletProvider>{children}</DemoWalletProvider>
         <PriceAlertMonitor />
       </body>
     </html>

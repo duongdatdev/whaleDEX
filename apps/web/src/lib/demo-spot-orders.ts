@@ -18,7 +18,13 @@ export type DemoOrder = DemoOrderInput & {
 export function startDemoTrading() {
   return {
     market: startDemoMarket(),
-    balances: { SUI: 1000n, DBUSDC: 25_000_000n },
+    balances: { SUI: 100_000_000_000n, DBUSDC: 250_000_000n },
+    swaps: [] as {
+      from: 'SUI' | 'DBUSDC';
+      to: 'SUI' | 'DBUSDC';
+      amount: bigint;
+      received: bigint;
+    }[],
     orders: [] as DemoOrder[],
     nextOrderId: 1,
   };
@@ -27,13 +33,15 @@ export function startDemoTrading() {
 export type DemoTrading = ReturnType<typeof startDemoTrading>;
 
 // A lot is 0.1 SUI and a price tick is 0.0001 DBUSDC/SUI.
-// Multiplying lots by ticks gives an exact amount in 0.00001 DBUSDC.
+// Convert each lot and lot-price product to the wallet's raw token precision.
+const rawBaseLot = 100_000_000n;
+const rawQuoteLotTick = 10n;
 export function demoAvailable({ balances, orders }: DemoTrading) {
   const available = { ...balances };
   for (const order of orders) {
     if (order.status !== 'open') continue;
-    if (order.side === 'buy') available.DBUSDC -= order.remaining * order.limit;
-    else available.SUI -= order.remaining;
+    if (order.side === 'buy') available.DBUSDC -= order.remaining * order.limit * rawQuoteLotTick;
+    else available.SUI -= order.remaining * rawBaseLot;
   }
   return available;
 }
@@ -47,8 +55,8 @@ export function demoOrderError(state: DemoTrading, order: DemoOrderInput) {
   const available = demoAvailable(state);
   if (
     order.side === 'buy'
-      ? order.quantity * order.limit > available.DBUSDC
-      : order.quantity > available.SUI
+      ? order.quantity * order.limit * rawQuoteLotTick > available.DBUSDC
+      : order.quantity * rawBaseLot > available.SUI
   )
     return 'Số dư khả dụng trong mô phỏng không đủ.';
   if (state.orders.filter(({ status }) => status === 'open').length >= 20)
@@ -100,8 +108,8 @@ export function stepDemoTrading(state: DemoTrading): DemoTrading {
       remaining -= quantity;
       level.quantity -= quantity;
       const direction = order.side === 'buy' ? 1n : -1n;
-      balances.SUI += quantity * direction;
-      balances.DBUSDC -= quantity * level.price * direction;
+      balances.SUI += quantity * rawBaseLot * direction;
+      balances.DBUSDC -= quantity * level.price * rawQuoteLotTick * direction;
     }
     const status = remaining === 0n ? 'filled' : order.type === 'Market' ? 'cancelled' : 'open';
     return { ...order, remaining, fills, status };

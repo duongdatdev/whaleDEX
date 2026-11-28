@@ -8,10 +8,10 @@ import {
   demoAvailable,
   demoOrderError,
   placeDemoOrder,
-  startDemoTrading,
   stepDemoTrading,
   type DemoOrderInput,
 } from '../lib/demo-spot-orders';
+import { useDemoWallet } from './demo-wallet';
 import { SpotCandlestickChart } from './spot-candlestick-chart';
 import { SpotOrderBook } from './spot-order-book';
 import { SpotActivity } from './spot-activity';
@@ -32,7 +32,7 @@ const demoSize = new Intl.NumberFormat('vi-VN', {
 });
 
 export function DemoMarketChart() {
-  const [trading, setTrading] = useState(startDemoTrading);
+  const [trading, setTrading] = useDemoWallet();
   const { market, orders } = trading;
   const available = demoAvailable(trading);
   const [paused, setPaused] = useState(false);
@@ -45,7 +45,7 @@ export function DemoMarketChart() {
     if (paused) return;
     const timer = window.setInterval(() => setTrading(stepDemoTrading), demoTickMs);
     return () => window.clearInterval(timer);
-  }, [paused]);
+  }, [paused, setTrading]);
 
   const last = market.trades[0]!;
   const asks = demoBook(market, 'sell');
@@ -97,7 +97,7 @@ export function DemoMarketChart() {
         <section className="spot-history demo-ticket" aria-labelledby="demo-order-title">
           <h2 id="demo-order-title">Thử đặt lệnh Spot</h2>
           <p>
-            Khả dụng: {formatUnits(available.SUI, 1)} SUI · {formatUnits(available.DBUSDC, 5)}{' '}
+            Khả dụng: {formatUnits(available.SUI, 9)} SUI · {formatUnits(available.DBUSDC, 6)}{' '}
             DBUSDC
           </p>
           <p>Lô 0,1 SUI · Bước giá 0,0001 DBUSDC · Khớp ở nhịp sau, không tính phí.</p>

@@ -3,6 +3,9 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { SpotActivity } from './spot-activity';
+import { useDemoWallet } from './demo-wallet';
+import { formatUnits } from '../lib/amounts';
+import { demoAvailable } from '../lib/demo-spot-orders';
 import styles from '../app/assets/portfolio.module.css';
 
 const values = [
@@ -11,11 +14,15 @@ const values = [
 ];
 const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
 const seriesNames = ['Giá trị tài khoản', 'Lãi/lỗ'] as const;
+const decimals = { SUI: 9, DBUSDC: 6 };
 
 export function PortfolioOverview({ demo }: { demo: boolean }) {
   const [days, setDays] = useState(30);
   const [series, setSeries] = useState<(typeof seriesNames)[number]>(seriesNames[0]);
   const [activity, setActivity] = useState(false);
+  const [wallet] = useDemoWallet();
+  const available = demoAvailable(wallet);
+  const orders = wallet.orders.slice(-30).reverse();
   const sample = values.slice(-days);
   const first = sample[0]!;
   const last = sample.at(-1)!;
@@ -46,11 +53,11 @@ export function PortfolioOverview({ demo }: { demo: boolean }) {
       <section className={styles.overview} aria-label="Tổng quan danh mục">
         <div className={styles.highlights}>
           <div>
-            <h2>Tổng giá trị</h2>
+            <h2>{demo ? 'Giá trị cuối kỳ mẫu' : 'Tổng giá trị'}</h2>
             <strong>{demo ? metrics[0]?.[1] : '—'}</strong>
           </div>
           <div>
-            <h2>Tỷ suất trong kỳ</h2>
+            <h2>{demo ? 'Tỷ suất kỳ mẫu' : 'Tỷ suất trong kỳ'}</h2>
             <strong>{demo ? metrics[2]?.[1] : '—'}</strong>
           </div>
         </div>
@@ -69,7 +76,7 @@ export function PortfolioOverview({ demo }: { demo: boolean }) {
           </dl>
           <p>
             {demo
-              ? 'Giá trị quy đổi theo DBUSDC. Kỳ mẫu không có nạp hoặc rút.'
+              ? 'Biểu đồ dùng kỳ mẫu 7 hoặc 30 ngày. Số dư và giao dịch của phiên này nằm bên dưới.'
               : 'Số dư theo token nằm bên dưới. Chưa có chuỗi định giá danh mục Testnet.'}
           </p>
         </div>
@@ -138,31 +145,85 @@ export function PortfolioOverview({ demo }: { demo: boolean }) {
             ))}
           </div>
           {activity ? (
-            <SpotActivity demo />
+            <>
+              <SpotActivity
+                demo
+                demoHistory={{
+                  orders: orders.length ? (
+                    <ul>
+                      {orders.map((order) => (
+                        <li key={order.id}>
+                          #{order.id} · {order.side === 'buy' ? 'Mua' : 'Bán'}{' '}
+                          {formatUnits(order.quantity, 1)} SUI · Khớp{' '}
+                          {formatUnits(order.quantity - order.remaining, 1)} SUI ·{' '}
+                          {order.status === 'filled'
+                            ? 'Đã khớp'
+                            : order.status === 'cancelled'
+                              ? 'Đã hủy'
+                              : 'Đang mở'}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p>Chưa có lệnh Spot trong phiên.</p>
+                  ),
+                  fills: orders.some(({ fills }) => fills.length) ? (
+                    <ul>
+                      {orders.flatMap((order) =>
+                        order.fills.map((fill, index) => (
+                          <li key={`${order.id}-${index}`}>
+                            #{order.id} · {formatUnits(fill.quantity, 1)} SUI tại{' '}
+                            {formatUnits(fill.price, 4)} DBUSDC/SUI
+                          </li>
+                        )),
+                      )}
+                    </ul>
+                  ) : (
+                    <p>Chưa có lượt khớp Spot trong phiên.</p>
+                  ),
+                }}
+              >
+                <p>
+                  {orders.filter(({ status }) => status === 'open').length} lệnh mở ·{' '}
+                  <Link href="/trade?mode=demo#open-orders">Quản lý lệnh demo</Link>
+                </p>
+              </SpotActivity>
+              <h2>Lịch sử Swap demo</h2>
+              {wallet.swaps.length ? (
+                <ol reversed>
+                  {wallet.swaps.slice().reverse().map((swap, index) => (
+                    <li key={index}>
+                      Đổi {formatUnits(swap.amount, decimals[swap.from])} {swap.from} sang{' '}
+                      {formatUnits(swap.received, decimals[swap.to])} {swap.to}
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p>Chưa có giao dịch Swap trong phiên.</p>
+              )}
+            </>
           ) : (
             <table>
-              <caption>Số dư cuối kỳ mô phỏng</caption>
+              <caption>Số dư phiên Trade và Swap demo</caption>
               <thead>
                 <tr>
                   <th>Tài sản</th>
-                  <th>Số lượng</th>
-                  <th>Giá trị (DBUSDC)</th>
+                  <th>Khả dụng</th>
+                  <th>Đang giữ cho lệnh</th>
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <th>SUI</th>
-                  <td>200</td>
-                  <td>340</td>
-                </tr>
-                <tr>
-                  <th>DBUSDC</th>
-                  <td>800</td>
-                  <td>800</td>
-                </tr>
+                {(['SUI', 'DBUSDC'] as const).map((coin) => (
+                  <tr key={coin}>
+                    <th scope="row">{coin}</th>
+                    <td>{formatUnits(available[coin], decimals[coin])}</td>
+                    <td>{formatUnits(wallet.balances[coin] - available[coin], decimals[coin])}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           )}
+          <p>Phiên Trade và Swap bắt đầu lại khi tải lại trang.</p>
         </section>
       )}
     </>
