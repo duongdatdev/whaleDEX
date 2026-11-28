@@ -13,7 +13,9 @@ export function OutcomesDemo() {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('volume');
   const [id, setId] = useState('price');
-  const [picks, setPicks] = useState<Record<string, boolean>>({});
+  const picks = Object.fromEntries(
+    (data?.tickets ?? []).map((ticket) => [ticket.marketId, ticket.side]),
+  );
   const [resolved, setResolved] = useState<Record<string, boolean>>({});
   const visible = markets
     .filter(
@@ -119,9 +121,9 @@ export function OutcomesDemo() {
               {[true, false].map((side) => (
                 <button
                   key={String(side)}
-                  disabled={done}
+                  disabled={done || pending}
                   aria-pressed={pick === side}
-                  onClick={() => setPicks({ ...picks, [current]: side })}
+                  onClick={() => void request('/pick', { marketId: current, side })}
                 >
                   {side ? 'Có' : 'Không'}
                 </button>
@@ -136,11 +138,7 @@ export function OutcomesDemo() {
               <button
                 onClick={() => {
                   setResolved({ ...resolved, [current]: false });
-                  setPicks((previous) => {
-                    const next = { ...previous };
-                    delete next[current];
-                    return next;
-                  });
+                  void request('/cancel', { marketId: current });
                 }}
               >
                 Thử lại
