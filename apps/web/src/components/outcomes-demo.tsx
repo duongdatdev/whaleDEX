@@ -3,57 +3,16 @@
 import { useState } from 'react';
 import styles from './product-desk.module.css';
 import screen from './outcomes-demo.module.css';
-
-const markets = [
-  {
-    id: 'price',
-    chances: [38, 44, 41, 50, 48, 57, 61],
-    volume: 18240,
-    interest: 7650,
-    category: 'Crypto',
-    title: 'SUI đóng cửa trên 3 DBUSDC?',
-    unit: 'DBUSDC',
-    initial: '2,85',
-    close: '3,12',
-    target: '3,00',
-    yes: true,
-    rule: 'Giá đóng cửa phải lớn hơn 3 DBUSDC.',
-  },
-  {
-    id: 'volume',
-    chances: [57, 60, 54, 49, 51, 46, 42],
-    volume: 9600,
-    interest: 8200,
-    category: 'DeFi',
-    title: 'Khối lượng Spot đạt 50.000 SUI?',
-    unit: 'SUI',
-    initial: '36.400',
-    close: '48.600',
-    target: '50.000',
-    yes: false,
-    rule: 'Tổng lượng SUI khớp trong phiên phải đạt ít nhất 50.000 SUI.',
-  },
-  {
-    id: 'validators',
-    chances: [55, 56, 62, 60, 65, 69, 72],
-    volume: 4320,
-    interest: 2800,
-    category: 'Mạng Sui',
-    title: 'Có ít nhất 12 validator hoạt động?',
-    unit: 'validator',
-    initial: '10',
-    close: '12',
-    target: '12',
-    yes: true,
-    rule: 'Đếm các validator hoạt động lúc kết thúc phiên.',
-  },
-];
+import { outcomesSchema } from '@whaledex/shared';
+import { useSandbox } from '../lib/use-sandbox';
 
 export function OutcomesDemo() {
+  const { data, pending, error, request } = useSandbox('demo/outcomes', outcomesSchema);
+  const markets = data?.markets ?? [];
   const [category, setCategory] = useState('Nổi bật');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('volume');
-  const [id, setId] = useState(markets[0]!.id);
+  const [id, setId] = useState('price');
   const [picks, setPicks] = useState<Record<string, boolean>>({});
   const [resolved, setResolved] = useState<Record<string, boolean>>({});
   const visible = markets
@@ -72,6 +31,13 @@ export function OutcomesDemo() {
   const format = (value: number) => value.toLocaleString('vi-VN');
   return (
     <div className={screen.page}>
+      <p>Sandbox: xác suất, khối lượng và kết quả đều là fixture mô phỏng.</p>
+      {pending && <p role="status">Đang tải thị trường mô phỏng…</p>}
+      {error && (
+        <p role="alert">
+          {error} <button onClick={() => void request()}>Tải lại</button>
+        </p>
+      )}
       <div className={screen.filters}>
         <nav aria-label="Chủ đề thị trường">
           {['Nổi bật', ...markets.map((item) => item.category), 'Của tôi'].map((label) => (
