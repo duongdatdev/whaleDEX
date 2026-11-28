@@ -68,6 +68,29 @@ export function outcomesResponse(state: OutcomesState) {
   });
 }
 export function registerOutcomes(app: FastifyInstance, dependencies?: OutcomesDependencies) {
+  app.post('/v1/demo/outcomes/settle', async (request, reply) => {
+    if (!dependencies) throw serviceError(503, 'Sandbox storage unavailable');
+    const { store, sessions, now } = dependencies;
+    sessions.requireSameOrigin(request);
+    const { marketId } = parseBody(
+      z.object({ marketId: z.string().max(32) }).strict(),
+      request.body,
+    );
+    const market = outcomeFixtures.find((market) => market.id === marketId);
+    if (!market) throw serviceError(404, 'Sandbox market unavailable');
+    const id = await sessions.resolveDemoSession(request, reply);
+    return store.update<OutcomesState, unknown>('demo_outcomes', id, { tickets: [] }, (state) => {
+      const ticket = state.tickets.find((ticket) => ticket.marketId === marketId);
+      if (!ticket) throw serviceError(409, 'Choose a sandbox prediction first');
+      if (ticket.status !== 'settled') {
+        ticket.status = 'settled';
+        ticket.settledAt = now();
+        ticket.result = market.yes;
+        ticket.correct = ticket.side === market.yes;
+      }
+      return outcomesResponse(state);
+    });
+  });
   app.get('/v1/demo/outcomes', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     const { category } = parseBody(

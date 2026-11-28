@@ -16,7 +16,9 @@ export function OutcomesDemo() {
   const picks = Object.fromEntries(
     (data?.tickets ?? []).map((ticket) => [ticket.marketId, ticket.side]),
   );
-  const [resolved, setResolved] = useState<Record<string, boolean>>({});
+  const resolved = Object.fromEntries(
+    (data?.tickets ?? []).map((ticket) => [ticket.marketId, ticket.status === 'settled']),
+  );
   const visible = markets
     .filter(
       (item) =>
@@ -135,20 +137,21 @@ export function OutcomesDemo() {
                 : 'Kết thúc phiên để xem kết quả mô phỏng.'}
             </p>
             {done ? (
-              <button
-                onClick={() => {
-                  setResolved({ ...resolved, [current]: false });
-                  void request('/cancel', { marketId: current });
-                }}
-              >
-                Thử lại
-              </button>
+              <p>Đã quyết toán fixture một lần. Phiếu này đã khóa.</p>
             ) : (
               <button
-                disabled={pick === undefined}
-                onClick={() => setResolved({ ...resolved, [current]: true })}
+                disabled={pick === undefined || pending}
+                onClick={() => void request('/settle', { marketId: current })}
               >
                 Kết thúc phiên demo
+              </button>
+            )}
+            {!done && (
+              <button
+                disabled={pick === undefined || pending}
+                onClick={() => void request('/cancel', { marketId: current })}
+              >
+                Hủy phiếu sandbox
               </button>
             )}
           </section>
