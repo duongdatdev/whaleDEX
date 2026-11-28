@@ -6,6 +6,8 @@ import { alertResponseSchema } from '@whaledex/shared';
 import { checkPriceAlerts, priceAlertList, type PriceAlert } from '../lib/price-alerts';
 import styles from './price-alerts.module.css';
 import { applicationRequest } from '../lib/application-client';
+import { useDemoClock } from './demo-wallet';
+import { stepDemoTrading } from '../lib/demo-spot-orders';
 
 const formatPrice = new Intl.NumberFormat('vi-VN', { maximumSignificantDigits: 15 });
 const legacyStorageKey = 'whaledex:price-alerts:v1';
@@ -53,7 +55,9 @@ export function PriceAlertMonitor() {
 }
 
 export function PriceAlerts({ demo = false }: { demo?: boolean }) {
-  const [alerts, setAlerts] = useState<PriceAlert[]>([]);
+  const [wallet, setWallet] = useDemoClock(demo);
+  const [liveAlerts, setAlerts] = useState<PriceAlert[]>([]);
+  const alerts = demo ? wallet.alerts : liveAlerts;
   const [loading, setLoading] = useState(!demo);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -132,12 +136,13 @@ export function PriceAlerts({ demo = false }: { demo?: boolean }) {
     mutationPending.current = true;
     setPending(true);
     try {
-      if (demo)
-        setAlerts((previous) => [
-          { id: crypto.randomUUID(), direction, target, createdAt: Date.now() },
-          ...previous,
-        ]);
-      else setAlerts(await requestAlerts('POST', undefined, { direction, target }));
+      if (demo) {
+        const id = crypto.randomUUID();
+        setWallet((state) => ({
+          ...state,
+          alerts: [{ id, direction, target, createdAt: state.market.time }, ...state.alerts],
+        }));
+      } else setAlerts(await requestAlerts('POST', undefined, { direction, target }));
       setError('');
       setFilter('all');
       element.reset();
@@ -153,7 +158,11 @@ export function PriceAlerts({ demo = false }: { demo?: boolean }) {
     mutationPending.current = true;
     setPending(true);
     try {
-      if (demo) setAlerts((previous) => previous.filter((alert) => alert.id !== id));
+      if (demo)
+        setWallet((state) => ({
+          ...state,
+          alerts: state.alerts.filter((alert) => alert.id !== id),
+        }));
       else setAlerts(await requestAlerts('DELETE', id));
       setError('');
     } catch (error) {
@@ -204,11 +213,28 @@ export function PriceAlerts({ demo = false }: { demo?: boolean }) {
           </form>
           <p>
             {demo
-              ? 'Cảnh báo demo đặt lại khi tải lại trang.'
+              ? 'Cảnh báo demo dùng giá Spot mô phỏng và đặt lại khi tải lại trang.'
               : 'Cảnh báo lưu trên máy chủ, theo phiên trình duyệt. Trạng thái theo dõi cập nhật khi dịch vụ giá hoạt động.'}
           </p>
           {demo && (
             <div className={styles.sample}>
+              <p>Giá Spot mô phỏng: {formatPrice.format(wallet.market.trades[0]!.price)} DBUSDC</p>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setWallet((state) => ({ ...state, paused: !state.paused }))}
+              >
+                {wallet.paused ? 'Tiếp tục mô phỏng' : 'Tạm dừng mô phỏng'}
+              </button>
+              {wallet.paused && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setWallet(stepDemoTrading)}
+                >
+                  Tiến một nhịp thị trường
+                </button>
+              )}
               <p>
                 Giá khớp mẫu:{' '}
                 {lastPrice === undefined ? 'Chưa có' : formatPrice.format(lastPrice) + ' DBUSDC'}
@@ -220,11 +246,18 @@ export function PriceAlerts({ demo = false }: { demo?: boolean }) {
                   className="btn btn-secondary"
                   onClick={() => {
                     setLastPrice(price);
-                    setAlerts((previous) =>
-                      checkPriceAlerts(previous, [
-                        { id: 'demo-' + index, time: Date.now(), price, size: 1, side: 'buy' },
+                    setWallet((state) => ({
+                      ...state,
+                      alerts: checkPriceAlerts(state.alerts, [
+                        {
+                          id: 'demo-' + index,
+                          time: state.market.time,
+                          price,
+                          size: 1,
+                          side: 'buy',
+                        },
                       ]),
-                    );
+                    }));
                   }}
                 >
                   {formatPrice.format(price)} DBUSDC

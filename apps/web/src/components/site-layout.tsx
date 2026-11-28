@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { WalletControlLoader } from './wallet-control-loader';
+import { PriceAlertMonitor } from './price-alerts';
 import { productPreviews } from '../lib/product-previews';
 
 const pages = [
@@ -105,6 +106,7 @@ export function SiteLayout({
         </div>
       </header>
       {children}
+      {!demo && <PriceAlertMonitor />}
       <footer className="app-footer">
         <div className="container footer-inner">
           <div>
