@@ -16,7 +16,6 @@ export function PortfolioOverview({ demo }: { demo: boolean }) {
   const [days, setDays] = useState(30);
   const [series, setSeries] = useState<(typeof seriesNames)[number]>(seriesNames[0]);
   const [activity, setActivity] = useState(false);
-  if (!demo) return null;
   const sample = values.slice(-days);
   const first = sample[0]!;
   const last = sample.at(-1)!;
