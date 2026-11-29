@@ -43,8 +43,6 @@ export default function HelpPage() {
             <a href="#getting-started">Bắt đầu giao dịch</a>
             <a href="#get-testnet-tokens">Nhận token Testnet</a>
             <a href="#faq">Câu hỏi thường gặp</a>
-            <Link href="/trade?mode=demo">Thử Trade demo</Link>
-            <Link href="/swap?mode=demo">Thử Swap demo</Link>
           </nav>
           <div className={styles.content}>
             <ol id="getting-started" className="help-steps" aria-label="Bắt đầu giao dịch">
