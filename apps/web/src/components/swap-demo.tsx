@@ -165,7 +165,10 @@ export function SwapDemo() {
                     [from]: previous.balances[from] - swap.amount,
                     [to]: previous.balances[to] + swap.received,
                   },
-                  swaps: [...previous.swaps, swap].slice(-30),
+                  swaps: [
+                    ...previous.swaps,
+                    { ...swap, id: (previous.swaps.at(-1)?.id ?? 0) + 1 },
+                  ].slice(-30),
                 };
               });
               setReceipt(

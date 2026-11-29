@@ -2,7 +2,9 @@ import { notFound } from 'next/navigation';
 import { productPreviews } from '../../lib/product-previews';
 import { PageHeading, SiteLayout } from '../../components/site-layout';
 import { ExplorerDemo } from '../../components/explorer-demo';
-import { SubaccountsLoader } from '../../components/testnet-product-loaders';
+import { DemoSessionExplorer } from '../../components/demo-session-explorer';
+import Link from 'next/link';
+import { SubAccountsDemo } from '../../components/sub-accounts-demo';
 import { PointsDemo } from '../../components/points-demo';
 import { AnnouncementsDemo } from '../../components/announcements-demo';
 import { OutcomesDemo } from '../../components/outcomes-demo';
@@ -18,7 +20,7 @@ const content = {
   referrals: ReferralsDemo,
   leaderboard: LeaderboardDemo,
   explorer: ExplorerDemo,
-  subAccounts: SubaccountsLoader,
+  subAccounts: SubAccountsDemo,
   points: PointsDemo,
   announcements: AnnouncementsDemo,
 };
@@ -29,18 +31,43 @@ export function generateStaticParams() {
   return productPreviews.map(({ slug }) => ({ section: slug }));
 }
 
-export default async function SectionPage({ params }: { params: Promise<{ section: string }> }) {
+export default async function SectionPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ section: string }>;
+  searchParams: Promise<{ mode?: string }>;
+}) {
   const { section } = await params;
   const product = productPreviews.find(({ slug }) => slug === section);
   if (!product) notFound();
   const Content = content[product.slug];
+  const explorerSandbox = section === 'explorer' && (await searchParams).mode === 'demo';
   return (
-    <SiteLayout active={section} demo={section !== 'explorer' && section !== 'subAccounts'}>
+    <SiteLayout active={section} demo={section !== 'explorer' || explorerSandbox}>
       <main id="main-content" className="container app-page">
         {section !== 'earn' && section !== 'referrals' && (
-          <PageHeading title={product.title} description={product.description} />
+          <PageHeading
+            title={product.title}
+            description={
+              explorerSandbox
+                ? 'Tra cứu lệnh Spot và lượt đổi token của phiên mô phỏng.'
+                : product.description
+            }
+          />
         )}
-        <Content description={product.description} />
+        {explorerSandbox ? (
+          <DemoSessionExplorer />
+        ) : (
+          <>
+            {section === 'explorer' && (
+              <p>
+                <Link href="/explorer?mode=demo">Mở Explorer mô phỏng</Link>
+              </p>
+            )}
+            <Content description={product.description} />
+          </>
+        )}
       </main>
     </SiteLayout>
   );

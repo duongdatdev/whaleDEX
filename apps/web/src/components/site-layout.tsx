@@ -32,7 +32,7 @@ const moreLinks = [
   ),
   pages[4],
 ];
-const dualModePaths = ['/trade', '/swap', '/assets', '/alerts'];
+const dualModePaths = ['/trade', '/swap', '/assets', '/alerts', '/explorer'];
 
 export function SiteLayout({
   active,
