@@ -1,38 +1,37 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { AnnouncementsDemo } from './announcements-demo';
+import { Announcements } from './announcements';
 import { ExplorerDemo } from './explorer-demo';
 import { LeaderboardDemo } from './leaderboard-demo';
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-it('loads categorized demo news and retries the selected category after failure', async () => {
+it('loads published announcements and retries after failure', async () => {
   const read = vi
     .fn()
     .mockRejectedValueOnce(new Error())
     .mockResolvedValue(
       Response.json({
-        mode: 'demo',
-        source: 'seeded',
         items: [
           {
             id: 'news',
-            title: 'Thông báo mẫu',
+            title: 'Thông báo bảo trì',
             kind: 'Cập nhật',
             date: '2026-12-01',
             excerpt: 'Ví dụ',
-            body: 'Chỉ demo',
+            body: 'Lịch bảo trì Testnet',
           },
         ],
       }),
     );
   vi.stubGlobal('fetch', read);
-  render(<AnnouncementsDemo />);
+  render(<Announcements />);
   await screen.findByText(/Chưa tải được/);
   fireEvent.click(screen.getByRole('button', { name: 'Tất cả' }));
-  await screen.findByText('Thông báo mẫu');
+  await screen.findByText('Thông báo bảo trì');
   expect(read).toHaveBeenCalledTimes(2);
+  expect(read.mock.calls[1]?.[0]).toBe('/api/application/announcements');
 });
 it('ignores late Explorer results and makes bounded wallet scope visible', async () => {
   let resolveFirst!: (value: Response) => void;

@@ -1,22 +1,22 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { announcementsResponseSchema, type announcementSchema } from '@whaledex/shared';
+import { publishedAnnouncementsSchema, type announcementSchema } from '@whaledex/shared';
 import type { z } from 'zod';
 import styles from './more-demo.module.css';
-export function AnnouncementsDemo() {
+export function Announcements() {
   const [category, setCategory] = useState('Tất cả');
   const [news, setNews] = useState<z.infer<typeof announcementSchema>[]>([]);
-  const [status, setStatus] = useState('Đang tải bản tin demo…');
+  const [status, setStatus] = useState('Đang tải thông báo…');
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     void fetch(
-      `/api/demo/announcements${category === 'Tất cả' ? '' : `?category=${encodeURIComponent(category)}`}`,
+      `/api/application/announcements${category === 'Tất cả' ? '' : `?category=${encodeURIComponent(category)}`}`,
       { signal: controller.signal },
     )
       .then(async (response) => {
         if (!response.ok) throw new Error();
-        const data = announcementsResponseSchema.parse(await response.json());
+        const data = publishedAnnouncementsSchema.parse(await response.json());
         if (!controller.signal.aborted) {
           setNews(data.items);
           setStatus(data.items.length ? '' : 'Chưa có bản tin trong chủ đề này.');
@@ -24,7 +24,7 @@ export function AnnouncementsDemo() {
       })
       .catch(() => {
         if (!controller.signal.aborted)
-          setStatus('Chưa tải được bản tin demo. Chọn lại chủ đề để thử lại.');
+          setStatus('Chưa tải được thông báo. Chọn lại chủ đề để thử lại.');
       });
     return () => controller.abort();
   }, [category, revision]);
@@ -38,7 +38,7 @@ export function AnnouncementsDemo() {
             onClick={() => {
               setCategory(value);
               setNews([]);
-              setStatus('Đang tải bản tin demo…');
+              setStatus('Đang tải thông báo…');
               setRevision(revision + 1);
             }}
           >
@@ -46,8 +46,7 @@ export function AnnouncementsDemo() {
           </button>
         ))}
       </nav>
-      <section className={styles.panel} aria-label="Bản tin demo">
-        <p>Nội dung mẫu đã soạn sẵn để trình diễn, không phải thông báo vận hành.</p>
+      <section className={styles.panel} aria-label="Thông báo Testnet">
         <p role="status">{status}</p>
         {news.map((item) => (
           <details key={item.id}>
