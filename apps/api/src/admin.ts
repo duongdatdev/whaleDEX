@@ -135,7 +135,7 @@ export function registerAdmin(
     admin.get('/v1/admin/console', async () =>
       adminConsoleSchema.parse((await store.get(namespace, key)) ?? empty),
     );
-    admin.post('/v1/admin/announcements', async (request) => {
+    admin.post('/v1/admin/announcements', { bodyLimit: 32768 }, async (request) => {
       const command = parseBody(announcementCommandSchema, request.body);
       const actor = actors.get(request);
       if (!actor) throw serviceError(401, 'Admin session required');

@@ -160,3 +160,28 @@ it('does not expose admin endpoints without an administrator configured', async 
     await app.close();
   }
 });
+
+it('limits repeated admin authentication requests and recovers after a minute', async () => {
+  const address = Ed25519Keypair.generate().toSuiAddress();
+  let time = 100000;
+  const app = buildApp({}, undefined, {
+    store: createTestStore(),
+    origin,
+    now: () => time,
+    adminWallets: new Set([address]),
+  });
+  try {
+    const input = {
+      method: 'POST' as const,
+      url: '/v1/admin/auth/challenge',
+      headers: { origin },
+      payload: { address },
+    };
+    for (let index = 0; index < 30; index++) expect((await app.inject(input)).statusCode).toBe(200);
+    expect((await app.inject(input)).statusCode).toBe(429);
+    time += 60_000;
+    expect((await app.inject(input)).statusCode).toBe(200);
+  } finally {
+    await app.close();
+  }
+});
