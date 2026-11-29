@@ -8,14 +8,14 @@ import { Announcements } from '../../components/announcements';
 import { OutcomesDemo } from '../../components/outcomes-demo';
 import { EarnDemo } from '../../components/earn-demo';
 import { StakingDemo } from '../../components/staking-demo';
-import { ReferralsDemo } from '../../components/referrals-demo';
+import { WalletReferrals } from '../../components/wallet-referrals';
 import { LeaderboardDemo } from '../../components/leaderboard-demo';
 
 const content = {
   outcomes: OutcomesDemo,
   earn: EarnDemo,
   staking: StakingDemo,
-  referrals: ReferralsDemo,
+  referrals: WalletReferrals,
   leaderboard: LeaderboardDemo,
   explorer: ExplorerDemo,
   subAccounts: SubAccountsDemo,
@@ -37,10 +37,10 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   return (
     <SiteLayout
       active={section}
-      demo={section !== 'explorer' && section !== 'announcements' && section !== 'points'}
+      demo={['outcomes', 'earn', 'staking', 'subAccounts', 'leaderboard'].includes(section)}
     >
       <main id="main-content" className="container app-page">
-        {section !== 'earn' && section !== 'referrals' && (
+        {section !== 'earn' && (
           <PageHeading title={product.title} description={product.description} />
         )}
         <Content description={product.description} />

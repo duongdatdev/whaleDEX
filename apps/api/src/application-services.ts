@@ -10,6 +10,7 @@ import { registerReferrals } from './referrals.js';
 import { registerClaims } from './claims.js';
 import { registerOutcomes } from './outcomes.js';
 import { registerAdmin } from './admin.js';
+import { registerWalletReferrals } from './wallet-referrals.js';
 
 export type ApplicationDependencies = PortfolioDependencies & {
   store?: DocumentStore;
@@ -33,6 +34,8 @@ export function registerApplicationServices(
     store && sessions && registerWalletSession(app, { store, sessions, origin, now });
   if (store && sessions) registerAlerts(app, { store, sessions, now });
   if (store && sessions && readWallet) registerPoints(app, { store, sessions, now, readWallet });
+  if (store && sessions && readWallet)
+    registerWalletReferrals(app, { store, sessions, now, readWallet });
   if (store && sessions) registerReferrals(app, { store, sessions });
   if (store && sessions) registerClaims(app, { store, sessions, now });
   if (store && dependencies.loadAlertTrades) {

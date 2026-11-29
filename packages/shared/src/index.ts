@@ -11,6 +11,7 @@ export * from './markets.js';
 export * from './explorer.js';
 export * from './demo-content.js';
 export * from './admin.js';
+export { walletReferralsSchema, type WalletReferrals } from './wallet-referrals.js';
 export {
   actions as earnActions,
   initialPosition as initialEarnPosition,
