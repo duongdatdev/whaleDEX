@@ -19,6 +19,12 @@ export function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {
   if (!result.success) throw serviceError(400, 'Invalid request');
   return result.data;
 }
+export function requireMatchingWallet(request: FastifyRequest, wallet: { address: string } | null) {
+  if (!wallet) throw serviceError(401, 'Wallet session required');
+  const { address } = parseBody(z.object({ address: addressSchema }).strict(), request.query);
+  if (address !== wallet.address) throw serviceError(403, 'Wallet session does not match');
+  return wallet.address;
+}
 export function registerWalletSession(
   app: FastifyInstance,
   {
@@ -83,7 +89,7 @@ export function registerWalletSession(
     const expiresAt = now() + 5 * 60 * 1000;
     const purpose = administrator
       ? 'Authorize a WhaleDEX administration session for publishing announcements; no blockchain transaction'
-      : 'authenticate read-only app services; no transaction authorization';
+      : 'Authenticate WhaleDEX account services; no blockchain transaction authorization';
     const message = `WhaleDEX wallet session\nOrigin: ${origin}\nAddress: ${address}\nNonce: ${nonce}\nIssued: ${new Date(now()).toISOString()}\nExpires: ${new Date(expiresAt).toISOString()}\nPurpose: ${purpose}`;
     await store.update<Challenge, void>(
       challengeStore,

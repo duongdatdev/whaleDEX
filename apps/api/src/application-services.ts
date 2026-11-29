@@ -29,9 +29,10 @@ export function registerApplicationServices(
   registerAdmin(app, { store, sessions, origin, now, adminWallets: dependencies.adminWallets });
   registerPortfolio(app, dependencies);
   registerOutcomes(app, store && sessions ? { store, sessions, now } : undefined);
-  if (store && sessions) registerWalletSession(app, { store, sessions, origin, now });
+  const readWallet =
+    store && sessions && registerWalletSession(app, { store, sessions, origin, now });
   if (store && sessions) registerAlerts(app, { store, sessions, now });
-  if (store && sessions) registerPoints(app, { store, sessions, now });
+  if (store && sessions && readWallet) registerPoints(app, { store, sessions, now, readWallet });
   if (store && sessions) registerReferrals(app, { store, sessions });
   if (store && sessions) registerClaims(app, { store, sessions, now });
   if (store && dependencies.loadAlertTrades) {

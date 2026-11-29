@@ -3,7 +3,7 @@ import { productPreviews } from '../../lib/product-previews';
 import { PageHeading, SiteLayout } from '../../components/site-layout';
 import { ExplorerDemo } from '../../components/explorer-demo';
 import { SubAccountsDemo } from '../../components/sub-accounts-demo';
-import { PointsDemo } from '../../components/points-demo';
+import { WalletPoints } from '../../components/wallet-points';
 import { Announcements } from '../../components/announcements';
 import { OutcomesDemo } from '../../components/outcomes-demo';
 import { EarnDemo } from '../../components/earn-demo';
@@ -19,7 +19,7 @@ const content = {
   leaderboard: LeaderboardDemo,
   explorer: ExplorerDemo,
   subAccounts: SubAccountsDemo,
-  points: PointsDemo,
+  points: WalletPoints,
   announcements: Announcements,
 };
 
@@ -35,7 +35,10 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   if (!product) notFound();
   const Content = content[product.slug];
   return (
-    <SiteLayout active={section} demo={section !== 'explorer' && section !== 'announcements'}>
+    <SiteLayout
+      active={section}
+      demo={section !== 'explorer' && section !== 'announcements' && section !== 'points'}
+    >
       <main id="main-content" className="container app-page">
         {section !== 'earn' && section !== 'referrals' && (
           <PageHeading title={product.title} description={product.description} />

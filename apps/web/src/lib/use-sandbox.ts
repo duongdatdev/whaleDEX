@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { z } from 'zod';
 import { applicationRequest } from './application-client';
 
-export function useSandbox<T>(path: string, schema: z.ZodType<T>) {
+export function useSandbox<T>(path: string, schema: z.ZodType<T>, address?: string) {
   const [data, setData] = useState<T>();
   const [error, setError] = useState('');
   const [pending, setPending] = useState(true);
@@ -14,16 +14,27 @@ export function useSandbox<T>(path: string, schema: z.ZodType<T>) {
       const current = ++sequence.current;
       setPending(true);
       try {
-        const response = await applicationRequest(path + action, {
+        const init = {
           method: action ? 'POST' : 'GET',
           headers: body ? { 'Content-Type': 'application/json' } : undefined,
           body: body ? JSON.stringify(body) : undefined,
-        });
+        };
+        const response = address
+          ? await fetch(
+              '/api/application/' + path + action + '?address=' + encodeURIComponent(address),
+              {
+                ...init,
+                cache: 'no-store',
+              },
+            )
+          : await applicationRequest(path + action, init);
         if (!response.ok)
           throw new Error(
             response.status === 409
               ? 'Thao tác không còn hợp lệ. Tải lại dữ liệu rồi thử lại.'
-              : 'Không tải được dữ liệu sandbox. Hãy thử lại.',
+              : response.status === 401 || response.status === 403
+                ? 'Phiên ví không hợp lệ. Tải lại trang rồi xác minh đúng ví.'
+                : 'Không tải được dữ liệu. Hãy thử lại.',
           );
         const result = schema.parse(await response.json());
         if (active.current && current === sequence.current) {
@@ -38,7 +49,7 @@ export function useSandbox<T>(path: string, schema: z.ZodType<T>) {
         if (active.current && current === sequence.current) setPending(false);
       }
     },
-    [path, schema],
+    [path, schema, address],
   );
   useEffect(() => {
     active.current = true;
