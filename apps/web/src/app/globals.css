@@ -1955,6 +1955,186 @@ a.btn {
   justify-self: start;
 }
 
+.limit-order-panel {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.limit-order-panel__heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.limit-order-panel__heading > div {
+  min-width: 0;
+}
+
+.limit-order-panel__heading h2 {
+  margin-bottom: var(--space-2);
+}
+
+.limit-order-panel__intro,
+.limit-order-form__hints,
+.limit-order-review__hint {
+  color: var(--color-text-muted);
+}
+
+.limit-order-panel__manager {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--color-text-muted);
+}
+
+.limit-order-form {
+  display: grid;
+  gap: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.limit-order-form__fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.limit-order-form__fields label {
+  min-width: 0;
+}
+
+.limit-order-form__fields input,
+.limit-order-form__fields select {
+  width: 100%;
+  min-height: var(--size-control);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-background-deep);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.limit-order-form__fields input:disabled,
+.limit-order-form__fields select:disabled {
+  opacity: 0.65;
+}
+
+.limit-order-form__hints {
+  display: grid;
+  gap: var(--space-1);
+  font-size: 0.875rem;
+}
+
+.limit-order-form__hints p {
+  margin-top: 0 !important;
+}
+
+.limit-order-form__submit,
+.limit-order-review__submit {
+  min-height: var(--size-control);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-control);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--motion-easing);
+}
+
+.limit-order-form__submit:hover:not(:disabled),
+.limit-order-review__submit:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+.limit-order-form__submit:disabled,
+.limit-order-review__submit:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.limit-order-review,
+.limit-order-status {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-top: 2px solid var(--color-primary);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-raised);
+}
+
+.limit-order-review dl {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.limit-order-review dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.limit-order-review dt {
+  color: var(--color-text-muted);
+}
+
+.limit-order-review dd {
+  max-width: 65%;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.limit-order-review__hint,
+.limit-order-status > p {
+  margin-top: 0 !important;
+}
+
+.limit-order-review__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.limit-order-review__actions > button {
+  min-width: min(100%, 190px);
+}
+
+.limit-order-status[data-state='confirmed'] {
+  border-top-color: var(--color-positive);
+}
+
+.limit-order-status[data-state='failed'],
+.limit-order-status[data-state='unknown'] {
+  border-top-color: var(--color-warning);
+}
+
+.limit-order-status[data-state='rejected'] {
+  border-top-color: var(--color-border-strong);
+}
+
+.limit-order-status__digest {
+  width: fit-content;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--color-primary);
+}
+
+.limit-order-status > button {
+  justify-self: start;
+}
+
+.limit-order-panel__warning {
+  padding: var(--space-3);
+  border-left: 3px solid var(--color-warning);
+  background: var(--color-surface-raised);
+}
+
 @media (max-width: 520px) {
   .open-orders-panel__heading,
   .open-orders-review dl > div {
@@ -1975,5 +2155,30 @@ a.btn {
 
   .open-orders-review__actions {
     flex-direction: column;
+  }
+
+  .limit-order-panel__heading,
+  .limit-order-review dl > div {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .limit-order-panel__manager {
+    width: 100%;
+  }
+
+  .limit-order-form__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .limit-order-form__submit,
+  .limit-order-review__actions > button,
+  .limit-order-status > button {
+    width: 100%;
+  }
+
+  .limit-order-review dd {
+    max-width: none;
+    text-align: left;
   }
 }
