@@ -7,6 +7,7 @@ import { createAlertWorker, type AlertTrade } from './alert-worker.js';
 import { registerPortfolio, type PortfolioDependencies } from './portfolio.js';
 import { registerPoints } from './points.js';
 import { registerReferrals } from './referrals.js';
+import { registerClaims } from './claims.js';
 
 export type ApplicationDependencies = PortfolioDependencies & {
   store?: DocumentStore;
@@ -27,6 +28,7 @@ export function registerApplicationServices(
   if (store && sessions) registerAlerts(app, { store, sessions, now });
   if (store && sessions) registerPoints(app, { store, sessions, now });
   if (store && sessions) registerReferrals(app, { store, sessions });
+  if (store && sessions) registerClaims(app, { store, sessions, now });
   if (store && dependencies.loadAlertTrades) {
     const worker = createAlertWorker({ store, loadTrades: dependencies.loadAlertTrades, now });
     let timer: ReturnType<typeof setTimeout> | undefined;
