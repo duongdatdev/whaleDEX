@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { referralsSchema } from '@whaledex/shared';
 import { useSandbox } from '../lib/use-sandbox';
 import styles from './referrals-demo.module.css';
@@ -10,6 +10,7 @@ export function ReferralsDemo() {
   const [action, setAction] = useState<'apply' | 'create'>();
   const [input, setInput] = useState('');
   const [notice, setNotice] = useState('');
+  const claimKey = useRef<string | undefined>(undefined);
   return (
     <div className={styles.page}>
       <header className={styles.header}>
@@ -21,6 +22,20 @@ export function ReferralsDemo() {
           </p>
         </div>
         <div className={styles.actions} aria-label="Thao tác giới thiệu">
+          <button
+            disabled={pending || !data?.available}
+            onClick={async () => {
+              claimKey.current ??= crypto.randomUUID();
+              const result = await request('/claim', { idempotencyKey: claimKey.current });
+              if (result) {
+                claimKey.current = undefined;
+                setTab('rewards');
+                setNotice('Đã ghi nhận thưởng sandbox. Không chuyển token thật.');
+              }
+            }}
+          >
+            Nhận thưởng
+          </button>
           <button
             disabled={pending || !!data?.appliedCode}
             onClick={() => {
