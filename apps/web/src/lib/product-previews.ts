@@ -22,7 +22,7 @@ export const productPreviews = [
   {
     slug: 'leaderboard',
     title: 'Xếp hạng',
-    description: 'So sánh hiệu suất giao dịch Spot theo kỳ 7 hoặc 30 ngày.',
+    description: 'Xem khối lượng khớp lệnh SUI/DBUSDC theo BalanceManager trong 7 hoặc 30 ngày.',
   },
   {
     slug: 'explorer',

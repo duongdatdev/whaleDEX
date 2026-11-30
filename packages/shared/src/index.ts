@@ -13,6 +13,11 @@ export * from './demo-content.js';
 export * from './admin.js';
 export { walletReferralsSchema, type WalletReferrals } from './wallet-referrals.js';
 export {
+  activityLeaderboardSchema,
+  walletActivityPeriodSchema,
+  type ActivityLeaderboard,
+} from './activity-leaderboard.js';
+export {
   actions as earnActions,
   initialPosition as initialEarnPosition,
   available as availableEarn,
