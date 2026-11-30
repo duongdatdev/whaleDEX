@@ -1,3 +1,4 @@
+import { registerDemoStakingRoutes } from './staking.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
@@ -10,6 +11,7 @@ import {
   type DemoDependencies,
 } from './store.js';
 export function registerDemoAccountRoutes(app: FastifyInstance, dependencies?: DemoDependencies) {
+  registerDemoStakingRoutes(app, dependencies);
   app.post('/v1/demo/subaccounts/transfers', async (request, reply) => {
     const body = z
       .object({
