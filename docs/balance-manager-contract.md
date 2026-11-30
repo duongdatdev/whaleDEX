@@ -32,6 +32,14 @@ and the [TypeScript SDK guide](https://docs.sui.io/onchain-finance/deepbook/deep
 - `prepareBalanceManagerWithdrawal(client, owner, managerId, coinKey, amount)` checks the
   manager's on-chain coin balance and wallet gas, simulates withdrawal, and hard-codes the
   verified wallet as recipient. The UI cannot supply another destination.
+- `readBalanceManagerPortfolio(client, owner, managerId)` re-verifies the selected Testnet
+  manager, then returns raw `bigint` available manager balances, locked SUI/DBUSDC pool
+  balances, and the pool account's settled balances. The UI reads wallet balances separately
+  and presents the scope of locked/settled values as the allowlisted SUI/DBUSDC pool.
+- The connected UI discovers only registry-listed managers verified for the current wallet.
+  Deposit and withdrawal reviews use the prepared transaction, show the manager, amount,
+  destination, network, and simulated gas before requesting wallet signature. Transaction
+  states and digest are retained per wallet; an unresolved result blocks duplicate submission.
 
 ## Required client behavior
 
@@ -49,8 +57,9 @@ and the [TypeScript SDK guide](https://docs.sui.io/onchain-finance/deepbook/deep
 ## Current evidence and limits
 
 Automated tests use fixtures for Testnet package metadata, manager owner simulations, wallet
-and manager balances, transaction simulation, locked-fund rejection, and capability BCS. No
-manager deposit or withdrawal has been signed or verified on-chain with a real wallet in this
-task. The web UI does not yet expose manager setup, deposits, withdrawals, or limit orders;
-those remain separate slices. Keep WHA-11/WHA-14 In Progress until real Testnet evidence and
-peer review are recorded.
+and manager balances, settled/locked reads, transaction simulation, locked-fund rejection,
+wallet rejection, account switching, and capability BCS. The UI supports already-registered
+managers, but does not create or register a manager when none is found. No manager deposit or
+withdrawal has been signed or verified on-chain with a real wallet in this task. Keep
+WHA-11/WHA-13/WHA-14 In Progress until manager setup, real Testnet evidence, and peer review
+are recorded.

@@ -13,7 +13,7 @@ Tài liệu này quy định thứ tự triển khai cho [PRD 3.0](prd-whaledex.
 
 ## 2. Trạng thái hiện tại
 
-Đã có monorepo, Sui gRPC/env, health/readiness/catalog API, landing page tích hợp kết nối ví Sui, số dư SUI/DBUSDC/DEEP và luồng swap DeepBook Testnet: quote → mô phỏng → review → yêu cầu ký → theo dõi digest. Review hiển thị tác động giá so với mid-price best bid/ask, nguồn và thời điểm sổ lệnh; impact bất lợi trên 1% cần xác nhận. Lot/minimum được kiểm tra cho cả hai chiều và minimum output được đưa vào transaction. Pool, metadata và quote đã kiểm tra lại chỉ đọc trên Testnet ngày 2026-11-08; xem [bằng chứng Testnet](testnet-verification.md). Adapter BalanceManager Testnet có builder create/share/register, trích ID, tìm manager, xác minh package/type/owner/capability và chuẩn bị/mô phỏng deposit/withdraw với bigint; hiện chỉ có test fixture, chưa tạo hoặc nạp/rút bằng ví thật. Chưa kiểm thử chữ ký/giao dịch swap end-to-end bằng ví thật, chưa đọc balance của ví trong lượt kiểm tra gần nhất và chưa kiểm tra trực quan trình duyệt. UI trading account, deposit/withdraw, limit order, cancel và lịch sử đầy đủ chưa triển khai; MVP chưa đạt release gate.
+Đã có monorepo, Sui gRPC/env, health/readiness/catalog API, landing page tích hợp kết nối ví Sui, số dư SUI/DBUSDC/DEEP và luồng swap DeepBook Testnet: quote → mô phỏng → review → yêu cầu ký → theo dõi digest. Review hiển thị tác động giá so với mid-price best bid/ask, nguồn và thời điểm sổ lệnh; impact bất lợi trên 1% cần xác nhận. Lot/minimum được kiểm tra cho cả hai chiều và minimum output được đưa vào transaction. Pool, metadata và quote đã kiểm tra lại chỉ đọc trên Testnet ngày 2026-11-08; xem [bằng chứng Testnet](testnet-verification.md). Adapter BalanceManager Testnet có builder create/share/register, trích ID, tìm manager, xác minh package/type/owner/capability, đọc số dư ví/khả dụng/đang khóa/đã quyết toán và chuẩn bị/mô phỏng deposit/withdraw bằng bigint. UI trading account đã chọn manager được đăng ký, review/ký nạp rút và theo dõi digest; hiện mới có test fixture, chưa có giao dịch tài sản ký bằng ví thật. UI tạo/đăng ký manager, limit order, cancel và lịch sử đầy đủ chưa triển khai. Chưa nghiệm thu swap end-to-end bằng ví thật và chưa kiểm tra trực quan trình duyệt; MVP chưa đạt release gate.
 
 ## 3. Kiến trúc mục tiêu
 
@@ -98,7 +98,8 @@ Commit dự kiến: `feat(trade): support DeepBook market orders`
 ### Giai đoạn 5 — Limit order và trading account
 
 - [x] Thêm adapter Testnet để tạo/chia sẻ, trích ID từ kết quả ví, đăng ký/tìm manager theo registry, xác minh package/type/owner/capability và chuẩn bị/mô phỏng deposit/withdraw bằng bigint; hợp đồng FE ở [BalanceManager contract](balance-manager-contract.md).
-- [ ] Tạo manager thật bằng ví Testnet và xác minh owner/capability trên chain; nối manager vào UI cùng deposit/withdraw.
+- [x] Thêm panel trading account để chọn manager đã đăng ký và xác minh, đọc số dư ví/khả dụng/đang khóa/đã quyết toán, review nạp/rút trước khi ký và theo dõi trạng thái/digest.
+- [ ] Thêm UI tạo/đăng ký manager; lấy digest deposit/withdraw bằng ví Testnet, đối chiếu số dư on-chain và peer review trước khi đóng WHA-13/WHA-14.
 - [ ] Limit và post-only order với tick/lot validation.
 - [ ] Open orders, partial fills và cancel.
 - [ ] Tách rõ wallet balance, available, locked và settled balance.
