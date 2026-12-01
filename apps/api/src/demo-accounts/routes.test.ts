@@ -90,3 +90,37 @@ it('labels sandbox validators and initializes persisted staking balances', async
   expect(position.wallet).toBe(10000);
   await app.close();
 });
+
+it('persists idempotent staking operations with bounded history and rejects overdraw', async () => {
+  const app = buildApp({}, { defaultNetwork: 'testnet' }, { demoAccounts: fixture() });
+  const payload = {
+    requestId: 'ad43e59a-89e4-41b9-ab1a-e03104164fdc',
+    validator: 'validator-a',
+    action: 'delegate',
+    amount: 1000,
+  };
+  const send = (data: Record<string, unknown>) =>
+    app.inject({
+      method: 'POST',
+      url: '/v1/demo/staking/operations',
+      headers: { origin: 'http://localhost:3000' },
+      payload: data,
+    });
+  expect((await send(payload)).statusCode).toBe(200);
+  expect((await send(payload)).statusCode).toBe(200);
+  const state = (await app.inject('/v1/demo/staking/positions')).json();
+  expect(state.wallet).toBe(9000);
+  expect(state.stakes).toEqual([2200, 0]);
+  expect((await app.inject('/v1/demo/staking/history')).json().entries).toHaveLength(1);
+  expect(
+    (
+      await send({
+        ...payload,
+        requestId: 'ad43e59a-89e4-41b9-ab1a-e03104164fdd',
+        action: 'withdraw',
+        amount: 3000,
+      })
+    ).statusCode,
+  ).toBe(409);
+  await app.close();
+});

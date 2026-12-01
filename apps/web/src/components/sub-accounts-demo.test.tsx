@@ -1,9 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+const backend = vi.hoisted(() => ({ transferred: false }));
 vi.mock('../lib/account-demo-client', () => ({
   accountDemoRequest: vi.fn(async (path: string, init?: RequestInit) => {
+    if (path.includes('transfers')) backend.transferred = true;
     const accounts = [
-      { id: 'TK-01', name: 'Chính', balance: path.includes('transfers') ? 95975 : 100000 },
+      { id: 'TK-01', name: 'Chính', balance: backend.transferred ? 95975 : 100000 },
       { id: 'TK-02', name: 'Chiến lược A', balance: 25000 },
       { id: 'new', name: 'Thử nghiệm', balance: 4025 },
     ];
@@ -11,7 +13,7 @@ vi.mock('../lib/account-demo-client', () => ({
       JSON.stringify(
         init?.method === 'POST' && !path.includes('transfers')
           ? { account: { id: 'new', name: 'Thử nghiệm', balance: 0 } }
-          : { accounts: init ? accounts : accounts.slice(0, 2) },
+          : { accounts: backend.transferred ? accounts : accounts.slice(0, 2) },
       ),
     );
   }),
