@@ -43,11 +43,8 @@ export function requireDependencies(deps?: DemoDependencies): DemoDependencies {
   return deps;
 }
 export async function readDemo(deps: DemoDependencies, session: string) {
-  return deps.store.update('account-demo', session, initialState(), (state) => ({
-    mode: 'demo' as const,
-    unit: 'hundredths' as const,
-    accounts: state.accounts,
-  }));
+  const state = (await deps.store.get<DemoState>('account-demo', session)) ?? initialState();
+  return { mode: 'demo' as const, unit: 'hundredths' as const, accounts: state.accounts };
 }
 
 export function once<T>(state: DemoState, key: string, payload: unknown, operation: () => T): T {
