@@ -16,6 +16,13 @@ export function SubAccountsDemo() {
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
   const pending = useRef<{ fingerprint: string; id: string } | null>(null);
+
+  const [action, setAction] = useState<'create' | 'transfer'>();
+  const [target, setTarget] = useState('TK-02');
+  const [direction, setDirection] = useState('out');
+  const [value, setValue] = useState('');
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
   useEffect(() => {
     let active = true;
     accountDemoRequest('subaccounts')
@@ -33,12 +40,6 @@ export function SubAccountsDemo() {
       active = false;
     };
   }, [retry]);
-  const [action, setAction] = useState<'create' | 'transfer'>();
-  const [target, setTarget] = useState('TK-02');
-  const [direction, setDirection] = useState('out');
-  const [value, setValue] = useState('');
-  const [error, setError] = useState('');
-  const [status, setStatus] = useState('');
   const account = accounts.find((row) => row.id === target) ?? accounts[1]!;
   const main = accounts[0]!;
   const source = direction === 'out' ? main : account;
@@ -149,7 +150,9 @@ export function SubAccountsDemo() {
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ ...body, requestId: pending.current.id }),
                 });
-                const data = (await response.json()) as { accounts: typeof initial };
+                await response.json();
+                const current = await accountDemoRequest('subaccounts');
+                const data = (await current.json()) as { accounts: typeof initial };
                 setAccounts(data.accounts);
                 pending.current = null;
                 setStatus(
