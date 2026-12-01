@@ -26,3 +26,24 @@ it('validates the demo period and identifies its source', async () => {
     await app.close();
   }
 });
+
+it('paginates stable sorted searches and rejects cursors reused with another filter', async () => {
+  const app = Fastify();
+  registerLeaderboardRoutes(app);
+  try {
+    const first = (await app.inject('/v1/demo/leaderboard?limit=5&sort=volume')).json();
+    const next = (
+      await app.inject('/v1/demo/leaderboard?limit=5&sort=volume&cursor=' + first.nextCursor)
+    ).json();
+    expect(new Set([...first.rows, ...next.rows].map((row: { id: string }) => row.id)).size).toBe(
+      10,
+    );
+    expect(
+      (await app.inject('/v1/demo/leaderboard?limit=5&sort=pnl&cursor=' + first.nextCursor))
+        .statusCode,
+    ).toBe(400);
+    expect((await app.inject('/v1/demo/leaderboard?q=Trader%20A')).json().total).toBe(1);
+  } finally {
+    await app.close();
+  }
+});
