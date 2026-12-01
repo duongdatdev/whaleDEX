@@ -77,3 +77,22 @@ export const referralsSchema = z.object({
   claimed: z.number().nonnegative(),
 });
 export type Referrals = z.infer<typeof referralsSchema>;
+export const outcomeMarketSchema = z.object({
+  id: z.string(),
+  chances: z.array(z.number().min(0).max(100)),
+  volume: z.number().nonnegative(),
+  interest: z.number().nonnegative(),
+  category: z.string(),
+  title: z.string(),
+  unit: z.string(),
+  initial: z.string(),
+  close: z.string(),
+  target: z.string(),
+  yes: z.boolean(),
+  rule: z.string(),
+});
+export const outcomesSchema = z.object({
+  mode: z.literal('sandbox'),
+  markets: z.array(outcomeMarketSchema),
+});
+export type OutcomeMarket = z.infer<typeof outcomeMarketSchema>;

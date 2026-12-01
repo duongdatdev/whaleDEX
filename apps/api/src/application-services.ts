@@ -8,6 +8,7 @@ import { registerPortfolio, type PortfolioDependencies } from './portfolio.js';
 import { registerPoints } from './points.js';
 import { registerReferrals } from './referrals.js';
 import { registerClaims } from './claims.js';
+import { registerOutcomes } from './outcomes.js';
 
 export type ApplicationDependencies = PortfolioDependencies & {
   store?: DocumentStore;
@@ -24,6 +25,7 @@ export function registerApplicationServices(
   const { store, origin = 'http://localhost:3000', now = Date.now } = dependencies;
   const sessions = store ? createSessionService({ store, origin, now }) : null;
   registerPortfolio(app, dependencies);
+  registerOutcomes(app);
   if (store && sessions) registerWalletSession(app, { store, sessions, origin, now });
   if (store && sessions) registerAlerts(app, { store, sessions, now });
   if (store && sessions) registerPoints(app, { store, sessions, now });
