@@ -32,7 +32,7 @@ export const productPreviews = [
   {
     slug: 'subAccounts',
     title: 'Tài khoản phụ',
-    description: 'Xem phân bổ số dư giữa các tài khoản giao dịch.',
+    description: 'Quản lý số dư và chuyển token giữa các BalanceManager của ví trên Testnet.',
   },
   {
     slug: 'points',

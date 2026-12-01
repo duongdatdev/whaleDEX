@@ -13,3 +13,8 @@ export const StakingLoader = dynamic(
     loading: LoadingProduct,
   },
 );
+
+export const SubaccountsLoader = dynamic(
+  () => import('./subaccounts-panel').then((module) => module.SubaccountsPanel),
+  { ssr: false, loading: LoadingProduct },
+);
