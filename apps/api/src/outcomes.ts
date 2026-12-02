@@ -1,8 +1,14 @@
-import { outcomeMarketSchema, outcomesSchema, type OutcomeMarket } from '@whaledex/shared';
+import {
+  outcomeMarketSchema,
+  outcomesSchema,
+  type OutcomeMarket,
+  type OutcomeTicket,
+} from '@whaledex/shared';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import { parseBody } from './wallet-session.js';
-import { serviceError } from './sessions.js';
+import { serviceError, type SessionService } from './sessions.js';
+import type { DocumentStore } from './db.js';
 
 export const outcomeFixtures: OutcomeMarket[] = [
   {
@@ -48,14 +54,32 @@ export const outcomeFixtures: OutcomeMarket[] = [
     rule: 'Đếm validator mẫu khi kết thúc phiên.',
   },
 ];
-export function registerOutcomes(app: FastifyInstance) {
+export type OutcomesState = { tickets: OutcomeTicket[] };
+export type OutcomesDependencies = {
+  store: DocumentStore;
+  sessions: SessionService;
+  now: () => number;
+};
+export function outcomesResponse(state: OutcomesState) {
+  return outcomesSchema.parse({
+    mode: 'sandbox',
+    markets: outcomeFixtures,
+    tickets: state.tickets,
+  });
+}
+export function registerOutcomes(app: FastifyInstance, dependencies?: OutcomesDependencies) {
   app.get('/v1/demo/outcomes', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     const { category } = parseBody(
       z.object({ category: z.string().max(100).optional() }),
       request.query,
     );
+    const id = dependencies
+      ? await dependencies.sessions.resolveDemoSession(request, reply)
+      : undefined;
+    const state = id ? await dependencies!.store.get<OutcomesState>('demo_outcomes', id) : null;
     return outcomesSchema.parse({
+      tickets: state?.tickets ?? [],
       mode: 'sandbox',
       markets: outcomeFixtures.filter((market) => !category || market.category === category),
     });
@@ -65,5 +89,42 @@ export function registerOutcomes(app: FastifyInstance) {
     const market = outcomeFixtures.find((market) => market.id === request.params.id);
     if (!market) throw serviceError(404, 'Sandbox market unavailable');
     return outcomeMarketSchema.parse(market);
+  });
+  app.post('/v1/demo/outcomes/pick', async (request, reply) => {
+    if (!dependencies) throw serviceError(503, 'Sandbox storage unavailable');
+    const { store, sessions, now } = dependencies;
+    sessions.requireSameOrigin(request);
+    const { marketId, side } = parseBody(
+      z.object({ marketId: z.string().max(32), side: z.boolean() }).strict(),
+      request.body,
+    );
+    if (!outcomeFixtures.some((market) => market.id === marketId))
+      throw serviceError(404, 'Sandbox market unavailable');
+    const id = await sessions.resolveDemoSession(request, reply);
+    return store.update<OutcomesState, unknown>('demo_outcomes', id, { tickets: [] }, (state) => {
+      const existing = state.tickets.find((ticket) => ticket.marketId === marketId);
+      if (existing?.status === 'settled') throw serviceError(409, 'Sandbox market already settled');
+      if (existing) existing.side = side;
+      else state.tickets.push({ marketId, side, createdAt: now(), status: 'open' });
+      return outcomesResponse(state);
+    });
+  });
+  app.post('/v1/demo/outcomes/cancel', async (request, reply) => {
+    if (!dependencies) throw serviceError(503, 'Sandbox storage unavailable');
+    const { store, sessions } = dependencies;
+    sessions.requireSameOrigin(request);
+    const { marketId } = parseBody(
+      z.object({ marketId: z.string().max(32) }).strict(),
+      request.body,
+    );
+    const id = await sessions.resolveDemoSession(request, reply);
+    return store.update<OutcomesState, unknown>('demo_outcomes', id, { tickets: [] }, (state) => {
+      if (
+        state.tickets.some((ticket) => ticket.marketId === marketId && ticket.status === 'settled')
+      )
+        throw serviceError(409, 'Sandbox market already settled');
+      state.tickets = state.tickets.filter((ticket) => ticket.marketId !== marketId);
+      return outcomesResponse(state);
+    });
   });
 }
