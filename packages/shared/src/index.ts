@@ -10,3 +10,18 @@ export * from './markets.js';
 export * from './explorer.js';
 export * from './demo-content.js';
 export * from './accounts.js';
+
+export {
+  actions as earnActions,
+  initialPosition as initialEarnPosition,
+  available as availableEarn,
+  move as moveEarn,
+  suiPrice as demoSuiPrice,
+  loanToValue as demoLoanToValue,
+  liquidationThreshold as demoLiquidationThreshold,
+  display as displayEarn,
+  tokens as earnTokens,
+  type Position as EarnPosition,
+  type Asset as EarnAsset,
+  type EarnAction,
+} from './earn-demo.js';
