@@ -1,0 +1,92 @@
+import { PredictClient, getDeployment, type ActiveMarket } from '@mysten/deepbook-v3/predict';
+import type { ClientWithCoreApi } from '@mysten/sui/client';
+
+export const PREDICT_NETWORK = 'testnet' as const;
+export const PREDICT_UNDERLYING = 'BTC';
+export const MIN_MARKET_LIFETIME_MS = 30_000;
+
+export type PredictBoard = {
+  id: string;
+  expiryMs: bigint;
+  tickSize: number;
+  admissionTickSize: number;
+  referencePrice: number;
+  nav: number;
+  up: number;
+  down: number;
+  mintPaused: boolean;
+};
+
+export function createPredictClient(client: ClientWithCoreApi) {
+  const deployment = getDeployment(PREDICT_NETWORK);
+  if (deployment.deployment !== 'deepbook-predict-testnet') {
+    throw new Error(`Unexpected Predict deployment: ${deployment.deployment}`);
+  }
+  return new PredictClient({ network: PREDICT_NETWORK, client });
+}
+
+export async function loadPredictBoards(
+  client: PredictClient,
+  now = Date.now(),
+): Promise<PredictBoard[]> {
+  const markets = await client.read.markets();
+  const eligible = markets.filter((market) => isActivePredictMarket(market, now));
+
+  const boards = await Promise.all(
+    eligible.map(async (market) => {
+      const coordinates = {
+        underlying: PREDICT_UNDERLYING,
+        expiryMs: market.expiryMs,
+        marketId: market.id,
+      };
+      try {
+        const [summary, odds] = await Promise.all([
+          client.read.market(coordinates),
+          client.read.price({ ...coordinates, strike: 'reference' }),
+        ]);
+        if (!summary || summary.id !== market.id || summary.referencePrice === null) return null;
+        return {
+          id: summary.id,
+          expiryMs: summary.expiryMs,
+          tickSize: summary.tickSize,
+          admissionTickSize: summary.admissionTickSize,
+          referencePrice: summary.referencePrice,
+          nav: summary.nav,
+          up: odds.up,
+          down: odds.down,
+          mintPaused: summary.mintPaused,
+        } satisfies PredictBoard;
+      } catch (error) {
+        // The registry can expose other underlyings than the SDK config records. A wrong-feed
+        // failure is the on-chain signal that this BTC-only client cannot price that board.
+        if (
+          typeof error === 'object' &&
+          error !== null &&
+          'abortName' in error &&
+          error.abortName === 'EWrongPythFeed'
+        ) {
+          return null;
+        }
+        throw error;
+      }
+    }),
+  );
+
+  return boards
+    .filter((board): board is PredictBoard => board !== null)
+    .sort((a, b) => (a.expiryMs < b.expiryMs ? -1 : a.expiryMs > b.expiryMs ? 1 : 0));
+}
+
+export function parsePredictAmount(value: string): number | null {
+  if (!/^\d+(?:[.,]\d{1,6})?$/.test(value)) return null;
+  const amount = Number(value.replace(',', '.'));
+  return Number.isFinite(amount) && amount > 0 ? amount : null;
+}
+
+export function isActivePredictMarket(market: ActiveMarket, now: number): boolean {
+  return (
+    !market.mintPaused &&
+    market.referencePrice !== null &&
+    Number(market.expiryMs) - now >= MIN_MARKET_LIFETIME_MS
+  );
+}

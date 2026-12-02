@@ -18,3 +18,8 @@ export const SubaccountsLoader = dynamic(
   () => import('./subaccounts-panel').then((module) => module.SubaccountsPanel),
   { ssr: false, loading: LoadingProduct },
 );
+
+export const PredictLoader = dynamic(
+  () => import('./predict-live').then((module) => module.PredictLive),
+  { ssr: false, loading: LoadingProduct },
+);
