@@ -4,8 +4,8 @@ import { PageHeading, SiteLayout } from '../../components/site-layout';
 import { ExplorerDemo } from '../../components/explorer-demo';
 import { WalletPoints } from '../../components/wallet-points';
 import { Announcements } from '../../components/announcements';
-import { EarnDemo } from '../../components/earn-demo';
 import {
+  EarnLoader,
   PredictLoader,
   StakingLoader,
   SubaccountsLoader,
@@ -15,7 +15,7 @@ import { ActivityLeaderboard } from '../../components/activity-leaderboard';
 
 const content = {
   outcomes: PredictLoader,
-  earn: EarnDemo,
+  earn: EarnLoader,
   staking: StakingLoader,
   referrals: WalletReferrals,
   leaderboard: ActivityLeaderboard,
@@ -37,11 +37,9 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   if (!product) notFound();
   const Content = content[product.slug];
   return (
-    <SiteLayout active={section} demo={section === 'earn'}>
+    <SiteLayout active={section}>
       <main id="main-content" className="container app-page">
-        {section !== 'earn' && (
-          <PageHeading title={product.title} description={product.description} />
-        )}
+        <PageHeading title={product.title} description={product.description} />
         <Content description={product.description} />
       </main>
     </SiteLayout>
