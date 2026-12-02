@@ -91,7 +91,18 @@ export const outcomeMarketSchema = z.object({
   yes: z.boolean(),
   rule: z.string(),
 });
+export const outcomeTicketSchema = z.object({
+  marketId: z.string(),
+  side: z.boolean(),
+  createdAt: z.number(),
+  status: z.enum(['open', 'settled']),
+  settledAt: z.number().optional(),
+  result: z.boolean().optional(),
+  correct: z.boolean().optional(),
+});
+export type OutcomeTicket = z.infer<typeof outcomeTicketSchema>;
 export const outcomesSchema = z.object({
+  tickets: z.array(outcomeTicketSchema).default([]),
   mode: z.literal('sandbox'),
   markets: z.array(outcomeMarketSchema),
 });

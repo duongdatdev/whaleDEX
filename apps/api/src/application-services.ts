@@ -25,7 +25,7 @@ export function registerApplicationServices(
   const { store, origin = 'http://localhost:3000', now = Date.now } = dependencies;
   const sessions = store ? createSessionService({ store, origin, now }) : null;
   registerPortfolio(app, dependencies);
-  registerOutcomes(app);
+  registerOutcomes(app, store && sessions ? { store, sessions, now } : undefined);
   if (store && sessions) registerWalletSession(app, { store, sessions, origin, now });
   if (store && sessions) registerAlerts(app, { store, sessions, now });
   if (store && sessions) registerPoints(app, { store, sessions, now });
