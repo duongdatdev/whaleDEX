@@ -5,3 +5,18 @@ export * from './sui-networks.js';
 export const healthResponseSchema = z.object({ status: z.literal('ok') });
 
 export type HealthResponse = z.infer<typeof healthResponseSchema>;
+
+export {
+  actions as earnActions,
+  initialPosition as initialEarnPosition,
+  available as availableEarn,
+  move as moveEarn,
+  suiPrice as demoSuiPrice,
+  loanToValue as demoLoanToValue,
+  liquidationThreshold as demoLiquidationThreshold,
+  display as displayEarn,
+  tokens as earnTokens,
+  type Position as EarnPosition,
+  type Asset as EarnAsset,
+  type EarnAction,
+} from './earn-demo.js';
