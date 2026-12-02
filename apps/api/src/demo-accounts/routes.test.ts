@@ -124,3 +124,12 @@ it('persists idempotent staking operations with bounded history and rejects over
   ).toBe(409);
   await app.close();
 });
+
+it('serves explicit sandbox Earn markets and isolated initial positions', async () => {
+  const app = buildApp({}, { defaultNetwork: 'testnet' }, { demoAccounts: fixture() });
+  expect((await app.inject('/v1/demo/earn/markets')).json().mode).toBe('demo');
+  const result = (await app.inject('/v1/demo/earn/positions')).json();
+  expect(result.position.wallet.DBUSDC).toBe(25000);
+  expect(result.unit).toBe('hundredths');
+  await app.close();
+});
