@@ -10,9 +10,21 @@ const VerifiedWallet = dynamic(
   () => import('./verified-wallet').then((module) => module.VerifiedWallet),
   { ssr: false, loading: () => <p role="status">Đang tải ví…</p> },
 );
+const SpotReferral = dynamic(
+  () => import('./spot-referral').then((module) => module.SpotReferral),
+  {
+    ssr: false,
+    loading: () => <p role="status">Đang tải dữ liệu giới thiệu DeepBook…</p>,
+  },
+);
 
 export function WalletReferrals() {
-  return <VerifiedWallet>{(address) => <ReferralAccount address={address} />}</VerifiedWallet>;
+  return (
+    <>
+      <VerifiedWallet>{(address) => <ReferralAccount address={address} />}</VerifiedWallet>
+      <SpotReferral />
+    </>
+  );
 }
 
 function ReferralAccount({ address }: { address: string }) {
@@ -28,8 +40,8 @@ function ReferralAccount({ address }: { address: string }) {
     <div className={styles.page}>
       <header className={styles.header}>
         <p className={styles.disclosure}>
-          Quan hệ giới thiệu gắn với địa chỉ ví Sui Testnet đã xác minh. Hiện hệ thống chỉ ghi nhận
-          mã và mối quan hệ giới thiệu; chưa có phần thưởng token được triển khai.
+          Mã mời ghi nhận lượt giới thiệu trong WhaleDEX. Mục phí DeepBook bên dưới dùng referral
+          riêng trên Sui Testnet.
         </p>
       </header>
 
