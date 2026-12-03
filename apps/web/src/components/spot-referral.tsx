@@ -219,10 +219,12 @@ function SpotReferralSession() {
         });
         await finishMint(submitted.digest, execution);
       } else {
-        const successStatus = prepared.action === 'set-manager-referral'
-          ? `Đã gắn referral vào BalanceManager ${prepared.managerId}. Digest: ${submitted.digest}`
-          : `Đã nhận phí referral về ví. Digest: ${submitted.digest}`;
-        if (prepared.action === 'set-manager-referral') setManagerReferralId(prepared.referralId ?? null);
+        const successStatus =
+          prepared.action === 'set-manager-referral'
+            ? `Đã gắn referral vào BalanceManager ${prepared.managerId}. Digest: ${submitted.digest}`
+            : `Đã nhận phí referral về ví. Digest: ${submitted.digest}`;
+        if (prepared.action === 'set-manager-referral')
+          setManagerReferralId(prepared.referralId ?? null);
         setStatus(successStatus);
         await loadReferral();
         setStatus(successStatus);
@@ -240,10 +242,12 @@ function SpotReferralSession() {
     digest: string,
     execution?: Parameters<typeof extractCreatedSpotReferralId>[1],
   ) {
-    const tx = execution ?? await client.core.getTransaction({
-      digest,
-      include: { effects: true, objectTypes: true },
-    });
+    const tx =
+      execution ??
+      (await client.core.getTransaction({
+        digest,
+        include: { effects: true, objectTypes: true },
+      }));
     const createdId = await extractCreatedSpotReferralId(client, tx);
     setPendingMintDigest('');
     setReferralId(createdId);
@@ -261,7 +265,11 @@ function SpotReferralSession() {
     try {
       await finishMint(pendingMintDigest);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Chưa đọc được referral ID. Hãy thử khôi phục bằng cùng digest.');
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : 'Chưa đọc được referral ID. Hãy thử khôi phục bằng cùng digest.',
+      );
     } finally {
       setBusy(false);
     }
@@ -330,7 +338,11 @@ function SpotReferralSession() {
               </option>
             ))}
           </select>
-          <button type="button" onClick={() => void prepareCreate()} disabled={busy || Boolean(pendingMintDigest) || !multiplier}>
+          <button
+            type="button"
+            onClick={() => void prepareCreate()}
+            disabled={busy || Boolean(pendingMintDigest) || !multiplier}
+          >
             Mô phỏng tạo referral
           </button>
           <p>Sau khi xác nhận, chia sẻ referral ID riêng với app invite code.</p>
@@ -435,7 +447,9 @@ function SpotReferralSession() {
           <h3>Đọc ID của referral đã gửi</h3>
           <p>Giao dịch đã được gửi. Dùng cùng digest để khôi phục, không tạo referral khác.</p>
           <code>{pendingMintDigest}</code>
-          <button type="button" onClick={() => void recoverMint()} disabled={busy}>Khôi phục referral ID</button>
+          <button type="button" onClick={() => void recoverMint()} disabled={busy}>
+            Khôi phục referral ID
+          </button>
         </aside>
       )}
       {managers.length === 0 && !loading && (
