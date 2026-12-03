@@ -169,6 +169,7 @@ export const marketBookSchema = z.object({
   bids: z.array(z.tuple([number.positive(), number.positive()])).max(100),
   asks: z.array(z.tuple([number.positive(), number.positive()])).max(100),
   checkpoint: z.string().regex(/^\d+$/).nullable(),
+  checkpointScope: z.literal('observed-before-book'),
 });
 export const marketBookResponseSchema = marketFreshnessSchema.extend({
   data: marketBookSchema.nullable(),

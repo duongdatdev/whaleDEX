@@ -1,4 +1,4 @@
-import { SuiGrpcClient } from '@mysten/sui/grpc';
+import { SuiGrpcClient, RpcError } from '@mysten/sui/grpc';
 import type { FastifyInstance } from 'fastify';
 import {
   checkpointNumberSchema,
@@ -8,13 +8,15 @@ import {
   explorerTransactionSchema,
   explorerWalletSchema,
   transactionDigestSchema,
+  resolveSuiConnection,
 } from '@whaledex/shared';
 
-export function createExplorerReader() {
+export function createExplorerReader(input: { grpcUrl?: string; timeoutMs?: number } = {}) {
+  const config = resolveSuiConnection({ network: 'testnet', ...input });
   const client = new SuiGrpcClient({
     network: 'testnet',
-    baseUrl: 'https://fullnode.testnet.sui.io:443',
-    timeout: 4000,
+    baseUrl: config.grpcUrl,
+    timeout: Math.min(config.timeoutMs, 4000),
   });
   async function tip() {
     const { response } = await client.ledgerService.getServiceInfo({});
@@ -112,7 +114,9 @@ export function registerExplorerRoutes(app: FastifyInstance, reader = createExpl
         if (!value.success) return reply.code(400).send({ error: 'INVALID_EXPLORER_QUERY' });
         try {
           return { network: 'testnet', [kind]: await reader[kind](value.data) };
-        } catch {
+        } catch (error) {
+          if (error instanceof RpcError && error.code === 'NOT_FOUND')
+            return reply.code(404).send({ error: 'EXPLORER_NOT_FOUND' });
           return reply.code(503).send({ error: 'EXPLORER_LOOKUP_UNAVAILABLE' });
         }
       },
@@ -142,7 +146,9 @@ export function registerExplorerRoutes(app: FastifyInstance, reader = createExpl
           scope: 'single-checkpoint',
           checkpoint: await reader.checkpoint(sequence.data),
         };
-      } catch {
+      } catch (error) {
+        if (error instanceof RpcError && error.code === 'NOT_FOUND')
+          return reply.code(404).send({ error: 'CHECKPOINT_NOT_FOUND' });
         return reply.code(503).send({ error: 'CHECKPOINT_UNAVAILABLE' });
       }
     },
