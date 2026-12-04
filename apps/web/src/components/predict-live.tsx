@@ -49,6 +49,16 @@ type SavedQueueOrder = {
   strike: number;
   recordId: string;
 };
+type FundingReview = {
+  owner: string;
+  action: 'deposit' | 'withdraw';
+  amount: number;
+  createAccount: boolean;
+  transaction: Awaited<ReturnType<PredictClientInstance['tx']['deposit']>>;
+  gasEstimate: bigint;
+  gasPaymentMocked: boolean;
+};
+type FundingPending = { owner: string; digest: string; action: FundingReview['action'] };
 
 function orderStorageKey(owner: string) {
   return `whaledex.predict.queue.v1:${owner.toLowerCase()}`;
@@ -104,6 +114,8 @@ export function PredictLive({ description }: { description?: string }) {
   const [thresholds, setThresholds] = useState<Record<string, string>>({});
   const [side, setSide] = useState<'up' | 'down'>('up');
   const [plan, setPlan] = useState<Plan>();
+  const [fundingReview, setFundingReview] = useState<FundingReview>();
+  const [fundingPending, setFundingPending] = useState<FundingPending>();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
@@ -211,69 +223,227 @@ export function PredictLive({ description }: { description?: string }) {
     return () => window.clearInterval(timer);
   }, [refresh]);
 
-  async function deposit() {
-    if (!owner || !account || !connectedToTestnet || !parsedDeposit || busy) return;
-    if (walletBalance === undefined || parsedDeposit > walletBalance) {
+  async function prepareFunding(action: FundingReview['action']) {
+    const amount = action === 'deposit' ? parsedDeposit : parsedWithdraw;
+    if (!owner || !account || !connectedToTestnet || !amount || busy) return;
+    if (fundingPending) {
+      setActionError(
+        'Kiểm tra digest của giao dịch trước khi bắt đầu giao dịch nạp hoặc rút khác.',
+      );
+      return;
+    }
+    if (action === 'deposit' && (walletBalance === undefined || amount > walletBalance)) {
       setActionError('Số dư ví DUSDC không đủ để nạp số tiền này.');
       return;
     }
-    setBusy(true);
-    setActionError('');
-    setNotice('');
-    try {
-      const transaction = client.tx.deposit(owner, parsedDeposit, {
-        create: accountBalance === null,
-      });
-      const result = await dAppKit.signAndExecuteTransaction({
-        transaction,
-        account,
-        network: 'testnet',
-      });
-      if (result.FailedTransaction) {
-        throw new Error(result.FailedTransaction.status.error?.message ?? 'Giao dịch bị từ chối.');
-      }
-      setDigest(result.Transaction.digest);
-      setNotice(
-        accountBalance === null
-          ? 'Giao dịch tạo tài khoản Predict và nạp số dư đã được Sui xác nhận.'
-          : 'Giao dịch nạp DUSDC vào tài khoản Predict đã được Sui xác nhận.',
-      );
-      setDepositAmount('');
-      refresh();
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Không thể nạp DUSDC.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function withdraw() {
-    if (!owner || !account || !connectedToTestnet || !parsedWithdraw || !hasAccount || busy) return;
-    if (accountBalance === null || parsedWithdraw > accountBalance) {
+    if (
+      action === 'withdraw' &&
+      (accountBalance === null || accountBalance === undefined || amount > accountBalance)
+    ) {
       setActionError('Số dư DUSDC trong tài khoản Predict không đủ để rút.');
       return;
     }
     setBusy(true);
     setActionError('');
     setNotice('');
+    setFundingReview(undefined);
     try {
-      const transaction = await client.tx.withdraw(owner, parsedWithdraw);
-      const result = await dAppKit.signAndExecuteTransaction({
+      const transaction =
+        action === 'deposit'
+          ? client.tx.deposit(owner, amount, { create: accountBalance === null })
+          : await client.tx.withdraw(owner, amount);
+      transaction.setSender(owner);
+      const simulated = await suiClient.core.simulateTransaction({
         transaction,
-        account,
-        network: 'testnet',
+        include: { effects: true },
       });
-      if (result.FailedTransaction)
-        throw new Error(result.FailedTransaction.status.error?.message ?? 'Giao dịch bị từ chối.');
-      setDigest(result.Transaction.digest);
-      setNotice('Sui đã xác nhận lệnh rút DUSDC về số dư địa chỉ ví.');
-      setWithdrawAmount('');
-      refresh();
+      const effects = simulated.Transaction?.effects;
+      if (simulated.FailedTransaction || !effects?.status.success) {
+        throw new Error(
+          simulated.FailedTransaction?.status.error?.message ??
+            effects?.status.error?.message ??
+            'Mô phỏng giao dịch thất bại.',
+        );
+      }
+      const gas = effects.gasUsed;
+      const estimatedGas =
+        BigInt(gas.computationCost) + BigInt(gas.storageCost) - BigInt(gas.storageRebate);
+      const gasEstimate = estimatedGas > 0n ? estimatedGas : 0n;
+      const sui = await suiClient.core.getBalance({ owner, coinType: '0x2::sui::SUI' });
+      const suiAvailable = BigInt(sui.balance.balance);
+      if (suiAvailable < gasEstimate) {
+        throw new Error(`Số dư SUI thấp hơn phí mô phỏng ${money(Number(gasEstimate) / 1e9)} SUI.`);
+      }
+      setFundingReview({
+        owner,
+        action,
+        amount,
+        createAccount: action === 'deposit' && accountBalance === null,
+        transaction,
+        gasEstimate,
+        gasPaymentMocked: simulated.gasPaymentMocked,
+      });
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Không thể rút DUSDC.');
+      setActionError(
+        error instanceof Error ? error.message : 'Không thể mô phỏng giao dịch DUSDC.',
+      );
     } finally {
       setBusy(false);
     }
+  }
+
+  async function signFunding() {
+    if (!fundingReview || !owner || !account || busy) return;
+    const current = dAppKit.stores.$connection.get().account;
+    if (
+      !current ||
+      current.address.toLowerCase() !== fundingReview.owner.toLowerCase() ||
+      owner.toLowerCase() !== fundingReview.owner.toLowerCase() ||
+      !current.chains.includes('sui:testnet') ||
+      dAppKit.stores.$currentNetwork.get() !== 'testnet' ||
+      network !== 'testnet' ||
+      !account.chains.includes('sui:testnet') ||
+      !connectedToTestnet
+    ) {
+      setFundingReview(undefined);
+      setActionError('Ví hoặc mạng đã đổi. Kết nối lại Sui Testnet rồi mô phỏng giao dịch mới.');
+      return;
+    }
+    setBusy(true);
+    setActionError('');
+    setNotice('');
+    setDigest('');
+    let submitted = false;
+    let failedOnChain = false;
+    let signAttempted = false;
+    try {
+      signAttempted = true;
+      const result = await dAppKit.signAndExecuteTransaction({
+        transaction: fundingReview.transaction,
+        account: current,
+        network: 'testnet',
+      });
+      if (result.FailedTransaction) {
+        failedOnChain = true;
+        throw new Error(
+          result.FailedTransaction.status.error?.message ?? 'Giao dịch thất bại on-chain.',
+        );
+      }
+      if (!result.Transaction)
+        throw new Error('Ví không trả về digest; trạng thái giao dịch chưa xác định.');
+      const submittedDigest = result.Transaction.digest;
+      submitted = true;
+      setDigest(submittedDigest);
+      setFundingPending({
+        owner: fundingReview.owner,
+        digest: submittedDigest,
+        action: fundingReview.action,
+      });
+      setFundingReview(undefined);
+      await suiClient.core.waitForTransaction({ digest: submittedDigest, timeout: 20_000 });
+      const confirmed = await suiClient.core.getTransaction({
+        digest: submittedDigest,
+        include: { effects: true },
+      });
+      if (confirmed.FailedTransaction) {
+        failedOnChain = true;
+        throw new Error(
+          confirmed.FailedTransaction.status.error?.message ?? 'Giao dịch thất bại on-chain.',
+        );
+      }
+      if (!confirmed.Transaction?.effects)
+        throw new Error('Chưa có effects để xác nhận giao dịch.');
+      if (!confirmed.Transaction.effects.status.success) {
+        failedOnChain = true;
+        throw new Error(
+          confirmed.Transaction.effects.status.error?.message ?? 'Giao dịch thất bại on-chain.',
+        );
+      }
+      setFundingPending(undefined);
+      setNotice(
+        fundingReview.action === 'deposit'
+          ? 'Sui đã xác nhận giao dịch nạp DUSDC.'
+          : 'Sui đã xác nhận giao dịch rút DUSDC về ví.',
+      );
+      if (fundingReview.action === 'deposit') setDepositAmount('');
+      else setWithdrawAmount('');
+      refresh();
+    } catch (error) {
+      const rejected =
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        (error.code === 4001 || error.code === 4001000);
+      const uncertain = submitted || (signAttempted && !rejected && !failedOnChain);
+      if (failedOnChain) setFundingPending(undefined);
+      if (!submitted) setFundingPending(undefined);
+      setActionError(
+        uncertain
+          ? 'Chưa xác định được kết quả giao dịch. Không gửi lại trước khi kiểm tra digest trên chain.'
+          : error instanceof Error
+            ? error.message
+            : 'Không thể gửi giao dịch DUSDC.',
+      );
+      if (rejected) setNotice('Bạn đã hủy yêu cầu ký giao dịch.');
+      else if (failedOnChain) setNotice('Giao dịch thất bại on-chain.');
+      else if (fundingReview.action === 'deposit') setNotice('Trạng thái nạp chưa được xác nhận.');
+      else setNotice('Trạng thái rút chưa được xác nhận.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function checkFundingStatus() {
+    if (!fundingPending || busy) return;
+    setBusy(true);
+    setActionError('');
+    try {
+      const result = await suiClient.core.getTransaction({
+        digest: fundingPending.digest,
+        include: { effects: true },
+      });
+      if (result.FailedTransaction) {
+        setFundingPending(undefined);
+        setActionError(
+          result.FailedTransaction.status.error?.message ?? 'Giao dịch thất bại on-chain.',
+        );
+        return;
+      }
+      if (!result.Transaction?.effects)
+        throw new Error('Chưa tìm thấy effects xác nhận trên chain.');
+      if (!result.Transaction.effects.status.success) {
+        setFundingPending(undefined);
+        setActionError(
+          result.Transaction.effects.status.error?.message ?? 'Giao dịch thất bại on-chain.',
+        );
+        return;
+      }
+      const completed = fundingPending;
+      setFundingPending(undefined);
+      setActionError('');
+      setNotice(
+        completed.action === 'deposit'
+          ? 'Sui đã xác nhận giao dịch nạp DUSDC.'
+          : 'Sui đã xác nhận giao dịch rút DUSDC về ví.',
+      );
+      refresh();
+    } catch {
+      setActionError(
+        'Digest chưa có xác nhận trên chain. Hãy chờ rồi kiểm tra lại; không gửi giao dịch mới.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deposit() {
+    if (!owner || !account || !connectedToTestnet || !parsedDeposit || busy) return;
+    await prepareFunding('deposit');
+  }
+
+  async function withdraw() {
+    if (!owner || !account || !connectedToTestnet || !parsedWithdraw || !hasAccount || busy) return;
+    await prepareFunding('withdraw');
   }
 
   async function reviewOrder() {
@@ -507,12 +677,23 @@ export function PredictLive({ description }: { description?: string }) {
                         inputMode="decimal"
                         autoComplete="off"
                         value={depositAmount}
-                        onChange={(event) => setDepositAmount(event.target.value)}
+                        onChange={(event) => {
+                          setFundingReview(undefined);
+                          setDepositAmount(event.target.value);
+                        }}
                         placeholder="0.00"
                       />
                       <span>DUSDC</span>
-                      <button disabled={!parsedDeposit || busy || walletBalance === undefined}>
-                        {busy ? 'Đang chờ ví…' : hasAccount ? 'Nạp DUSDC' : 'Tạo tài khoản và nạp'}
+                      <button
+                        disabled={
+                          !parsedDeposit || busy || walletBalance === undefined || !!fundingPending
+                        }
+                      >
+                        {busy
+                          ? 'Đang mô phỏng…'
+                          : hasAccount
+                            ? 'Xem lại nạp DUSDC'
+                            : 'Xem lại tạo tài khoản và nạp'}
                       </button>
                     </div>
                     <small>
@@ -536,12 +717,15 @@ export function PredictLive({ description }: { description?: string }) {
                           inputMode="decimal"
                           autoComplete="off"
                           value={withdrawAmount}
-                          onChange={(event) => setWithdrawAmount(event.target.value)}
+                          onChange={(event) => {
+                            setFundingReview(undefined);
+                            setWithdrawAmount(event.target.value);
+                          }}
                           placeholder="0.00"
                         />
                         <span>DUSDC</span>
-                        <button disabled={!parsedWithdraw || busy}>
-                          {busy ? 'Đang chờ ví…' : 'Rút DUSDC'}
+                        <button disabled={!parsedWithdraw || busy || !!fundingPending}>
+                          {busy ? 'Đang mô phỏng…' : 'Xem lại rút DUSDC'}
                         </button>
                       </div>
                     </form>
@@ -616,6 +800,83 @@ export function PredictLive({ description }: { description?: string }) {
                     </form>
                   )}
                 </>
+              )}
+
+              {fundingReview &&
+                fundingReview.owner.toLowerCase() === owner?.toLowerCase() &&
+                connectedToTestnet && (
+                  <section className={styles.review} aria-label="Xem lại giao dịch DUSDC">
+                    <h4>
+                      Xem lại {fundingReview.action === 'deposit' ? 'nạp DUSDC' : 'rút DUSDC'}
+                    </h4>
+                    <dl>
+                      <div>
+                        <dt>Số tiền</dt>
+                        <dd>{money(fundingReview.amount)} DUSDC</dd>
+                      </div>
+                      <div>
+                        <dt>Hướng</dt>
+                        <dd>
+                          {fundingReview.action === 'deposit'
+                            ? 'Ví → tài khoản Predict'
+                            : 'Tài khoản Predict → ví'}
+                        </dd>
+                      </div>
+                      {fundingReview.createAccount && (
+                        <div>
+                          <dt>Tài khoản</dt>
+                          <dd>Tạo mới trong giao dịch</dd>
+                        </div>
+                      )}
+                      <div>
+                        <dt>Phí SUI mô phỏng</dt>
+                        <dd>≈ {money(Number(fundingReview.gasEstimate) / 1e9)} SUI</dd>
+                      </div>
+                    </dl>
+                    {fundingReview.gasPaymentMocked && (
+                      <p>Full node dùng gas mô phỏng; số phí thực tế có thể thay đổi khi gửi.</p>
+                    )}
+                    <p>
+                      Kiểm tra số tiền và mạng Sui Testnet. Chỉ tiếp tục nếu bạn muốn mở ví để ký.
+                    </p>
+                    <button
+                      className={styles.primary}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void signFunding()}
+                    >
+                      {busy ? 'Đang xử lý…' : 'Tiếp tục tới ví ký'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setFundingReview(undefined)}
+                    >
+                      Hủy
+                    </button>
+                  </section>
+                )}
+
+              {fundingPending && fundingPending.owner.toLowerCase() === owner?.toLowerCase() && (
+                <section className={styles.review} aria-label="Kiểm tra giao dịch DUSDC">
+                  <h4>Giao dịch đang chờ xác nhận</h4>
+                  <p>
+                    Chưa khẳng định giao dịch thành công. Hãy kiểm tra digest trên chain trước khi
+                    gửi giao dịch khác.
+                  </p>
+                  <p>
+                    <a
+                      href={`https://suiscan.xyz/testnet/tx/${fundingPending.digest}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Mở digest {shortId(fundingPending.digest)}
+                    </a>
+                  </p>
+                  <button type="button" disabled={busy} onClick={() => void checkFundingStatus()}>
+                    {busy ? 'Đang kiểm tra…' : 'Kiểm tra trạng thái on-chain'}
+                  </button>
+                </section>
               )}
 
               {activePlan && (
