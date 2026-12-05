@@ -35,6 +35,7 @@ import { registerLeaderboardRoutes } from './leaderboard.js';
 import { registerActivityLeaderboard } from './activity-leaderboard.js';
 import { registerReadControls } from './read-controls.js';
 import { createPortfolioPnlFillReader } from './portfolio-pnl.js';
+import { createPortfolioWalletActivityReader } from './portfolio-wallet-activity.js';
 
 export function buildApp(
   options: FastifyServerOptions = {},
@@ -105,6 +106,7 @@ export function buildApp(
       createPortfolioPnlFillReader(fetch, dependencies.now ?? Date.now, async (digest) =>
         client.core.getTransaction({ digest, include: { events: true, effects: true } }),
       ),
+    loadWalletActivity: dependencies.loadWalletActivity ?? createPortfolioWalletActivityReader(),
     loadManagerPortfolio:
       dependencies.loadManagerPortfolio ??
       (accountReader.portfolio
