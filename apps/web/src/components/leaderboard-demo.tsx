@@ -24,13 +24,13 @@ export function LeaderboardDemo() {
   const [result, setResult] = useState<LeaderboardResponse>();
   const [status, setStatus] = useState('Đang tải bảng demo…');
   function reset() {
+    setResult(undefined);
+    setStatus('Đang tải bảng demo…');
     setCursor(undefined);
     setHistory([]);
   }
   useEffect(() => {
     const controller = new AbortController();
-    setResult(undefined);
-    setStatus('Đang tải bảng demo…');
     const params = new URLSearchParams({
       period,
       q: query,
@@ -162,6 +162,8 @@ export function LeaderboardDemo() {
           onClick={() => {
             setCursor(history.at(-1));
             setHistory(history.slice(0, -1));
+            setResult(undefined);
+            setStatus('Đang tải bảng demo…');
           }}
         >
           ‹
@@ -173,6 +175,8 @@ export function LeaderboardDemo() {
             if (result?.nextCursor) {
               setHistory([...history, cursor]);
               setCursor(result.nextCursor);
+              setResult(undefined);
+              setStatus('Đang tải bảng demo…');
             }
           }}
         >

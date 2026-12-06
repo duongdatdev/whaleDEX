@@ -1,4 +1,5 @@
 .panel {
+  overflow-wrap: anywhere;
   min-width: 0;
   padding: 14px;
   background: var(--color-surface);
