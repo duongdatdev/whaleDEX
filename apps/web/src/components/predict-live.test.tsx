@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => {
     potentialPayout: 10,
     minPayout: 8,
     orderFee: 0.6,
+    pricePerContract: 0.49,
     slippage: { cents: 5 },
   };
   const board = {
@@ -20,6 +21,7 @@ const mocks = vi.hoisted(() => {
     tickSize: 0.01,
     admissionTickSize: 1,
     referencePrice: 50_000,
+    strike: 50_000,
     nav: 100,
     up: 0.6,
     down: 0.4,
@@ -72,6 +74,7 @@ const mocks = vi.hoisted(() => {
     network: 'testnet' as 'testnet' | 'mainnet',
     predictClient,
     board,
+    boards: [board],
     plan,
     suiClient,
     dAppKit,
@@ -86,7 +89,8 @@ vi.mock('@mysten/dapp-kit-react', () => ({
 vi.mock('../lib/dapp-kit', () => ({ dAppKit: mocks.dAppKit }));
 vi.mock('../lib/predict-live', () => ({
   createPredictClient: () => mocks.predictClient,
-  loadPredictBoards: () => Promise.resolve([mocks.board]),
+  loadPredictBoards: () => Promise.resolve(mocks.boards),
+  MIN_MARKET_LIFETIME_MS: 30_000,
   parsePredictAmount: (value: string) => {
     if (!/^\d+(?:[.,]\d{1,6})?$/.test(value)) return null;
     const amount = Number(value.replace(',', '.'));
@@ -100,6 +104,7 @@ beforeEach(() => {
   window.localStorage.clear();
   mocks.account = { address: '0xwallet', chains: ['sui:testnet'] };
   mocks.network = 'testnet';
+  mocks.boards = [mocks.board];
   mocks.predictClient.read.balance.mockReset().mockResolvedValue(20);
   mocks.predictClient.read.positions.mockReset().mockResolvedValue([]);
   mocks.predictClient.read.planMint.mockReset().mockResolvedValue(mocks.plan);
@@ -153,7 +158,7 @@ describe('PredictLive', () => {
     render(<PredictLive description="Live Testnet data" />);
 
     await screen.findByRole('heading', { name: 'Phiếu dự đoán' });
-    fireEvent.change(screen.getByLabelText('Ngân sách tối đa'), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText('Số lượng hợp đồng'), { target: { value: '10' } });
     fireEvent.click(screen.getByRole('button', { name: 'Xem lại lệnh' }));
     await screen.findByRole('heading', { name: 'Xem lại lệnh Có' });
     expect(screen.getByText('5,10 DUSDC')).toBeInTheDocument();
@@ -168,12 +173,33 @@ describe('PredictLive', () => {
     expect(mocks.predictClient.read.planMint).toHaveBeenCalledWith(
       '0xwallet',
       expect.objectContaining({ underlying: 'BTC', side: 'up', strike: 50000 }),
-      { amount: 5, slippageCents: 5 },
+      { quantity: 10, slippageCents: 5 },
     );
     expect(mocks.predictClient.tx.enqueuePlan).toHaveBeenCalledOnce();
     expect(mocks.predictClient.decode.enqueue).toHaveBeenCalledOnce();
     expect(mocks.dAppKit.signAndExecuteTransaction).toHaveBeenCalledWith(
       expect.objectContaining({ network: 'testnet', transaction: { kind: 'queued-transaction' } }),
+    );
+  });
+
+  it('filters questions and quotes the selected fixed strike for a No budget order', async () => {
+    const other = { ...mocks.board, id: '0xother', referencePrice: 51_249.97, strike: 51_250 };
+    mocks.boards = [mocks.board, other];
+    render(<PredictLive />);
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Tìm thị trường' }), {
+      target: { value: '51250' },
+    });
+    expect(screen.getAllByRole('button', { name: /BTC trên/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: /BTC trên/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Không 40.00¢' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ngân sách' }));
+    fireEvent.change(screen.getByLabelText('Ngân sách tối đa'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Xem lại lệnh' }));
+    await screen.findByRole('heading', { name: 'Xem lại lệnh Không' });
+    expect(mocks.predictClient.read.planMint).toHaveBeenCalledWith(
+      '0xwallet',
+      expect.objectContaining({ marketId: other.id, strike: 51250, side: 'down' }),
+      { amount: 5, slippageCents: 5 },
     );
   });
 
@@ -247,6 +273,7 @@ describe('PredictLive', () => {
   });
 
   it('recovers saved queue records through on-chain order and settlement reads', async () => {
+    mocks.boards = [];
     window.localStorage.setItem(
       'whaledex.predict.queue.v1:0xwallet',
       JSON.stringify([

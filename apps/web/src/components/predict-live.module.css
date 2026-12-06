@@ -304,33 +304,45 @@
   font-size: 12px;
 }
 
-.probabilities {
+.marketSearch {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 5px;
   margin-bottom: 12px;
+  color: var(--color-text-muted);
+  font-size: 13px;
 }
 
-.probabilities div,
+.marketSearch input {
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  background: var(--color-background);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.marketSearch input:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
 .accountBox,
 .review {
   border: 1px solid var(--color-border);
   background: var(--color-background);
 }
 
-.probabilities div {
-  display: grid;
-  gap: 6px;
-  padding: 12px;
+.outcomeChoices button {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
 }
 
-.probabilities span {
-  color: var(--color-text-muted);
-  font-size: 12px;
-}
-
-.probabilities strong {
-  font: 600 20px var(--font-mono);
+.outcomeChoices strong {
+  font: 600 15px var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 

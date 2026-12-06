@@ -24,7 +24,7 @@ describe('Predict live data helpers', () => {
   });
 
   it('loads BTC boards from the live client and skips other oracle feeds', async () => {
-    const first = market('0xfirst', 70_000n);
+    const first = market('0xfirst', 70_000n, { referencePrice: 40_000.35, admissionTickSize: 10 });
     const unsupported = market('0xother-feed', 60_000n);
     const second = market('0xsecond', 80_000n);
     const read = {
@@ -44,7 +44,16 @@ describe('Predict live data helpers', () => {
     const boards = await loadPredictBoards({ read } as unknown as PredictClient, 0);
 
     expect(boards.map(({ id }) => id)).toEqual([first.id, second.id]);
-    expect(boards[0]).toMatchObject({ referencePrice: 40_000, up: 0.61, down: 0.39, nav: 125 });
+    expect(boards[0]).toMatchObject({
+      referencePrice: 40_000.35,
+      strike: 40_000,
+      up: 0.61,
+      down: 0.39,
+      nav: 125,
+    });
+    expect(read.price).toHaveBeenCalledWith(
+      expect.objectContaining({ marketId: first.id, strike: 40_000 }),
+    );
   });
 
   it('accepts positive DUSDC amounts up to six decimals', () => {
