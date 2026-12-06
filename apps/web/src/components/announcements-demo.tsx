@@ -7,10 +7,9 @@ export function AnnouncementsDemo() {
   const [category, setCategory] = useState('Tất cả');
   const [news, setNews] = useState<z.infer<typeof announcementSchema>[]>([]);
   const [status, setStatus] = useState('Đang tải bản tin demo…');
+  const [revision, setRevision] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    setStatus('Đang tải bản tin demo…');
-    setNews([]);
     void fetch(
       `/api/demo/announcements${category === 'Tất cả' ? '' : `?category=${encodeURIComponent(category)}`}`,
       { signal: controller.signal },
@@ -28,12 +27,21 @@ export function AnnouncementsDemo() {
           setStatus('Chưa tải được bản tin demo. Chọn lại chủ đề để thử lại.');
       });
     return () => controller.abort();
-  }, [category]);
+  }, [category, revision]);
   return (
     <div className={`${styles.page} ${styles.news}`}>
       <nav className={styles.panel} aria-label="Chủ đề thông báo">
         {['Tất cả', 'Niêm yết', 'Ngừng niêm yết', 'Cập nhật'].map((value) => (
-          <button key={value} aria-pressed={value === category} onClick={() => setCategory(value)}>
+          <button
+            key={value}
+            aria-pressed={value === category}
+            onClick={() => {
+              setCategory(value);
+              setNews([]);
+              setStatus('Đang tải bản tin demo…');
+              setRevision(revision + 1);
+            }}
+          >
             {value}
           </button>
         ))}
