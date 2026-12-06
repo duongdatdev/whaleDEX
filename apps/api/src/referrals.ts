@@ -43,9 +43,8 @@ export function registerReferrals(
 ) {
   app.get('/v1/demo/referrals', async (request, reply) => {
     const id = await sessions.resolveDemoSession(request, reply);
-    return store.update('demo_referrals', 'registry', initialReferrals, (state) =>
-      referralResponse(state, id),
-    );
+    const state = await store.get<ReferralState>('demo_referrals', 'registry');
+    return referralResponse(state ?? structuredClone(initialReferrals), id);
   });
   app.post('/v1/demo/referrals/create', async (request, reply) => {
     sessions.requireSameOrigin(request);

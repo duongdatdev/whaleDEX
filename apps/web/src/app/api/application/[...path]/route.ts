@@ -1,5 +1,5 @@
 const allowed =
-  /^(?:demo\/session|auth\/(?:challenge|verify|session|logout)|alerts(?:\/[a-f0-9-]{36})?|portfolio(?:\/history)?|demo\/(?:points|referrals|claim|outcomes)(?:\/[a-z0-9-]+)*)$/;
+  /^(?:demo\/session|auth\/(?:challenge|verify|session|logout)|alerts(?:\/(?:[a-f0-9-]{36}|import))?|portfolio(?:\/history)?|demo\/(?:points|referrals|claim|outcomes)(?:\/[a-z0-9-]+)*)$/;
 
 async function proxy(request: Request, context: { params: Promise<{ path: string[] }> }) {
   const { path } = await context.params;

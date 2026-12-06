@@ -14,19 +14,26 @@ export function formatRawAmount(raw: string, decimals: number) {
   const fraction = padded.slice(-decimals).replace(/0+$/, '');
   return padded.slice(0, -decimals) + (fraction ? '.' + fraction : '');
 }
-export function LivePortfolio({ owner }: { owner?: string }) {
+export function LivePortfolio({
+  owner,
+  historyEnabled = false,
+}: {
+  owner?: string;
+  historyEnabled?: boolean;
+}) {
   return owner ? (
-    <PortfolioForOwner key={owner} owner={owner} />
+    <PortfolioForOwner key={owner} owner={owner} historyEnabled={historyEnabled} />
   ) : (
     <p>Kết nối ví để đọc danh mục Testnet.</p>
   );
 }
-function PortfolioForOwner({ owner }: { owner: string }) {
+function PortfolioForOwner({ owner, historyEnabled }: { owner: string; historyEnabled: boolean }) {
   const [wallet, setWallet] = useState<PortfolioWallet>();
   const [history, setHistory] = useState<PortfolioHistory>();
   const [pending, setPending] = useState(true);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
+  const [days, setDays] = useState(30);
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
@@ -41,13 +48,18 @@ function PortfolioForOwner({ owner }: { owner: string }) {
           setWallet(next);
           setError('');
         }
-        const historical = await fetch(
-          '/api/application/portfolio/history?address=' + encodeURIComponent(owner) + '&days=30',
-          { cache: 'no-store', signal: controller.signal },
-        );
-        if (historical.ok) {
-          const data = portfolioHistorySchema.parse(await historical.json());
-          if (!controller.signal.aborted) setHistory(data);
+        if (historyEnabled) {
+          const historical = await fetch(
+            '/api/application/portfolio/history?address=' +
+              encodeURIComponent(owner) +
+              '&days=' +
+              days,
+            { cache: 'no-store', signal: controller.signal },
+          );
+          if (historical.ok) {
+            const data = portfolioHistorySchema.parse(await historical.json());
+            if (!controller.signal.aborted) setHistory(data);
+          }
         }
       } catch (error) {
         if (!controller.signal.aborted) setError((error as Error).message);
@@ -57,7 +69,7 @@ function PortfolioForOwner({ owner }: { owner: string }) {
     }
     void load();
     return () => controller.abort();
-  }, [owner, revision]);
+  }, [days, historyEnabled, owner, revision]);
   const valued = history?.snapshots.filter((point) => point.value !== null) ?? [];
   const max = Math.max(1, ...valued.map((point) => point.value!));
   return (
@@ -99,8 +111,21 @@ function PortfolioForOwner({ owner }: { owner: string }) {
           {!wallet.balances.length && <p>Ví chưa có token được hỗ trợ.</p>}
         </>
       )}
-      <h3>Giá trị lịch sử được ghi nhận</h3>
-      {history ? (
+      {historyEnabled && <h3>Giá trị lịch sử được ghi nhận</h3>}
+      {historyEnabled && (
+        <label>
+          Khoảng thời gian{' '}
+          <select
+            aria-label="Khoảng thời gian lịch sử"
+            value={days}
+            onChange={(event) => setDays(Number(event.target.value))}
+          >
+            <option value={7}>7 ngày</option>
+            <option value={30}>30 ngày</option>
+          </select>
+        </label>
+      )}
+      {historyEnabled && history ? (
         <>
           <p>
             Độ phủ: {history.recordedDays}/{history.requestedDays} ngày.{' '}
@@ -155,9 +180,9 @@ function PortfolioForOwner({ owner }: { owner: string }) {
             <p>Chưa ghi nhận lịch sử. Lịch sử bắt đầu từ lần đọc số dư đầu tiên.</p>
           )}
         </>
-      ) : (
+      ) : historyEnabled ? (
         <p>Chưa tải được lịch sử định giá. Không có số liệu lãi/lỗ.</p>
-      )}
+      ) : null}
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { LivePortfolio, formatRawAmount } from './live-portfolio';
 afterEach(() => {
@@ -16,4 +16,46 @@ it('loads actual wallet data and reports unavailable provider', async () => {
   );
   render(<LivePortfolio owner={'0x' + 'a'.repeat(64)} />);
   expect(await screen.findByRole('alert')).toHaveTextContent('Không đọc được danh mục Testnet');
+});
+
+it('loads observed history only when enabled and supports 7 or 30 days', async () => {
+  const owner = '0x' + 'a'.repeat(64);
+  const fetcher = vi.fn(async (input: string | URL) => {
+    const url = String(input);
+    if (url.includes('/portfolio/history'))
+      return Response.json({
+        owner,
+        scope: 'supported-wallet-tokens',
+        quote: 'DBUSDC',
+        requestedDays: url.includes('days=7') ? 7 : 30,
+        recordedDays: 0,
+        complete: false,
+        pnl: null,
+        snapshots: [],
+      });
+    return Response.json({
+      network: 'testnet',
+      owner,
+      updatedAt: 100,
+      balances: [
+        { symbol: 'SUI', coinType: '0x2::sui::SUI', decimals: 9, raw: '123456789123456789' },
+      ],
+    });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const { rerender } = render(<LivePortfolio owner={owner} />);
+  await screen.findByText('123456789.123456789');
+  expect(fetcher.mock.calls.some(([url]) => String(url).includes('/portfolio/history'))).toBe(
+    false,
+  );
+  rerender(<LivePortfolio owner={owner} historyEnabled />);
+  expect(await screen.findByText(/Độ phủ: 0\/30 ngày/)).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Khoảng thời gian lịch sử'), { target: { value: '7' } });
+  await waitFor(() =>
+    expect(
+      fetcher.mock.calls.some(
+        ([url]) => String(url).includes('/portfolio/history') && String(url).includes('days=7'),
+      ),
+    ).toBe(true),
+  );
 });

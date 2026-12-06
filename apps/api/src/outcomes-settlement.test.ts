@@ -8,7 +8,7 @@ it('settles only from fixtures once and locks the settled ticket across restart'
   const session = await app.inject('/v1/demo/session');
   const cookie = String(session.headers['set-cookie']).split(';')[0]!;
   const headers = { cookie, origin: 'http://localhost:3000' };
-  const mutate = (action: string, payload: unknown) =>
+  const mutate = (action: string, payload: Record<string, unknown>) =>
     app.inject({ method: 'POST', url: '/v1/demo/outcomes/' + action, headers, payload });
   expect((await mutate('settle', { marketId: 'price' })).statusCode).toBe(409);
   await mutate('pick', { marketId: 'price', side: false });

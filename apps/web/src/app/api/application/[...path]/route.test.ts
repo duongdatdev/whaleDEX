@@ -87,3 +87,22 @@ it('propagates cookies and every Set-Cookie while stripping unknown query keys',
   expect(response.headers.getSetCookie()).toHaveLength(2);
   expect(response.headers.get('cache-control')).toBe('no-store');
 });
+it('forwards repeat legacy alert imports through the same-origin proxy', async () => {
+  const fetcher = vi.fn(async (input: URL) => {
+    expect(input.pathname).toBe('/v1/alerts/import');
+    return Response.json({ alerts: [], persistent: true });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  for (let index = 0; index < 2; index++) {
+    const response = await POST(
+      new Request('http://localhost/api/application/alerts/import', {
+        method: 'POST',
+        headers: { origin: 'http://localhost:3000', 'content-type': 'application/json' },
+        body: '[]',
+      }),
+      { params: Promise.resolve({ path: ['alerts', 'import'] }) },
+    );
+    expect(response.status).toBe(200);
+  }
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});

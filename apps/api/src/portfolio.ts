@@ -15,6 +15,28 @@ export type PortfolioDependencies = {
   loadPortfolio?: (owner: string) => Promise<PortfolioWallet>;
   loadPortfolioPrices?: () => Promise<PortfolioPrice[]>;
 };
+async function hasMatchingWalletSession(
+  request: import('fastify').FastifyRequest,
+  owner: string,
+  store: DocumentStore | undefined,
+  now: () => number,
+) {
+  const token = request.headers.cookie
+    ?.split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith('whaledex_wallet='))
+    ?.slice('whaledex_wallet='.length);
+  const session =
+    store && token && /^[a-f0-9]{64}$/.test(token)
+      ? await store.get<{ address: string; expiresAt: number; revoked: boolean }>(
+          'wallet_sessions',
+          token,
+        )
+      : null;
+  return Boolean(
+    session && !session.revoked && session.expiresAt > now() && session.address === owner,
+  );
+}
 export function registerPortfolio(
   app: FastifyInstance,
   {
@@ -36,7 +58,7 @@ export function registerPortfolio(
       if (wallet.owner !== address) throw new Error('Mismatched owner');
       if (wallet.updatedAt > now() || wallet.updatedAt < now() - 300000)
         throw new Error('Stale wallet');
-      if (store) {
+      if (store && (await hasMatchingWalletSession(request, address, store, now))) {
         const prices = loadPortfolioPrices ? await loadPortfolioPrices().catch(() => []) : [];
         let value = 0;
         const missingPrices: string[] = [];
@@ -96,6 +118,8 @@ export function registerPortfolio(
       request.query,
     );
     if (!store) throw serviceError(503, 'Portfolio history storage unavailable');
+    if (!(await hasMatchingWalletSession(request, address, store, now)))
+      throw serviceError(401, 'Matching wallet session required');
     const history = await store.get<{ snapshots: PortfolioHistory['snapshots'] }>(
       'portfolio_history',
       address,

@@ -23,7 +23,7 @@ export function registerPoints(
   }
   app.get('/v1/demo/points', async (request, reply) => {
     const id = await sessions.resolveDemoSession(request, reply);
-    return store.update<PointsState, PointsLedger>('demo_points', id, initial, response);
+    return response((await store.get<PointsState>('demo_points', id)) ?? initial);
   });
   app.post('/v1/demo/points/checkin', async (request, reply) => {
     sessions.requireSameOrigin(request);
