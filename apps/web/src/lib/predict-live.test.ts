@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PredictClient } from '@mysten/deepbook-v3/predict';
-import { isActivePredictMarket, loadPredictBoards, parsePredictAmount } from './predict-live';
+import type { ClientWithCoreApi } from '@mysten/sui/client';
+import {
+  createPredictClient,
+  isActivePredictMarket,
+  loadPredictBoards,
+  parsePredictAmount,
+} from './predict-live';
 
 const market = (id: string, expiry: bigint, options: Record<string, unknown> = {}) => ({
   id,
@@ -13,6 +19,19 @@ const market = (id: string, expiry: bigint, options: Record<string, unknown> = {
 });
 
 describe('Predict live data helpers', () => {
+  it('creates the Testnet client with the verified ETH feed configuration', () => {
+    const client = createPredictClient({} as ClientWithCoreApi);
+
+    expect(client.cfg.underlyings.BTC).toMatchObject({ propbookUnderlyingId: 1, symbol: 'BTC' });
+    expect(client.cfg.underlyings.ETH).toEqual({
+      symbol: 'ETH',
+      propbookUnderlyingId: 2,
+      pythFeed: '0x0fecc87531e32a221c8c7f7876661374918de0fd0eca610f1ca996246537bca4',
+      blockScholesValueStore: '0x0bdf3bde174059bbfc8c3f182d4313e801f4d4c63c0cde85aac5e00a56d6d0ba',
+      blockScholesSviStore: '0x4caa9167f0d4e7fe1053bfbf8aca791edea8bfabafbaaab75824054910cdb31c',
+    });
+  });
+
   it('accepts only open markets with a seeded reference and time to trade', () => {
     const now = 10_000;
     expect(isActivePredictMarket(market('open', 50_000n), now)).toBe(true);
