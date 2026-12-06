@@ -32,7 +32,6 @@ export type SuiStakePosition = {
 
 export type PreparedStakeOperation = {
   transaction: Transaction;
-  digest: string;
   gasEstimate: bigint;
   action: 'stake' | 'withdraw';
   owner: string;
@@ -200,7 +199,7 @@ export async function readSuiStakePositions(
 async function simulate(
   client: SuiGrpcClient,
   transaction: Transaction,
-  fields: Omit<PreparedStakeOperation, 'transaction' | 'digest' | 'gasEstimate'>,
+  fields: Omit<PreparedStakeOperation, 'transaction' | 'gasEstimate'>,
 ): Promise<PreparedStakeOperation> {
   const bytes = await transaction.build({ client });
   const result = await client.core.simulateTransaction({
@@ -208,7 +207,7 @@ async function simulate(
     include: { effects: true },
   });
   if (result.$kind === 'FailedTransaction')
-    throw new Error('Mô phỏng staking thất bại; chưa yêu cầu ví ký.');
+    throw new Error('Sui Testnet không chấp nhận giao dịch ở bước kiểm tra trước khi ký.');
   const gas = result.Transaction.effects?.gasUsed;
   if (!gas) throw new Error('Không đọc được ước tính gas staking.');
   const estimate =
@@ -217,7 +216,6 @@ async function simulate(
   return {
     ...fields,
     transaction: prepared,
-    digest: await prepared.getDigest(),
     gasEstimate: estimate > 0n ? estimate : 0n,
   };
 }
