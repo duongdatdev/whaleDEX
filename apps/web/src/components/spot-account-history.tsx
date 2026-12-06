@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { spotHistoryResponseSchema } from '@whaledex/shared';
 import {
   historyDays,
   historyLimit,
@@ -42,10 +43,12 @@ function FillList({ fills }: { fills: SpotAccountHistory['fills'] }) {
 }
 
 export function SpotAccountHistoryPanel({
+  owner,
   manager,
   version,
   view,
 }: {
+  owner: string;
   manager: string;
   version: number;
   view: 'Lịch sử lệnh' | 'Lịch sử khớp';
@@ -59,13 +62,13 @@ export function SpotAccountHistoryPanel({
     async function load() {
       try {
         const response = await fetch(
-          `/api/spot-account-history?manager=${encodeURIComponent(manager)}`,
+          `/api/spot-account-history?manager=${encodeURIComponent(manager)}&owner=${encodeURIComponent(owner)}`,
           {
             signal: AbortSignal.any([controller.signal, AbortSignal.timeout(9000)]),
           },
         );
         if (!response.ok) throw new Error('History unavailable');
-        const data: SpotAccountHistory = await response.json();
+        const data = spotHistoryResponseSchema.parse(await response.json());
         if (controller.signal.aborted) return;
         setHistory(data);
         setError(false);
@@ -80,7 +83,7 @@ export function SpotAccountHistoryPanel({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [manager, retry, version]);
+  }, [owner, manager, retry, version]);
 
   return (
     <>

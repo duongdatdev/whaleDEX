@@ -39,6 +39,7 @@ it('serializes available locked and settled amounts without rounding', async () 
         portfolio: async () => ({
           owner,
           managerId: owner,
+          exists: true,
           updatedAt: 1,
           available: { SUI: 9007199254740993n, DBUSDC: 0n, DEEP: 0n },
           locked: { SUI: 2n, DBUSDC: 3n, DEEP: 4n },
@@ -74,5 +75,56 @@ it('refreshes open orders from the source on every request', async () => {
   expect((await app.inject(path)).json().orders).toEqual([]);
   expect((await app.inject(path)).statusCode).toBe(503);
   expect(openOrders).toHaveBeenCalledTimes(2);
+  await app.close();
+});
+
+import { ManagerOwnershipError } from './chain.js';
+it('reports a confirmed manager ownership mismatch as forbidden rather than unavailable', async () => {
+  const app = buildApp(
+    {},
+    { defaultNetwork: 'testnet' },
+    {
+      accountReader: {
+        managers: async () => [],
+        verify: async () => {
+          throw new ManagerOwnershipError('wrong owner');
+        },
+      },
+    },
+  );
+  const response = await app.inject('/v1/accounts/' + owner + '/managers/' + owner);
+  expect(response.statusCode).toBe(403);
+  expect(response.json().code).toBe('MANAGER_NOT_OWNED');
+  await app.close();
+});
+
+it('returns forbidden for confirmed manager ownership mismatches across account reads', async () => {
+  const failure = async () => {
+    throw new ManagerOwnershipError('private detail');
+  };
+  const app = buildApp(
+    {},
+    { defaultNetwork: 'testnet' },
+    {
+      accountReader: {
+        managers: async () => [],
+        verify: failure,
+        openOrders: failure,
+        portfolio: failure,
+      },
+    },
+  );
+  const paths = [
+    '/v1/accounts/' + owner + '/managers/' + owner,
+    '/v1/accounts/' + owner + '/managers/' + owner + '/history',
+    '/v1/accounts/' + owner + '/managers/' + owner + '/orders',
+    '/v1/accounts/' + owner + '/managers/' + owner + '/balances',
+  ];
+  for (const path of paths) {
+    const response = await app.inject(path);
+    expect(response.statusCode).toBe(403);
+    expect(response.json()).toEqual({ code: 'MANAGER_NOT_OWNED' });
+    expect(response.body).not.toContain('private detail');
+  }
   await app.close();
 });

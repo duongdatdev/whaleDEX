@@ -1,4 +1,6 @@
 'use client';
+import { accountWalletSchema } from '@whaledex/shared';
+import { readAccountApi } from '../lib/account-read-client';
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -59,11 +61,32 @@ export function SwapBalanceSummary({
     if (!owner || client.network !== 'testnet') return;
 
     let active = true;
-    Promise.all([
-      client.core.getBalance({ owner }),
-      client.core.getBalance({ owner, coinType: MARKET.quote.type }),
-      client.core.getBalance({ owner, coinType: MARKET.fee.type }),
-    ])
+    readAccountApi(owner + '/balances', accountWalletSchema)
+      .then((data) => {
+        if (
+          data.owner !== owner ||
+          data.balances.some(
+            (row) =>
+              [MARKET.base, MARKET.quote, MARKET.fee].find((coin) => coin.symbol === row.symbol)
+                ?.type !== row.coinType,
+          )
+        )
+          throw new Error('Account mismatch');
+        return [MARKET.base, MARKET.quote, MARKET.fee].map((coin) => ({
+          balance: { balance: data.balances.find((row) => row.symbol === coin.symbol)!.raw },
+        })) as [
+          { balance: { balance: string } },
+          { balance: { balance: string } },
+          { balance: { balance: string } },
+        ];
+      })
+      .catch(() =>
+        Promise.all([
+          client.core.getBalance({ owner }),
+          client.core.getBalance({ owner, coinType: MARKET.quote.type }),
+          client.core.getBalance({ owner, coinType: MARKET.fee.type }),
+        ]),
+      )
       .then(([sui, dbusdc, deep]) => {
         if (active) {
           setSnapshot({
