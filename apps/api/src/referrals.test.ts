@@ -1,6 +1,18 @@
 import { expect, it } from 'vitest';
 import { buildApp } from './app.js';
 import { createTestStore } from './test-store.js';
+it('keeps referral reads read-only', async () => {
+  const store = createTestStore();
+  const app = buildApp({}, undefined, { store });
+  const session = await app.inject('/v1/demo/session');
+  const cookie = String(session.headers['set-cookie']).split(';')[0]!;
+  expect((await app.inject({ url: '/v1/demo/referrals', headers: { cookie } })).statusCode).toBe(
+    200,
+  );
+  expect(await store.get('demo_referrals', 'registry')).toBeNull();
+  await app.close();
+});
+
 it('creates codes, rejects self-referral and applies once across isolated sessions', async () => {
   const app = buildApp({}, undefined, { store: createTestStore() });
   const cookie = async () =>
