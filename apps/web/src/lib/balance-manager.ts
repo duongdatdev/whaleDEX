@@ -1,3 +1,5 @@
+import { accountManagersSchema, accountPortfolioSchema } from '@whaledex/shared';
+import { readAccountApi } from './account-read-client';
 import { Account, deepbook, testnetPackageIds } from '@mysten/deepbook-v3';
 import { bcs } from '@mysten/sui/bcs';
 import type { SuiClientTypes } from '@mysten/sui/client';
@@ -203,6 +205,15 @@ export async function findOwnedBalanceManagers(
   owner: string,
 ): Promise<VerifiedBalanceManager[]> {
   const account = normalizeOwner(owner);
+  assertTestnet(client);
+  try {
+    const data = await readAccountApi(account + '/managers', accountManagersSchema);
+    if (data.managers.some((manager) => manager.owner !== account))
+      throw new Error('Owner mismatch');
+    return data.managers;
+  } catch {
+    /* Read-only RPC fallback when the API is unavailable. */
+  }
   const packageOriginalId = await verifyTestnetPackage(client);
   const deepBookClient = client.$extend(deepbook({ address: account }));
   const ids = await deepBookClient.deepbook.getBalanceManagerIds(account);
@@ -231,6 +242,28 @@ export async function readBalanceManagerPortfolio(
   managerId: string,
 ): Promise<BalanceManagerPortfolioSnapshot> {
   const account = normalizeOwner(owner);
+  assertTestnet(client);
+  try {
+    const data = await readAccountApi(
+      account + '/managers/' + normalizeSuiAddress(managerId) + '/balances',
+      accountPortfolioSchema,
+    );
+    if (data.owner !== account || data.managerId !== normalizeSuiAddress(managerId))
+      throw new Error('Owner mismatch');
+    const convert = (values: typeof data.available) => ({
+      SUI: BigInt(values.SUI),
+      DBUSDC: BigInt(values.DBUSDC),
+      DEEP: BigInt(values.DEEP),
+    });
+    return {
+      ...data,
+      available: convert(data.available),
+      locked: convert(data.locked),
+      settled: convert(data.settled),
+    };
+  } catch {
+    /* Read-only RPC fallback when the API is unavailable. */
+  }
   const manager = await verifyBalanceManager(client, account, managerId);
   const managerClient = client.$extend(
     deepbook({
