@@ -3,7 +3,7 @@
 import type { MintPlan, QueuedOrderView, SellPlan } from '@mysten/deepbook-v3/predict';
 import { cost } from '@mysten/deepbook-v3/predict';
 import { useCurrentAccount, useCurrentClient, useCurrentNetwork } from '@mysten/dapp-kit-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PredictBoard } from '../lib/predict-live';
 import {
   createPredictClient,
@@ -12,6 +12,8 @@ import {
   parsePredictAmount,
 } from '../lib/predict-live';
 import { dAppKit } from '../lib/dapp-kit';
+import { OutcomesDiscovery } from './outcomes-discovery';
+import { WalletControlLoader } from './wallet-control-loader';
 import styles from './predict-live.module.css';
 
 const money = (value: number) =>
@@ -50,6 +52,7 @@ type Plan = {
 };
 type SavedQueueOrder = {
   marketId: string;
+  underlying?: 'BTC' | 'ETH';
   expiryMs: string;
   side: 'up' | 'down';
   strike: number;
@@ -95,6 +98,7 @@ function readSavedOrders(owner?: string): SavedQueueOrder[] {
             typeof item === 'object' &&
             'marketId' in item &&
             typeof item.marketId === 'string' &&
+            (!('underlying' in item) || item.underlying === 'BTC' || item.underlying === 'ETH') &&
             'expiryMs' in item &&
             typeof item.expiryMs === 'string' &&
             'side' in item &&
@@ -136,8 +140,11 @@ export function PredictLive({ description }: { description?: string }) {
     !!account && network === 'testnet' && account.chains.includes('sui:testnet');
 
   const [boards, setBoards] = useState<PredictBoard[]>([]);
-  const [marketSearch, setMarketSearch] = useState('');
   const [selectedId, setSelectedId] = useState('');
+  const [ticket, setTicket] = useState<{ board: PredictBoard; details: boolean }>();
+  const ticketRef = useRef<HTMLDialogElement>(null);
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  const positionsRef = useRef<HTMLElement>(null);
   const [accountBalance, setAccountBalance] = useState<number | null>();
   const [walletBalance, setWalletBalance] = useState<number>();
   const [positions, setPositions] = useState<Array<{ marketId: string; orderId: bigint }>>([]);
@@ -155,6 +162,7 @@ export function PredictLive({ description }: { description?: string }) {
   const [purchaseMode, setPurchaseMode] = useState<PurchaseMode>('quantity');
   const [side, setSide] = useState<'up' | 'down'>('up');
   const [actionMode, setActionMode] = useState<'buy' | 'sell'>('buy');
+  const [slippageCents, setSlippageCents] = useState(5);
   const [plan, setPlan] = useState<Plan>();
   const [fundingReview, setFundingReview] = useState<FundingReview>();
   const [fundingPending, setFundingPending] = useState<FundingPending>();
@@ -164,12 +172,12 @@ export function PredictLive({ description }: { description?: string }) {
   const [digest, setDigest] = useState('');
   const [refreshTick, setRefreshTick] = useState(0);
 
-  const selected = boards.find((board) => board.id === selectedId) ?? boards[0];
-  const search = marketSearch.trim().toLocaleLowerCase('vi-VN');
-  const visibleBoards = boards.filter((board) =>
-    `btc ${board.strike} ${money(board.strike)} ${expiry(board.expiryMs)}`.includes(search),
-  );
-  const selectedIsOpen = !!selected && Number(selected.expiryMs) - now >= MIN_MARKET_LIFETIME_MS;
+  const currentBoard = ticket && boards.find((board) => board.id === ticket.board.id);
+  const selected = currentBoard ?? ticket?.board;
+  const selectedIsOpen =
+    !!currentBoard &&
+    !currentBoard.mintPaused &&
+    Number(currentBoard.expiryMs) - now >= MIN_MARKET_LIFETIME_MS;
   const activePlan =
     plan &&
     plan.owner === owner &&
@@ -203,6 +211,28 @@ export function PredictLive({ description }: { description?: string }) {
     return !settled && !expired;
   });
 
+  useEffect(() => {
+    const dialog = ticketRef.current;
+    if (ticket && dialog && !dialog.open) dialog.showModal();
+    if (detailsRef.current) detailsRef.current.open = ticket?.details ?? false;
+  }, [ticket]);
+
+  function openTicket(id: string, outcome?: 'up' | 'down', mode: 'buy' | 'sell' = 'buy') {
+    const board = boards.find((item) => item.id === id);
+    if (!board || busy) return;
+    setSelectedId(id);
+    setActionMode(mode);
+    setSide(outcome ?? 'up');
+    setPlan(undefined);
+    setSellReview(undefined);
+    setFundingReview(undefined);
+    setActionError('');
+    setNotice('');
+    setDigest('');
+    setSpend('');
+    setTicket({ board, details: outcome === undefined && mode === 'buy' });
+  }
+
   const refresh = useCallback(() => {
     setRefreshing(true);
     setLoadError('');
@@ -212,7 +242,7 @@ export function PredictLive({ description }: { description?: string }) {
   useEffect(() => {
     let active = true;
     const read = async (predictClient: PredictClientInstance) => {
-      const nextBoards = await loadPredictBoards(predictClient).catch(() => {
+      const nextBoards = await loadPredictBoards(predictClient, suiClient).catch(() => {
         if (active) setLoadError('Chưa làm mới được thị trường Predict trên Sui Testnet.');
         return null;
       });
@@ -236,7 +266,7 @@ export function PredictLive({ description }: { description?: string }) {
         const rows = await Promise.all(
           recovered.map(async (order) => {
             const descriptor = {
-              underlying: 'BTC',
+              underlying: order.underlying ?? 'BTC',
               expiryMs: BigInt(order.expiryMs),
               marketId: order.marketId,
               side: order.side,
@@ -649,7 +679,7 @@ export function PredictLive({ description }: { description?: string }) {
     try {
       const strike = selected.strike;
       const market = {
-        underlying: 'BTC',
+        underlying: selected.underlying ?? 'BTC',
         expiryMs: selected.expiryMs,
         marketId: selected.id,
         side,
@@ -657,7 +687,7 @@ export function PredictLive({ description }: { description?: string }) {
       };
       const value = await client.read.planMint(owner, market, {
         ...(purchaseMode === 'quantity' ? { quantity: parsedSpend } : { amount: parsedSpend }),
-        slippageCents: 5,
+        slippageCents,
       });
       setPlan({ owner, market: selected, side, strike, amount: spend, mode: purchaseMode, value });
     } catch (error) {
@@ -683,7 +713,7 @@ export function PredictLive({ description }: { description?: string }) {
     setNotice('');
     try {
       const descriptor = {
-        underlying: 'BTC',
+        underlying: activePlan.market.underlying ?? 'BTC',
         expiryMs: activePlan.market.expiryMs,
         marketId: activePlan.market.id,
         side: activePlan.side,
@@ -717,6 +747,7 @@ export function PredictLive({ description }: { description?: string }) {
       const { recordId } = client.decode.enqueue(receipt.Transaction);
       const saved: SavedQueueOrder = {
         marketId: activePlan.market.id,
+        underlying: activePlan.market.underlying ?? 'BTC',
         expiryMs: activePlan.market.expiryMs.toString(),
         side: activePlan.side,
         strike: activePlan.strike,
@@ -753,7 +784,7 @@ export function PredictLive({ description }: { description?: string }) {
         throw new Error('Không tìm thấy thị trường của vị thế này.');
       }
       const descriptor = {
-        underlying: 'BTC',
+        underlying: target.saved.underlying ?? 'BTC',
         expiryMs: BigInt(target.saved.expiryMs),
         marketId: target.saved.marketId,
         side: target.saved.side,
@@ -762,7 +793,7 @@ export function PredictLive({ description }: { description?: string }) {
       const value = await client.read.planSell(owner, descriptor, {
         recordId: BigInt(target.saved.recordId),
         quantity: amount,
-        slippageCents: 5,
+        slippageCents,
       });
       setSellReview({ owner, target, amount: amountValue, value });
     } catch (error) {
@@ -796,7 +827,7 @@ export function PredictLive({ description }: { description?: string }) {
     try {
       const { saved, view } = sellReview.target;
       const descriptor = {
-        underlying: 'BTC',
+        underlying: saved.underlying ?? 'BTC',
         expiryMs: BigInt(saved.expiryMs),
         marketId: saved.marketId,
         side: saved.side,
@@ -817,7 +848,7 @@ export function PredictLive({ description }: { description?: string }) {
       const currentPlan = await client.read.planSell(owner, descriptor, {
         recordId: BigInt(saved.recordId),
         quantity: parsePredictAmount(sellReview.amount)!,
-        slippageCents: 5,
+        slippageCents: sellReview.value.slippage.cents,
       });
       const old = sellReview.value.raw;
       const fresh = currentPlan.raw;
@@ -861,6 +892,7 @@ export function PredictLive({ description }: { description?: string }) {
       const { recordId } = client.decode.enqueue(receipt.Transaction);
       const savedOrder: SavedQueueOrder = {
         marketId: saved.marketId,
+        underlying: saved.underlying ?? 'BTC',
         expiryMs: saved.expiryMs,
         side: saved.side,
         strike: saved.strike,
@@ -885,22 +917,28 @@ export function PredictLive({ description }: { description?: string }) {
     }
   }
 
-  return (
-    <div className={styles.page}>
-      <section className={styles.intro}>
-        <div>
-          <p className={styles.eyebrow}>DEEPBOOK PREDICT · SUI TESTNET</p>
-          <h2>BTC Predict</h2>
-          <p>
-            {description ??
-              'Thị trường và xác suất được đọc trực tiếp từ DeepBook Predict trên Sui Testnet.'}
-          </p>
-        </div>
-        <button type="button" onClick={refresh} disabled={loading || refreshing}>
-          {refreshing ? 'Đang cập nhật…' : 'Làm mới dữ liệu'}
-        </button>
-      </section>
+  const feedback = (
+    <>
+      {notice && (
+        <p className={styles.success} role="status">
+          {notice}{' '}
+          {digest && (
+            <a href={`https://suiscan.xyz/testnet/tx/${digest}`} target="_blank" rel="noreferrer">
+              Xem giao dịch {shortId(digest)}
+            </a>
+          )}
+        </p>
+      )}
+      {actionError && (
+        <p className={styles.alert} role="alert">
+          {actionError}
+        </p>
+      )}
+    </>
+  );
 
+  return (
+    <div className={styles.page} aria-description={description}>
       {loadError && (
         <div className={styles.alert} role="alert">
           <span>{loadError}</span>
@@ -914,74 +952,63 @@ export function PredictLive({ description }: { description?: string }) {
         <p role="status">Đang đọc thị trường, giá và trạng thái on-chain…</p>
       ) : (
         <div className={styles.layout}>
-          <section className={styles.marketPanel} aria-labelledby="predict-market-heading">
-            <div className={styles.panelHeading}>
-              <div>
-                <h3 id="predict-market-heading">Thị trường BTC</h3>
-                <p>Chọn một mốc và kỳ hạn để xem cơ hội Có hoặc Không.</p>
-              </div>
-              <span className={styles.count}>{boards.length} bảng</span>
-            </div>
-            {boards.length > 0 && (
-              <label className={styles.marketSearch}>
-                Tìm thị trường
-                <input
-                  type="search"
-                  placeholder="Ví dụ: 50000"
-                  value={marketSearch}
-                  onChange={(event) => setMarketSearch(event.target.value)}
-                />
-              </label>
-            )}
-            {!boards.length && <p role="status">Hiện chưa có kỳ hạn BTC đang nhận lệnh.</p>}
-            {!!boards.length && !visibleBoards.length && (
-              <p role="status">Không có thị trường khớp với tìm kiếm.</p>
-            )}
-            <div className={styles.marketList}>
-              {visibleBoards.map((board) => (
-                <button
-                  className={`${styles.marketRow} ${selected?.id === board.id ? styles.selected : ''}`}
-                  key={board.id}
-                  type="button"
-                  aria-pressed={selected?.id === board.id}
-                  onClick={() => setSelectedId(board.id)}
-                >
-                  <span className={styles.marketName}>
-                    <strong>BTC trên ${money(board.strike)}?</strong>
-                    <small>Quyết toán {expiry(board.expiryMs)} · UTC+7</small>
-                  </span>
-                  <span className={styles.marketPrice}>
-                    <strong>${money(board.referencePrice)}</strong>
-                    <small>Giá neo thị trường</small>
-                  </span>
-                  <span className={styles.marketOdds}>
-                    <strong>Có {(board.up * 100).toFixed(1)}%</strong>
-                    <small>Không {(board.down * 100).toFixed(1)}%</small>
-                  </span>
-                </button>
-              ))}
-            </div>
-          </section>
+          <OutcomesDiscovery
+            boards={boards}
+            selectedId={selectedId || undefined}
+            onSelect={openTicket}
+            onTrade={openTicket}
+            onPositions={() => positionsRef.current?.focus()}
+            onRefresh={refresh}
+            refreshing={refreshing}
+          />
 
           {selected && (
-            <section className={styles.tradePanel} aria-labelledby="predict-ticket-heading">
-              <div className={styles.panelHeading}>
+            <dialog
+              ref={ticketRef}
+              className={`${styles.ticketDialog} ${styles.tradePanel}`}
+              aria-labelledby="predict-ticket-heading"
+              onClose={() => setTicket(undefined)}
+              onCancel={(event) => {
+                if (busy) event.preventDefault();
+              }}
+            >
+              <div className={styles.ticketHeading}>
                 <div>
                   <h3 id="predict-ticket-heading">Phiếu dự đoán</h3>
                   <p>
-                    BTC trên ${money(selected.strike)}? · Quyết toán {expiry(selected.expiryMs)} ·
-                    UTC+7
+                    {selected.underlying ?? 'BTC'} trên ${money(selected.strike)}? · Quyết toán{' '}
+                    {expiry(selected.expiryMs)} · UTC+7
                   </p>
+                  <small className={selectedIsOpen ? styles.live : styles.count}>
+                    {selectedIsOpen ? 'Đang nhận lệnh qua hàng đợi' : 'Đã ngừng nhận lệnh'}
+                  </small>
                 </div>
-                <span className={selectedIsOpen ? styles.live : styles.count}>
-                  {selectedIsOpen ? 'Đang nhận lệnh' : 'Đã ngừng nhận lệnh'}
-                </span>
+                <button
+                  className={styles.ticketClose}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => ticketRef.current?.close()}
+                >
+                  Đóng
+                </button>
               </div>
 
-              <p className={styles.note}>
-                Có thắng khi giá BTC theo Pyth lúc quyết toán cao hơn mốc trên. Không thắng khi giá
-                bằng hoặc thấp hơn. Mỗi hợp đồng thuộc phía thắng trả 1 DUSDC.
-              </p>
+              <details ref={detailsRef} className={styles.ticketRules}>
+                <summary>Chi tiết thị trường và quy tắc quyết toán</summary>
+                <p>
+                  Có thắng nếu giá {selected.underlying ?? 'BTC'} do oracle ghi nhận khi quyết toán
+                  cao hơn ${money(selected.strike)}. Không thắng nếu giá bằng hoặc thấp hơn. Mỗi hợp
+                  đồng thắng nhận 1 DUSDC.
+                </p>
+                <p>Quyết toán {expiry(selected.expiryMs)} · UTC+7</p>
+                <a
+                  href={`https://suiscan.xyz/testnet/object/${selected.id}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Xem thị trường trên Sui Explorer
+                </a>
+              </details>
 
               <div className={styles.sideButtons} aria-label="Hành động giao dịch">
                 <button
@@ -1023,12 +1050,33 @@ export function PredictLive({ description }: { description?: string }) {
                 <small className={styles.note}>Giá tham chiếu mỗi hợp đồng, chưa gồm phí.</small>
               )}
 
+              {connectedToTestnet && hasAccount && (
+                <label className={styles.ticketSlippage}>
+                  Trượt giá tối đa
+                  <select
+                    value={slippageCents}
+                    disabled={busy}
+                    onChange={(event) => {
+                      setSlippageCents(Number(event.target.value));
+                      setPlan(undefined);
+                      setSellReview(undefined);
+                    }}
+                  >
+                    {[1, 3, 5, 10].map((cents) => (
+                      <option key={cents} value={cents}>
+                        {cents}¢/hợp đồng
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
               <div className={styles.accountBox}>
                 <div>
                   <strong>Tài khoản Predict</strong>
                   <span>
                     {!connectedToTestnet
-                      ? 'Kết nối ví Sui Testnet ở thanh trên để xem số dư và giao dịch.'
+                      ? 'Kết nối ví Sui Testnet để xem số dư và giao dịch.'
                       : accountBalance === undefined
                         ? 'Đang đọc tài khoản…'
                         : accountBalance === null
@@ -1036,6 +1084,7 @@ export function PredictLive({ description }: { description?: string }) {
                           : `${money(accountBalance)} DUSDC khả dụng · ${positions.length} vị thế mở`}
                   </span>
                 </div>
+                {!account && <WalletControlLoader />}
                 {connectedToTestnet && hasAccount && (
                   <small>
                     Ví: {walletBalance === undefined ? '—' : `${money(walletBalance)} DUSDC`}
@@ -1045,75 +1094,81 @@ export function PredictLive({ description }: { description?: string }) {
 
               {connectedToTestnet && (
                 <>
-                  <form
-                    className={styles.depositForm}
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      void deposit();
-                    }}
-                  >
-                    <label htmlFor="predict-deposit">
-                      {hasAccount ? 'Nạp DUSDC vào Predict' : 'Nạp DUSDC và tạo tài khoản'}
-                    </label>
-                    <div className={styles.inputRow}>
-                      <input
-                        id="predict-deposit"
-                        inputMode="decimal"
-                        autoComplete="off"
-                        value={depositAmount}
-                        onChange={(event) => {
-                          setFundingReview(undefined);
-                          setDepositAmount(event.target.value);
-                        }}
-                        placeholder="0.00"
-                      />
-                      <span>DUSDC</span>
-                      <button
-                        disabled={
-                          !parsedDeposit || busy || walletBalance === undefined || !!fundingPending
-                        }
-                      >
-                        {busy
-                          ? 'Đang mô phỏng…'
-                          : hasAccount
-                            ? 'Xem lại nạp DUSDC'
-                            : 'Xem lại tạo tài khoản và nạp'}
-                      </button>
-                    </div>
-                    <small>
-                      Ví đang có{' '}
-                      {walletBalance === undefined ? '—' : `${money(walletBalance)} DUSDC`}
-                    </small>
-                  </form>
-
-                  {hasAccount && accountBalance !== null && (
+                  <details className={styles.ticketRules} open={!hasAccount}>
+                    <summary>Nạp hoặc rút DUSDC</summary>
                     <form
                       className={styles.depositForm}
                       onSubmit={(event) => {
                         event.preventDefault();
-                        void withdraw();
+                        void deposit();
                       }}
                     >
-                      <label htmlFor="predict-withdraw">Rút DUSDC về ví</label>
+                      <label htmlFor="predict-deposit">
+                        {hasAccount ? 'Nạp DUSDC vào Predict' : 'Nạp DUSDC và tạo tài khoản'}
+                      </label>
                       <div className={styles.inputRow}>
                         <input
-                          id="predict-withdraw"
+                          id="predict-deposit"
                           inputMode="decimal"
                           autoComplete="off"
-                          value={withdrawAmount}
+                          value={depositAmount}
                           onChange={(event) => {
                             setFundingReview(undefined);
-                            setWithdrawAmount(event.target.value);
+                            setDepositAmount(event.target.value);
                           }}
                           placeholder="0.00"
                         />
                         <span>DUSDC</span>
-                        <button disabled={!parsedWithdraw || busy || !!fundingPending}>
-                          {busy ? 'Đang mô phỏng…' : 'Xem lại rút DUSDC'}
+                        <button
+                          disabled={
+                            !parsedDeposit ||
+                            busy ||
+                            walletBalance === undefined ||
+                            !!fundingPending
+                          }
+                        >
+                          {busy
+                            ? 'Đang mô phỏng…'
+                            : hasAccount
+                              ? 'Xem lại nạp DUSDC'
+                              : 'Xem lại tạo tài khoản và nạp'}
                         </button>
                       </div>
+                      <small>
+                        Ví đang có{' '}
+                        {walletBalance === undefined ? '—' : `${money(walletBalance)} DUSDC`}
+                      </small>
                     </form>
-                  )}
+
+                    {hasAccount && accountBalance !== null && (
+                      <form
+                        className={styles.depositForm}
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          void withdraw();
+                        }}
+                      >
+                        <label htmlFor="predict-withdraw">Rút DUSDC về ví</label>
+                        <div className={styles.inputRow}>
+                          <input
+                            id="predict-withdraw"
+                            inputMode="decimal"
+                            autoComplete="off"
+                            value={withdrawAmount}
+                            onChange={(event) => {
+                              setFundingReview(undefined);
+                              setWithdrawAmount(event.target.value);
+                            }}
+                            placeholder="0.00"
+                          />
+                          <span>DUSDC</span>
+                          <button disabled={!parsedWithdraw || busy || !!fundingPending}>
+                            {busy ? 'Đang mô phỏng…' : 'Xem lại rút DUSDC'}
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </details>
 
                   {hasAccount && actionMode === 'buy' && (
                     <form
@@ -1158,6 +1213,12 @@ export function PredictLive({ description }: { description?: string }) {
                         />
                         <span>{purchaseMode === 'quantity' ? 'Hợp đồng' : 'DUSDC'}</span>
                       </div>
+                      {purchaseMode === 'quantity' && parsedSpend !== null && (
+                        <p className={styles.ticketPayout}>
+                          <span>Khoản trả nếu {side === 'up' ? 'Có' : 'Không'} thắng</span>
+                          <strong>{money(parsedSpend)} DUSDC</strong>
+                        </p>
+                      )}
                       <button
                         className={styles.primary}
                         disabled={!parsedSpend || !selectedIsOpen || busy}
@@ -1426,11 +1487,18 @@ export function PredictLive({ description }: { description?: string }) {
                   </button>
                 </section>
               )}
-            </section>
+
+              {feedback}
+            </dialog>
           )}
 
           {connectedToTestnet && (
-            <section className={styles.positionsPanel} aria-labelledby="predict-positions-heading">
+            <section
+              ref={positionsRef}
+              tabIndex={-1}
+              className={styles.positionsPanel}
+              aria-labelledby="predict-positions-heading"
+            >
               <div className={styles.panelHeading}>
                 <div>
                   <h3 id="predict-positions-heading">Vị thế và lệnh của ví</h3>
@@ -1469,7 +1537,10 @@ export function PredictLive({ description }: { description?: string }) {
                     return (
                       <article className={styles.queueRow} key={row.saved.recordId}>
                         <div className={styles.queueMarket}>
-                          <strong>BTC · {row.saved.side === 'up' ? 'Có' : 'Không'}</strong>
+                          <strong>
+                            {row.saved.underlying ?? 'BTC'} ·{' '}
+                            {row.saved.side === 'up' ? 'Có' : 'Không'}
+                          </strong>
                           <small>
                             {expiry(BigInt(row.saved.expiryMs))} · {shortId(row.saved.marketId)}
                           </small>
@@ -1489,7 +1560,9 @@ export function PredictLive({ description }: { description?: string }) {
                             {settled ? 'Settled' : expired || row.settled ? 'Settling' : row.status}
                           </strong>
                           {settled && row.settlementPrice !== null && (
-                            <small>BTC $ {money(row.settlementPrice)}</small>
+                            <small>
+                              {row.saved.underlying ?? 'BTC'} $ {money(row.settlementPrice)}
+                            </small>
                           )}
                           {settled && row.payout !== undefined && (
                             <small>Đã trả {money(row.payout)} DUSDC</small>
@@ -1503,10 +1576,7 @@ export function PredictLive({ description }: { description?: string }) {
                           boards.some((board) => board.id === row.saved.marketId) && (
                             <button
                               type="button"
-                              onClick={() => {
-                                setSelectedId(row.saved.marketId);
-                                setActionMode('sell');
-                              }}
+                              onClick={() => openTicket(row.saved.marketId, row.saved.side, 'sell')}
                             >
                               Bán vị thế
                             </button>
@@ -1523,24 +1593,17 @@ export function PredictLive({ description }: { description?: string }) {
               </p>
             </section>
           )}
+          {!connectedToTestnet && (
+            <section ref={positionsRef} tabIndex={-1} className={styles.positionsPanel}>
+              <h3>Vị thế của tôi</h3>
+              <p>Kết nối ví Sui Testnet để xem lệnh và vị thế.</p>
+              {!account && <WalletControlLoader />}
+            </section>
+          )}
         </div>
       )}
 
-      {notice && (
-        <p className={styles.success} role="status">
-          {notice}{' '}
-          {digest && (
-            <a href={`https://suiscan.xyz/testnet/tx/${digest}`} target="_blank" rel="noreferrer">
-              Xem giao dịch {shortId(digest)}
-            </a>
-          )}
-        </p>
-      )}
-      {actionError && (
-        <p className={styles.alert} role="alert">
-          {actionError}
-        </p>
-      )}
+      {!ticket && feedback}
       <p className={styles.disclosure}>
         Predict là thị trường quyền chọn nhị phân có thời hạn, không phải giao dịch spot. Kết quả
         phụ thuộc giá oracle và điều kiện quyết toán của hợp đồng. DUSDC/SUI trên Testnet không có

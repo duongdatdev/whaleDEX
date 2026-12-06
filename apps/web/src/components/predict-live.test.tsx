@@ -1,5 +1,5 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => {
   const transaction = (kind: string) => ({ kind, setSender: vi.fn() });
@@ -100,6 +100,29 @@ vi.mock('../lib/predict-live', () => ({
 
 import { PredictLive } from './predict-live';
 
+beforeAll(() => {
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.open = true;
+      },
+    },
+    close: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.open = false;
+        this.dispatchEvent(new Event('close'));
+      },
+    },
+  });
+});
+
+afterAll(() => {
+  Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
+  Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
+});
+
 beforeEach(() => {
   window.localStorage.clear();
   mocks.account = { address: '0xwallet', chains: ['sui:testnet'] };
@@ -153,11 +176,23 @@ beforeEach(() => {
 
 afterEach(() => cleanup());
 
+async function openTicket() {
+  const [market] = await screen.findAllByRole('button', { name: /(?:chi tiết.*)?BTC trên/i });
+  fireEvent.click(market!);
+  return screen.findByRole('dialog', { name: 'Phiếu dự đoán' });
+}
+
+async function openFunding() {
+  await openTicket();
+  const funding = screen.getByText('Nạp hoặc rút DUSDC');
+  if (!funding.closest('details')?.open) fireEvent.click(funding);
+}
+
 describe('PredictLive', () => {
   it('reviews and submits a live queued order through the connected wallet', async () => {
     render(<PredictLive description="Live Testnet data" />);
 
-    await screen.findByRole('heading', { name: 'Phiếu dự đoán' });
+    await openTicket();
     fireEvent.change(screen.getByLabelText('Số lượng hợp đồng'), { target: { value: '10' } });
     fireEvent.click(screen.getByRole('button', { name: 'Xem lại lệnh' }));
     await screen.findByRole('heading', { name: 'Xem lại lệnh Có' });
@@ -189,8 +224,11 @@ describe('PredictLive', () => {
     fireEvent.change(await screen.findByRole('searchbox', { name: 'Tìm thị trường' }), {
       target: { value: '51250' },
     });
-    expect(screen.getAllByRole('button', { name: /BTC trên/ })).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: /BTC trên/ }));
+    expect(
+      screen.getAllByRole('button', { name: /(?:chi tiết.*)?BTC trên/i }).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /BTC trên.*50\.000/i })).not.toBeInTheDocument();
+    await openTicket();
     fireEvent.click(screen.getByRole('button', { name: 'Không 40.00¢' }));
     fireEvent.click(screen.getByRole('button', { name: 'Ngân sách' }));
     fireEvent.change(screen.getByLabelText('Ngân sách tối đa'), { target: { value: '5' } });
@@ -203,12 +241,51 @@ describe('PredictLive', () => {
     );
   });
 
+  it('opens an ETH quick ticket with the selected side and passes that asset to the quote', async () => {
+    const ethBoard = {
+      ...mocks.board,
+      id: '0xeth',
+      underlying: 'ETH',
+      strike: 1500,
+      referencePrice: 1500,
+    };
+    mocks.boards = [mocks.board, ethBoard];
+    render(<PredictLive />);
+    fireEvent.click(await screen.findByRole('button', { name: 'ETH' }));
+    const featured = screen.getByRole('region', { name: 'Thị trường nổi bật' });
+    fireEvent.click(within(featured).getByRole('button', { name: /^Không/ }));
+
+    const ticket = await screen.findByRole('dialog', { name: 'Phiếu dự đoán' });
+    expect(within(ticket).getByRole('button', { name: 'Không 40.00¢' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    fireEvent.change(within(ticket).getByLabelText('Số lượng hợp đồng'), {
+      target: { value: '10' },
+    });
+    fireEvent.click(within(ticket).getByRole('button', { name: 'Xem lại lệnh' }));
+    await screen.findByRole('heading', { name: 'Xem lại lệnh Không' });
+    expect(mocks.predictClient.read.planMint).toHaveBeenCalledWith(
+      '0xwallet',
+      expect.objectContaining({
+        underlying: 'ETH',
+        marketId: ethBoard.id,
+        strike: 1500,
+        side: 'down',
+      }),
+      { quantity: 10, slippageCents: 5 },
+    );
+    fireEvent.click(within(ticket).getByRole('button', { name: 'Đóng' }));
+    expect(screen.queryByRole('dialog', { name: 'Phiếu dự đoán' })).not.toBeInTheDocument();
+  });
+
   it('creates an account and deposits wallet DUSDC in one signed transaction', async () => {
     mocks.predictClient.read.balance.mockRejectedValue(
       Object.assign(new Error('not found'), { code: 'NOT_FOUND' }),
     );
     render(<PredictLive />);
 
+    await openFunding();
     await screen.findByText(/Chưa tạo tài khoản/);
     fireEvent.change(screen.getByLabelText('Nạp DUSDC và tạo tài khoản'), {
       target: { value: '3' },
@@ -226,7 +303,7 @@ describe('PredictLive', () => {
 
   it('withdraws Predict DUSDC to the wallet with a signed Testnet transaction', async () => {
     render(<PredictLive />);
-    await screen.findByRole('heading', { name: 'Phiếu dự đoán' });
+    await openFunding();
     fireEvent.change(screen.getByLabelText('Rút DUSDC về ví'), { target: { value: '4' } });
     fireEvent.click(screen.getByRole('button', { name: 'Xem lại rút DUSDC' }));
     expect(await screen.findByRole('heading', { name: 'Xem lại rút DUSDC' })).toBeInTheDocument();
@@ -244,7 +321,7 @@ describe('PredictLive', () => {
 
   it('does not open the wallet if the active network changed after review', async () => {
     render(<PredictLive />);
-    await screen.findByRole('heading', { name: 'Phiếu dự đoán' });
+    await openFunding();
     fireEvent.change(screen.getByLabelText('Rút DUSDC về ví'), { target: { value: '2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Xem lại rút DUSDC' }));
     await screen.findByRole('heading', { name: 'Xem lại rút DUSDC' });
@@ -257,7 +334,7 @@ describe('PredictLive', () => {
   it('keeps an uncertain submitted digest visible and blocks another funding action', async () => {
     mocks.suiClient.core.waitForTransaction.mockRejectedValue(new Error('timeout'));
     render(<PredictLive />);
-    await screen.findByRole('heading', { name: 'Phiếu dự đoán' });
+    await openFunding();
     fireEvent.change(screen.getByLabelText('Rút DUSDC về ví'), { target: { value: '2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Xem lại rút DUSDC' }));
     await screen.findByRole('heading', { name: 'Xem lại rút DUSDC' });
@@ -339,6 +416,7 @@ describe('PredictLive', () => {
       tickSizeRaw: 10_000_000n,
     });
     render(<PredictLive />);
+    await openTicket();
     fireEvent.click(await screen.findByRole('button', { name: 'Bán' }));
     await screen.findByText(/Vị thế 8/);
     fireEvent.change(screen.getByLabelText('Số lượng bán 8'), { target: { value: amount } });

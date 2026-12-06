@@ -76,7 +76,8 @@ export async function loadPredictBoards(
   for (const object of marketObjects.objects) {
     if (!('objectId' in object) || !object.json) continue;
     const propbookUnderlyingId = object.json.propbook_underlying_id;
-    if (typeof propbookUnderlyingId !== 'number' || !Number.isInteger(propbookUnderlyingId)) continue;
+    if (typeof propbookUnderlyingId !== 'number' || !Number.isInteger(propbookUnderlyingId))
+      continue;
     const underlying = underlyingByPropbookId.get(propbookUnderlyingId);
     if (underlying) underlyingByMarketId.set(object.objectId, underlying);
   }
