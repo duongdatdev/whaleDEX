@@ -23,27 +23,45 @@ describe('Predict live data helpers', () => {
     expect(isActivePredictMarket(market('closing', 39_000n), now)).toBe(false);
   });
 
-  it('loads BTC boards from the live client and skips other oracle feeds', async () => {
+  it('matches active markets to BTC and ETH by their on-chain underlying id', async () => {
     const first = market('0xfirst', 70_000n, { referencePrice: 40_000.35, admissionTickSize: 10 });
-    const unsupported = market('0xother-feed', 60_000n);
-    const second = market('0xsecond', 80_000n);
+    const unsupported = market('0xunconfigured', 60_000n);
+    const second = market('0xsecond', 80_000n, { referencePrice: 3_500, admissionTickSize: 10 });
     const read = {
       markets: vi.fn().mockResolvedValue([first, unsupported, second]),
-      market: vi.fn(async ({ marketId }: { marketId: string }) => ({
-        ...([first, unsupported, second].find(({ id }) => id === marketId) ?? first),
+      market: vi.fn(async ({ underlying, expiryMs }: { underlying: string; expiryMs: bigint }) => ({
+        ...([first, second].find(({ expiryMs: expiry }) => expiry === expiryMs) ?? first),
+        id: underlying === 'ETH' ? second.id : first.id,
         nav: 125,
       })),
-      price: vi.fn(async ({ marketId }: { marketId: string }) => {
-        if (marketId === unsupported.id) {
-          throw Object.assign(new Error('EWrongPythFeed'), { abortName: 'EWrongPythFeed' });
-        }
-        return marketId === first.id ? { up: 0.61, down: 0.39 } : { up: 0.48, down: 0.52 };
+      price: vi.fn(async ({ underlying }: { underlying: string }) => {
+        return underlying === 'BTC' ? { up: 0.61, down: 0.39 } : { up: 0.48, down: 0.52 };
       }),
     };
+    const suiClient = {
+      core: {
+        getObjects: vi.fn().mockResolvedValue({
+          objects: [
+            { objectId: first.id, json: { propbook_underlying_id: 1 } },
+            { objectId: unsupported.id, json: { propbook_underlying_id: 3 } },
+            { objectId: second.id, json: { propbook_underlying_id: 2 } },
+          ],
+        }),
+      },
+    };
+    const config = {
+      BTC: { symbol: 'BTC', propbookUnderlyingId: 1 },
+      ETH: { symbol: 'ETH', propbookUnderlyingId: 2 },
+    };
 
-    const boards = await loadPredictBoards({ read } as unknown as PredictClient, 0);
+    const boards = await loadPredictBoards(
+      { read, cfg: { underlyings: config } } as unknown as PredictClient,
+      suiClient as never,
+      0,
+    );
 
     expect(boards.map(({ id }) => id)).toEqual([first.id, second.id]);
+    expect(boards.map(({ underlying }) => underlying)).toEqual(['BTC', 'ETH']);
     expect(boards[0]).toMatchObject({
       referencePrice: 40_000.35,
       strike: 40_000,
@@ -54,6 +72,10 @@ describe('Predict live data helpers', () => {
     expect(read.price).toHaveBeenCalledWith(
       expect.objectContaining({ marketId: first.id, strike: 40_000 }),
     );
+    expect(read.price).toHaveBeenCalledWith(
+      expect.objectContaining({ underlying: 'ETH', marketId: second.id }),
+    );
+    expect(read.market).toHaveBeenCalledTimes(2);
   });
 
   it('accepts positive DUSDC amounts up to six decimals', () => {
