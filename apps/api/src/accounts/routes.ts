@@ -1,9 +1,17 @@
+import {
+  accountManagersSchema,
+  verifiedManagerSchema,
+  accountWalletSchema,
+  accountPortfolioSchema,
+  accountOrdersSchema,
+} from '@whaledex/shared';
 import { createHistoryReader, historyBounds, normalizeAccountHistory } from './history.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { normalizeSuiAddress } from '@mysten/sui/utils';
 import {
+  ManagerOwnershipError,
   readBalanceManagerPortfolio,
   readOpenOrders,
   readWalletBalances,
@@ -66,7 +74,9 @@ export function registerAccountRoutes(
         bounds: historyBounds,
         updatedAt: Date.now(),
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof ManagerOwnershipError)
+        return reply.code(403).send({ code: 'MANAGER_NOT_OWNED' });
       return reply.code(503).send({ code: 'HISTORY_SOURCE_UNAVAILABLE' });
     }
   });
@@ -81,7 +91,9 @@ export function registerAccountRoutes(
         bounds: historyBounds,
         updatedAt: Date.now(),
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof ManagerOwnershipError)
+        return reply.code(403).send({ code: 'MANAGER_NOT_OWNED' });
       return reply.code(503).send({ code: 'HISTORY_SOURCE_UNAVAILABLE' });
     }
   });
@@ -91,16 +103,20 @@ export function registerAccountRoutes(
     try {
       if (!reader.openOrders) throw new Error('Unavailable');
       const orders = await reader.openOrders(parsed.data.owner, parsed.data.manager);
-      return reply.header('Cache-Control', 'no-store').send({
-        network: 'testnet',
-        updatedAt: Date.now(),
-        orders: JSON.parse(
-          JSON.stringify(orders, (_, value) =>
-            typeof value === 'bigint' ? value.toString() : value,
+      return reply.header('Cache-Control', 'no-store').send(
+        accountOrdersSchema.parse({
+          network: 'testnet',
+          updatedAt: Date.now(),
+          orders: JSON.parse(
+            JSON.stringify(orders, (_, value) =>
+              typeof value === 'bigint' ? value.toString() : value,
+            ),
           ),
-        ),
-      });
-    } catch {
+        }),
+      );
+    } catch (error) {
+      if (error instanceof ManagerOwnershipError)
+        return reply.code(403).send({ code: 'MANAGER_NOT_OWNED' });
       return reply.code(503).send({ code: 'ACCOUNT_SOURCE_UNAVAILABLE' });
     }
   });
@@ -113,13 +129,17 @@ export function registerAccountRoutes(
       return reply
         .header('Cache-Control', 'no-store')
         .send(
-          JSON.parse(
-            JSON.stringify(snapshot, (_, value) =>
-              typeof value === 'bigint' ? value.toString() : value,
+          accountPortfolioSchema.parse(
+            JSON.parse(
+              JSON.stringify(snapshot, (_, value) =>
+                typeof value === 'bigint' ? value.toString() : value,
+              ),
             ),
           ),
         );
-    } catch {
+    } catch (error) {
+      if (error instanceof ManagerOwnershipError)
+        return reply.code(403).send({ code: 'MANAGER_NOT_OWNED' });
       return reply.code(503).send({ code: 'ACCOUNT_SOURCE_UNAVAILABLE' });
     }
   });
@@ -128,7 +148,9 @@ export function registerAccountRoutes(
     if (!parsed.success) return reply.code(400).send({ code: 'INVALID_ACCOUNT' });
     try {
       if (!reader.wallet) throw new Error('Unavailable');
-      return reply.header('Cache-Control', 'no-store').send(await reader.wallet(parsed.data.owner));
+      return reply
+        .header('Cache-Control', 'no-store')
+        .send(accountWalletSchema.parse(await reader.wallet(parsed.data.owner)));
     } catch {
       return reply.code(503).send({ code: 'ACCOUNT_SOURCE_UNAVAILABLE' });
     }
@@ -137,9 +159,12 @@ export function registerAccountRoutes(
     const parsed = z.object({ owner: address }).safeParse(request.params);
     if (!parsed.success) return reply.code(400).send({ code: 'INVALID_ACCOUNT' });
     try {
-      return reply
-        .header('Cache-Control', 'no-store')
-        .send({ network: 'testnet', managers: await reader.managers(parsed.data.owner) });
+      return reply.header('Cache-Control', 'no-store').send(
+        accountManagersSchema.parse({
+          network: 'testnet',
+          managers: await reader.managers(parsed.data.owner),
+        }),
+      );
     } catch {
       return reply.code(503).send({ code: 'ACCOUNT_SOURCE_UNAVAILABLE' });
     }
@@ -150,8 +175,12 @@ export function registerAccountRoutes(
     try {
       return reply
         .header('Cache-Control', 'no-store')
-        .send(await reader.verify(parsed.data.owner, parsed.data.manager));
-    } catch {
+        .send(
+          verifiedManagerSchema.parse(await reader.verify(parsed.data.owner, parsed.data.manager)),
+        );
+    } catch (error) {
+      if (error instanceof ManagerOwnershipError)
+        return reply.code(403).send({ code: 'MANAGER_NOT_OWNED' });
       return reply.code(503).send({ code: 'MANAGER_UNVERIFIED' });
     }
   });

@@ -10,6 +10,7 @@ import type { SuiClientTypes } from '@mysten/sui/client';
 import type { SuiGrpcClient } from '@mysten/sui/grpc';
 import { Transaction } from '@mysten/sui/transactions';
 import { isValidSuiAddress, normalizeSuiAddress, normalizeStructTag } from '@mysten/sui/utils';
+export class ManagerOwnershipError extends Error {}
 const MANAGER_KEY = 'WHALEDEX_ACCOUNT';
 export type VerifiedBalanceManager = {
   id: string;
@@ -82,7 +83,8 @@ async function verifyBalanceManagerWithPackage(
     include: { commandResults: true },
   });
   const actualOwner = normalizeSuiAddress(bcs.Address.parse(firstReturnValue(result)));
-  if (actualOwner !== owner) throw new Error('BalanceManager không thuộc ví hiện tại.');
+  if (actualOwner !== owner)
+    throw new ManagerOwnershipError('BalanceManager không thuộc ví hiện tại.');
 
   return { id, owner, network: 'testnet', packageOriginalId };
 }
@@ -138,6 +140,7 @@ const MARKET = {
 };
 type BalanceManagerCoinKey = (typeof accountCoins)[number];
 type BalanceManagerPortfolioSnapshot = {
+  exists: boolean;
   owner: string;
   managerId: string;
   updatedAt: number;
@@ -159,22 +162,25 @@ export async function readBalanceManagerPortfolio(
       balanceManagers: { [MANAGER_KEY]: { address: manager.id } },
     }),
   ).deepbook;
+  const exists = await managerClient.accountExists(MARKET.key, MANAGER_KEY);
   const transaction = new Transaction();
   transaction.setSender(account);
   const coinKeys: BalanceManagerCoinKey[] = ['SUI', 'DBUSDC', 'DEEP'];
   for (const coinKey of coinKeys) {
     managerClient.balanceManager.checkManagerBalance(MANAGER_KEY, coinKey)(transaction);
   }
-  transaction.moveCall({
-    target: `${testnetPackageIds.DEEPBOOK_PACKAGE_ID}::pool::locked_balance`,
-    typeArguments: [MARKET.base.type, MARKET.quote.type],
-    arguments: [transaction.object(MARKET.pool), transaction.object(manager.id)],
-  });
-  transaction.moveCall({
-    target: `${testnetPackageIds.DEEPBOOK_PACKAGE_ID}::pool::account`,
-    typeArguments: [MARKET.base.type, MARKET.quote.type],
-    arguments: [transaction.object(MARKET.pool), transaction.object(manager.id)],
-  });
+  if (exists) {
+    transaction.moveCall({
+      target: `${testnetPackageIds.DEEPBOOK_PACKAGE_ID}::pool::locked_balance`,
+      typeArguments: [MARKET.base.type, MARKET.quote.type],
+      arguments: [transaction.object(MARKET.pool), transaction.object(manager.id)],
+    });
+    transaction.moveCall({
+      target: `${testnetPackageIds.DEEPBOOK_PACKAGE_ID}::pool::account`,
+      typeArguments: [MARKET.base.type, MARKET.quote.type],
+      arguments: [transaction.object(MARKET.pool), transaction.object(manager.id)],
+    });
+  }
 
   const result = await client.core.simulateTransaction({
     transaction,
@@ -184,7 +190,7 @@ export async function readBalanceManagerPortfolio(
     throw new Error('Không đọc được số dư tài khoản giao dịch trên Testnet.');
   }
   const commands = result.commandResults;
-  if (!commands || commands.length < 5) {
+  if (!commands || commands.length < (exists ? 5 : 3)) {
     throw new Error('DeepBook không trả đủ dữ liệu số dư tài khoản giao dịch.');
   }
   const readU64 = (commandIndex: number, returnIndex = 0) => {
@@ -193,12 +199,15 @@ export async function readBalanceManagerPortfolio(
     return BigInt(bcs.U64.parse(bytes));
   };
   const accountBytes = commands[4]?.returnValues?.[0]?.bcs;
-  if (!accountBytes) throw new Error('DeepBook không trả dữ liệu quyết toán hợp lệ.');
-  const settled = Account.parse(accountBytes).settled_balances;
+  if (exists && !accountBytes) throw new Error('DeepBook không trả dữ liệu quyết toán hợp lệ.');
+  const settled = accountBytes
+    ? Account.parse(accountBytes).settled_balances
+    : { base: '0', quote: '0', deep: '0' };
 
   return {
     owner: account,
     managerId: manager.id,
+    exists,
     updatedAt: Date.now(),
     available: {
       SUI: readU64(0),
@@ -206,9 +215,9 @@ export async function readBalanceManagerPortfolio(
       DEEP: readU64(2),
     },
     locked: {
-      SUI: readU64(3, 0),
-      DBUSDC: readU64(3, 1),
-      DEEP: readU64(3, 2),
+      SUI: exists ? readU64(3, 0) : 0n,
+      DBUSDC: exists ? readU64(3, 1) : 0n,
+      DEEP: exists ? readU64(3, 2) : 0n,
     },
     settled: {
       SUI: BigInt(settled.base),
