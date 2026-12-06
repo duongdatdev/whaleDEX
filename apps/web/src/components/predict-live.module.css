@@ -78,6 +78,123 @@
   gap: 14px;
 }
 
+.positionsPanel {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: clamp(12px, 1.8vw, 20px);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.filterTabs {
+  display: flex;
+  gap: 4px;
+  margin: 12px 0;
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  background: var(--color-background);
+}
+
+.filterTabs button,
+.sideButtons button {
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.filterTabs button {
+  min-width: 100px;
+  padding: 8px 14px;
+}
+
+.filterTabs button[aria-pressed='true'],
+.sideButtons button[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  background: var(--color-surface-raised);
+  color: var(--color-primary);
+}
+
+.filterTabs button:focus-visible,
+.sideButtons button:focus-visible,
+.positionsPanel button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.queueList {
+  display: grid;
+}
+
+.queueRow {
+  display: grid;
+  grid-template-columns: minmax(145px, 1fr) minmax(140px, 1fr) minmax(170px, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 70px;
+  padding: 10px 8px;
+  border-top: 1px solid var(--color-border);
+}
+
+.queueMarket,
+.queueDetail,
+.queueStatus,
+.sellPosition > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.queueMarket strong,
+.queueDetail strong,
+.queueStatus strong,
+.sellPosition strong {
+  font: 500 13px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.queueMarket small,
+.queueDetail small,
+.queueStatus small,
+.sellPosition small {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.queueStatus strong {
+  color: var(--color-primary);
+}
+
+.queueRow button {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.queueEmpty {
+  margin: 0;
+  padding: 20px 8px;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+}
+
+.sellPosition {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--color-border);
+}
+
 .marketPanel,
 .tradePanel {
   min-width: 0;
@@ -418,6 +535,10 @@
   .layout {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .positionsPanel {
+    grid-column: auto;
+  }
 }
 
 @media (max-width: 520px) {
@@ -460,5 +581,22 @@
   .inputRow button {
     max-width: none;
     margin-left: auto;
+  }
+
+  .filterTabs button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+
+  .queueRow {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .queueRow button {
+    grid-column: 1 / -1;
+    width: 100%;
   }
 }

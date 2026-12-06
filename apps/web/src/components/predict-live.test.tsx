@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => {
       balance: vi.fn(),
       positions: vi.fn(),
       planMint: vi.fn(),
+      planSell: vi.fn(),
       order: vi.fn(),
       settlement: vi.fn(),
     },
@@ -39,7 +40,7 @@ const mocks = vi.hoisted(() => {
       withdraw: vi.fn(async () => transaction('withdraw-transaction')),
       enqueuePlan: vi.fn(async () => ({ transaction: { kind: 'queued-transaction' } })),
     },
-    decode: { enqueue: vi.fn(() => ({ recordId: 71n })) },
+    decode: { enqueue: vi.fn(() => ({ recordId: 72n })) },
   };
   const suiClient = {
     core: {
@@ -102,6 +103,19 @@ beforeEach(() => {
   mocks.predictClient.read.balance.mockReset().mockResolvedValue(20);
   mocks.predictClient.read.positions.mockReset().mockResolvedValue([]);
   mocks.predictClient.read.planMint.mockReset().mockResolvedValue(mocks.plan);
+  mocks.predictClient.read.planSell.mockReset().mockResolvedValue({
+    accepting: true,
+    refusal: null,
+    quote: { probability: 0.6, net: 5.4, quantityClosed: 3 },
+    proceeds: 6,
+    net: 5.4,
+    minProceeds: 5.7,
+    minNet: 5.1,
+    orderFee: 0.6,
+    slippage: { cents: 5 },
+    timing: { tauMs: 1_800_000_000_000n },
+    raw: { minProceeds: 5_700_000n, minProbability: 550_000_000n, orderFee: 600_000n },
+  });
   mocks.predictClient.read.order.mockReset().mockResolvedValue({ view: { state: 'filled' } });
   mocks.predictClient.read.settlement.mockReset().mockResolvedValue({ settled: false });
   mocks.predictClient.tx.deposit.mockClear();
@@ -246,13 +260,77 @@ describe('PredictLive', () => {
       ]),
     );
     mocks.predictClient.read.order.mockResolvedValue(null);
-    mocks.predictClient.read.settlement.mockResolvedValue({ settled: true, settlementPrice: null });
+    mocks.predictClient.read.settlement.mockResolvedValue({
+      settled: true,
+      settlementPrice: null,
+      settlementPriceRaw: null,
+      tickSizeRaw: 10_000_000n,
+    });
     render(<PredictLive />);
-    expect(await screen.findByText('settled · price unavailable')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Settled' }));
+    expect(await screen.findByText('Settled', { selector: 'strong' })).toBeInTheDocument();
+    expect(screen.getByText('Không có snapshot orderId để xác minh payout.')).toBeInTheDocument();
     expect(mocks.predictClient.read.order).toHaveBeenCalledWith(
       expect.objectContaining({ marketId: mocks.board.id, strike: 50000 }),
       71n,
     );
     expect(mocks.predictClient.read.settlement).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['partial', '3'],
+    ['full', '10'],
+  ])('reviews and queues a %s close from a verified open record', async (_kind, amount) => {
+    const held = {
+      orderId: 8n,
+      rootId: 8n,
+      openedAtMs: 1_700_000_000_000n,
+      quantityRaw: 10_000_000n,
+    };
+    const view = {
+      recordId: 71n,
+      record: {},
+      view: { state: 'filled', sellable: true, position: held },
+    };
+    window.localStorage.setItem(
+      'whaledex.predict.queue.v1:0xwallet',
+      JSON.stringify([
+        {
+          marketId: mocks.board.id,
+          expiryMs: String(mocks.board.expiryMs),
+          side: 'up',
+          strike: 50000,
+          recordId: '71',
+        },
+      ]),
+    );
+    mocks.predictClient.read.order.mockResolvedValue(view);
+    mocks.predictClient.read.settlement.mockResolvedValue({
+      settled: false,
+      settlementPrice: null,
+      settlementPriceRaw: null,
+      tickSizeRaw: 10_000_000n,
+    });
+    render(<PredictLive />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Bán' }));
+    await screen.findByText(/Vị thế 8/);
+    fireEvent.change(screen.getByLabelText('Số lượng bán 8'), { target: { value: amount } });
+    fireEvent.click(screen.getByRole('button', { name: 'Xem lại bán' }));
+    expect(await screen.findByRole('heading', { name: 'Xem lại bán Có' })).toBeInTheDocument();
+    expect(mocks.predictClient.read.planSell).toHaveBeenCalledWith(
+      '0xwallet',
+      expect.objectContaining({ marketId: mocks.board.id, side: 'up', strike: 50000 }),
+      { recordId: 71n, quantity: Number(amount), slippageCents: 5 },
+    );
+    expect(screen.getByText('5,40 DUSDC sau phí lệnh')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận và ký lệnh bán' }));
+    expect(await screen.findByText(/Lệnh bán đã được xếp hàng/)).toBeInTheDocument();
+    expect(mocks.predictClient.tx.enqueuePlan).toHaveBeenCalledOnce();
+    const stored = JSON.parse(
+      window.localStorage.getItem('whaledex.predict.queue.v1:0xwallet') ?? '[]',
+    );
+    expect(stored).toContainEqual(
+      expect.objectContaining({ kind: 'sell', rootId: '8', recordId: '72' }),
+    );
   });
 });
