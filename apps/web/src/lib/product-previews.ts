@@ -27,7 +27,7 @@ export const productPreviews = [
   {
     slug: 'explorer',
     title: 'Explorer',
-    description: 'Tra cứu các khối và giao dịch mẫu.',
+    description: 'Đọc checkpoint, tra cứu digest giao dịch và số dư ví trên Sui Testnet.',
   },
   {
     slug: 'subAccounts',
