@@ -20,3 +20,14 @@ it('awards sandbox check-in once per UTC day across restarts', async () => {
   ).toBe(225);
   await restarted.close();
 });
+
+it('keeps ledger reads read-only', async () => {
+  const store = createTestStore();
+  const app = buildApp({}, undefined, { store });
+  const session = await app.inject('/v1/demo/session');
+  const cookie = String(session.headers['set-cookie']).split(';')[0]!;
+  const sessionId = cookie.slice('whaledex_demo='.length);
+  expect((await app.inject({ url: '/v1/demo/points', headers: { cookie } })).statusCode).toBe(200);
+  expect(await store.get('demo_points', sessionId)).toBeNull();
+  await app.close();
+});

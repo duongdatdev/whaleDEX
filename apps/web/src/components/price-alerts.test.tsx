@@ -37,3 +37,24 @@ it('creates and deletes persistent alerts through the API', async () => {
   expect(await screen.findByText('Chưa có cảnh báo nào.')).toBeInTheDocument();
   expect(request.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(true);
 });
+
+it('imports the legacy browser alert list once and clears it only after success', async () => {
+  const alert = {
+    id: '47773f32-dc99-4696-a4ab-e7c385f62900',
+    direction: 'above',
+    target: 2,
+    createdAt: 1000,
+  };
+  const raw = JSON.stringify([alert]);
+  localStorage.setItem('whaledex:price-alerts:v1', raw);
+  const request = vi.fn(async (path: string, options?: RequestInit) => {
+    if (path.endsWith('/demo/session')) return Response.json({ mode: 'sandbox', persistent: true });
+    if (path.endsWith('/alerts/import')) expect(options?.method).toBe('POST');
+    return Response.json({ alerts: [alert], persistent: true });
+  });
+  vi.stubGlobal('fetch', request);
+  render(<PriceAlerts />);
+  expect(await screen.findByText('Đang theo dõi')).toBeInTheDocument();
+  expect(request.mock.calls.some(([path]) => path.endsWith('/alerts/import'))).toBe(true);
+  expect(localStorage.getItem('whaledex:price-alerts:v1')).toBeNull();
+});

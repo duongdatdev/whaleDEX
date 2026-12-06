@@ -11,7 +11,7 @@ it('persists alerts across app restarts and isolates cookie namespaces', async (
     headers: { origin: 'http://localhost:3000' },
     payload: { direction: 'above', target: 2 },
   });
-  expect(first.statusCode).toBe(200);
+  expect(first.statusCode, first.body).toBe(200);
   const cookie = String(first.headers['set-cookie']).split(';')[0];
   const id = first.json().alerts[0].id;
   await app.close();
@@ -40,4 +40,55 @@ it('persists alerts across app restarts and isolates cookie namespaces', async (
     ).json().alerts,
   ).toEqual([]);
   await restarted.close();
+});
+
+it('imports validated legacy alerts idempotently and preserves hit history', async () => {
+  const app = buildApp({}, undefined, { store: createTestStore(), now: () => 500 });
+  const session = await app.inject('/v1/demo/session');
+  const cookie = String(session.headers['set-cookie']).split(';')[0]!;
+  const headers = { cookie, origin: 'http://localhost:3000' };
+  const legacy = [
+    {
+      id: '47773f32-dc99-4696-a4ab-e7c385f62900',
+      direction: 'above',
+      target: 2,
+      createdAt: 100,
+      hit: { time: 200, price: 2.1 },
+    },
+  ];
+  const first = await app.inject({
+    method: 'POST',
+    url: '/v1/alerts/import',
+    headers,
+    payload: [...legacy, ...legacy],
+  });
+  const second = await app.inject({
+    method: 'POST',
+    url: '/v1/alerts/import',
+    headers,
+    payload: legacy,
+  });
+  expect(first.statusCode, first.body).toBe(200);
+  expect(second.json().alerts).toEqual(first.json().alerts);
+  expect(first.json().alerts).toHaveLength(1);
+  expect(first.json().alerts[0]).toMatchObject({ createdAt: 100, hit: { time: 200 } });
+  expect(
+    (
+      await app.inject({
+        method: 'POST',
+        url: '/v1/alerts/import',
+        headers,
+        payload: Array(101).fill(legacy[0]),
+      })
+    ).statusCode,
+  ).toBe(400);
+  await app.inject({ method: 'DELETE', url: '/v1/alerts/' + legacy[0]!.id, headers });
+  const replay = await app.inject({
+    method: 'POST',
+    url: '/v1/alerts/import',
+    headers,
+    payload: legacy,
+  });
+  expect(replay.json().alerts).toEqual([]);
+  await app.close();
 });

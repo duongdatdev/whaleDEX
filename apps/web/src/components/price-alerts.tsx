@@ -1,13 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { alertResponseSchema } from '@whaledex/shared';
-import { checkPriceAlerts, type PriceAlert } from '../lib/price-alerts';
+import { checkPriceAlerts, priceAlertList, type PriceAlert } from '../lib/price-alerts';
 import styles from './price-alerts.module.css';
 import { applicationRequest } from '../lib/application-client';
 
 const formatPrice = new Intl.NumberFormat('vi-VN', { maximumSignificantDigits: 15 });
+const legacyStorageKey = 'whaledex:price-alerts:v1';
 async function requestAlerts(method = 'GET', id?: string, input?: unknown) {
   const response = await applicationRequest(`alerts${id ? '/' + id : ''}`, {
     method,
@@ -58,18 +59,53 @@ export function PriceAlerts({ demo = false }: { demo?: boolean }) {
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<'all' | 'monitoring' | 'hit'>('all');
   const [lastPrice, setLastPrice] = useState<number>();
+  const requestVersion = useRef(0);
+  const loadVersion = useRef(0);
+  const mutationPending = useRef(false);
   useEffect(() => {
     if (demo) return;
     let active = true;
     async function load() {
+      if (mutationPending.current) return;
+      const requestId = ++loadVersion.current;
+      const version = requestVersion.current;
       try {
-        const next = await requestAlerts();
-        if (active) {
+        let raw: string | null = null;
+        let imported: PriceAlert[] | undefined;
+        try {
+          raw = localStorage.getItem(legacyStorageKey);
+          if (raw !== null) {
+            const parsed = priceAlertList.max(100).safeParse(JSON.parse(raw));
+            if (parsed.success) imported = parsed.data;
+          }
+        } catch {
+          raw = null;
+        }
+        let next: PriceAlert[];
+        let importFailed = false;
+        if (raw !== null && imported) {
+          try {
+            next = await requestAlerts('POST', 'import', imported);
+            try {
+              if (localStorage.getItem(legacyStorageKey) === raw)
+                localStorage.removeItem(legacyStorageKey);
+            } catch {
+              // A failed local cleanup is safe to retry.
+            }
+          } catch {
+            importFailed = true;
+            next = await requestAlerts();
+          }
+        } else {
+          next = await requestAlerts();
+        }
+        if (active && requestId === loadVersion.current && version === requestVersion.current) {
           setAlerts(next);
-          setError('');
+          setError(importFailed ? 'Chưa lưu được cảnh báo cũ. Dữ liệu vẫn ở trình duyệt này.' : '');
         }
       } catch (error) {
-        if (active) setError((error as Error).message);
+        if (active && requestId === loadVersion.current && version === requestVersion.current)
+          setError((error as Error).message);
       } finally {
         if (active) setLoading(false);
       }
@@ -92,6 +128,8 @@ export function PriceAlerts({ demo = false }: { demo?: boolean }) {
       setError('Nhập ngưỡng giá lớn hơn 0.');
       return;
     }
+    requestVersion.current++;
+    mutationPending.current = true;
     setPending(true);
     try {
       if (demo)
@@ -106,10 +144,13 @@ export function PriceAlerts({ demo = false }: { demo?: boolean }) {
     } catch (error) {
       setError((error as Error).message);
     } finally {
+      mutationPending.current = false;
       setPending(false);
     }
   }
   async function remove(id: string) {
+    requestVersion.current++;
+    mutationPending.current = true;
     setPending(true);
     try {
       if (demo) setAlerts((previous) => previous.filter((alert) => alert.id !== id));
@@ -118,6 +159,7 @@ export function PriceAlerts({ demo = false }: { demo?: boolean }) {
     } catch (error) {
       setError((error as Error).message);
     } finally {
+      mutationPending.current = false;
       setPending(false);
     }
   }
