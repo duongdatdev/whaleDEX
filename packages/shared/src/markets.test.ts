@@ -22,8 +22,9 @@ it('rejects invalid or crossed books while preserving valid one-sided depth', ()
   ).toThrow();
   expect(() => marketBookSchema.parse({ ...base, bids: [], asks: [[1, -1]] })).toThrow();
 });
-it('keeps catalog restricted to the verified Testnet trading market', () => {
+it('accepts only verified Testnet market IDs in the catalog', () => {
   expect(() => marketCatalogEntrySchema.parse({ id: 'SUI_USDC', network: 'mainnet' })).toThrow();
+  expect(() => marketCatalogEntrySchema.parse({ id: 'ETH_USDC', network: 'testnet' })).toThrow();
 });
 it('validates finite OHLCV and stable fill event identity', () => {
   expect(() => parseSpotCandles({ candles: [[1000, 2, 1, 1, 2, 4]] })).toThrow();

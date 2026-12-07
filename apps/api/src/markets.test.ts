@@ -74,6 +74,45 @@ it('keeps one-sided books available and distinguishes stale source checkpoints',
   }
 });
 
+it('reads order book data from the requested verified market', async () => {
+  const book = vi.fn(async (market: 'SUI_DBUSDC' | 'DEEP_SUI' = 'SUI_DBUSDC') => ({
+    book: { bid_prices: [2], bid_quantities: [3], ask_prices: [], ask_quantities: [] },
+    checkpoint: '43',
+    sourceUpdatedAt: market === 'DEEP_SUI' ? 2000 : 1000,
+  }));
+  const app = Fastify();
+  registerMarketRoutes(app, {
+    reader: { catalog: async () => { throw new Error('unused'); }, book },
+    now: () => 2010,
+  });
+  try {
+    const result = await app.inject('/v1/markets/DEEP_SUI/book');
+    expect(book).toHaveBeenCalledWith('DEEP_SUI');
+    expect(result.json()).toMatchObject({
+      market: 'DEEP_SUI',
+      status: 'live',
+      data: { bids: [[2, 3]], asks: [] },
+    });
+  } finally {
+    await app.close();
+  }
+});
+
+it('uses the requested market path for indexed candle history', async () => {
+  const read = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(new Response(JSON.stringify({ candles: [[1000, 1, 2, 1, 2, 4]] })));
+  const app = Fastify();
+  registerMarketRoutes(app, { fetch: read, now: () => 1000010 });
+  try {
+    const result = await app.inject('/v1/markets/DEEP_SUI/candles?interval=1m');
+    expect(String(read.mock.calls[0]?.[0])).toContain('/ohclv/DEEP_SUI');
+    expect(result.json()).toMatchObject({ market: 'DEEP_SUI', data: [{ close: 2 }] });
+  } finally {
+    await app.close();
+  }
+});
+
 it('bounds candle windows before querying and treats a successful empty series as empty', async () => {
   const read = vi
     .fn<typeof fetch>()
