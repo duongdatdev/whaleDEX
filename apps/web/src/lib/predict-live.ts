@@ -7,11 +7,13 @@ import {
 import type { ClientWithCoreApi } from '@mysten/sui/client';
 
 export const PREDICT_NETWORK = 'testnet' as const;
-export const PREDICT_UNDERLYING = 'BTC';
 export const MIN_MARKET_LIFETIME_MS = 30_000;
+
+export type PredictUnderlying = 'BTC' | 'ETH';
 
 export type PredictBoard = {
   id: string;
+  underlying?: PredictUnderlying;
   expiryMs: bigint;
   tickSize: number;
   admissionTickSize: number;
@@ -23,6 +25,8 @@ export type PredictBoard = {
   mintPaused: boolean;
 };
 
+type ResolvedPredictBoard = PredictBoard & { underlying: PredictUnderlying };
+
 export function createPredictClient(client: ClientWithCoreApi) {
   const deployment = getDeployment(PREDICT_NETWORK);
   if (deployment.deployment !== 'deepbook-predict-testnet') {
@@ -33,25 +37,50 @@ export function createPredictClient(client: ClientWithCoreApi) {
 
 export async function loadPredictBoards(
   client: PredictClient,
+  suiClient: ClientWithCoreApi,
   now = Date.now(),
 ): Promise<PredictBoard[]> {
   const markets = await client.read.markets();
   const eligible = markets.filter((market) => isActivePredictMarket(market, now));
+  if (eligible.length === 0) return [];
+
+  const marketObjects = await suiClient.core.getObjects({
+    objectIds: eligible.map(({ id }) => id),
+    include: { json: true },
+  });
+  const underlyingByPropbookId = new Map<number, PredictUnderlying>();
+  for (const symbol of ['BTC', 'ETH'] as const) {
+    const underlying = client.cfg.underlyings[symbol];
+    if (underlying?.symbol === symbol) {
+      underlyingByPropbookId.set(underlying.propbookUnderlyingId, symbol);
+    }
+  }
+  const underlyingByMarketId = new Map<string, PredictUnderlying>();
+  for (const object of marketObjects.objects) {
+    if (!('objectId' in object) || !object.json) continue;
+    const propbookUnderlyingId = object.json.propbook_underlying_id;
+    if (typeof propbookUnderlyingId !== 'number' || !Number.isInteger(propbookUnderlyingId)) continue;
+    const underlying = underlyingByPropbookId.get(propbookUnderlyingId);
+    if (underlying) underlyingByMarketId.set(object.objectId, underlying);
+  }
 
   const boards = await Promise.all(
     eligible.map(async (market) => {
+      const underlying = underlyingByMarketId.get(market.id);
+      if (!underlying) return null;
       const coordinates = {
-        underlying: PREDICT_UNDERLYING,
+        underlying,
         expiryMs: market.expiryMs,
         marketId: market.id,
       };
       try {
-        const summary = await client.read.market(coordinates);
+        const summary = await client.read.market({ underlying, expiryMs: market.expiryMs });
         if (!summary || summary.id !== market.id || summary.referencePrice === null) return null;
         const strike = snapStrike(summary.referencePrice, summary.admissionTickSize);
         const odds = await client.read.price({ ...coordinates, strike });
         return {
           id: summary.id,
+          underlying,
           expiryMs: summary.expiryMs,
           tickSize: summary.tickSize,
           admissionTickSize: summary.admissionTickSize,
@@ -79,7 +108,7 @@ export async function loadPredictBoards(
   );
 
   return boards
-    .filter((board): board is PredictBoard => board !== null)
+    .filter((board): board is ResolvedPredictBoard => board !== null)
     .sort((a, b) => (a.expiryMs < b.expiryMs ? -1 : a.expiryMs > b.expiryMs ? 1 : 0));
 }
 
