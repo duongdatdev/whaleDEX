@@ -14,10 +14,11 @@ import {
   marketTradesResponseSchema,
   marketCatalogResponseSchema,
   marketBookResponseSchema,
+  marketIdSchema,
 } from '@whaledex/shared';
 
 export const INDEXER = 'https://deepbook-indexer.testnet.mystenlabs.com';
-export const MARKET_ID = 'SUI_DBUSDC';
+const MARKET_IDS = ['SUI_DBUSDC', 'DEEP_SUI'] as const;
 const candleQuery = z
   .object({
     interval: z.enum(spotIntervals).default('1m'),
@@ -54,26 +55,26 @@ export function registerMarketRoutes(app: FastifyInstance, dependencies: MarketD
     '/v1/markets/:market/reference',
     async (request, reply) => {
       reply.header('Cache-Control', 'no-store');
-      if (request.params.market !== MARKET_ID)
-        return reply.code(404).send({ error: 'UNKNOWN_MARKET' });
-      const result = await reference();
+      const market = marketIdSchema.safeParse(request.params.market);
+      if (!market.success) return reply.code(404).send({ error: 'UNKNOWN_MARKET' });
+      const result = await reference(market.data);
       return reply.code(result.status === 'unavailable' ? 503 : 200).send(result);
     },
   );
   app.get<{ Params: { market: string } }>('/v1/markets/:market/book', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
-    if (request.params.market !== MARKET_ID)
-      return reply.code(404).send({ error: 'UNKNOWN_MARKET' });
+    const market = marketIdSchema.safeParse(request.params.market);
+    if (!market.success) return reply.code(404).send({ error: 'UNKNOWN_MARKET' });
     const fetchedAt = now();
     try {
-      const { book, checkpoint, sourceUpdatedAt } = await reader.book();
+      const { book, checkpoint, sourceUpdatedAt } = await reader.book(market.data);
       const levels = (prices: number[], quantities: number[]) => {
         if (prices.length !== quantities.length) throw new Error('INVALID_BOOK');
         return prices.map((price, index) => [price, quantities[index]]);
       };
       return marketBookResponseSchema.parse({
         network: 'testnet',
-        market: MARKET_ID,
+        market: market.data,
         source: 'deepbook-rpc',
         fetchedAt,
         sourceUpdatedAt,
@@ -93,7 +94,7 @@ export function registerMarketRoutes(app: FastifyInstance, dependencies: MarketD
     } catch {
       return reply.code(503).send({
         network: 'testnet',
-        market: MARKET_ID,
+        market: market.data,
         source: 'deepbook-rpc',
         fetchedAt,
         sourceUpdatedAt: null,
@@ -110,7 +111,7 @@ export function registerMarketRoutes(app: FastifyInstance, dependencies: MarketD
         network: 'testnet',
         status: 'verified',
         fetchedAt,
-        markets: [await reader.catalog()],
+        markets: await Promise.all(MARKET_IDS.map((id) => reader.catalog(id))),
       });
     } catch {
       return reply
@@ -123,8 +124,8 @@ export function registerMarketRoutes(app: FastifyInstance, dependencies: MarketD
       `/v1/markets/:market/${resource}`,
       async (request, reply) => {
         reply.header('Cache-Control', 'no-store');
-        if (request.params.market !== MARKET_ID)
-          return reply.code(404).send({ error: 'UNKNOWN_MARKET' });
+        const market = marketIdSchema.safeParse(request.params.market);
+        if (!market.success) return reply.code(404).send({ error: 'UNKNOWN_MARKET' });
         const interval = request.query.interval ?? '1m';
         if (!spotIntervals.includes(interval as (typeof spotIntervals)[number]))
           return reply.code(400).send({ error: 'INVALID_INTERVAL' });
@@ -139,7 +140,11 @@ export function registerMarketRoutes(app: FastifyInstance, dependencies: MarketD
         if (tradeBounds?.since !== undefined && tradeBounds.since > fetchedAt)
           return reply.code(400).send({ error: 'INVALID_TRADE_RANGE' });
         if (resource === 'trades') {
-          const result = await trades({ limit: tradeBounds?.limit, since: tradeBounds?.since });
+          const result = await trades({
+            market: market.data,
+            limit: tradeBounds?.limit,
+            since: tradeBounds?.since,
+          });
           return reply.code(result.status === 'unavailable' ? 503 : 200).send(result);
         }
         if (
@@ -157,7 +162,7 @@ export function registerMarketRoutes(app: FastifyInstance, dependencies: MarketD
               ? Math.floor(tradeBounds.since / 1000)
               : Math.max(0, Math.floor(fetchedAt / 300_000) * 300 - 365 * 86_400));
           const url = new URL(
-            `/${resource === 'candles' ? 'ohclv' : 'trades'}/${MARKET_ID}`,
+            `/${resource === 'candles' ? 'ohclv' : 'trades'}/${market.data}`,
             INDEXER,
           );
           if (resource === 'candles') url.searchParams.set('interval', interval);
@@ -179,7 +184,7 @@ export function registerMarketRoutes(app: FastifyInstance, dependencies: MarketD
             resource === 'candles' ? marketCandlesResponseSchema : marketTradesResponseSchema
           ).parse({
             network: 'testnet',
-            market: MARKET_ID,
+            market: market.data,
             source: 'deepbook-indexer',
             fetchedAt,
             sourceUpdatedAt,
@@ -197,7 +202,7 @@ export function registerMarketRoutes(app: FastifyInstance, dependencies: MarketD
         } catch {
           return reply.code(503).send({
             network: 'testnet',
-            market: MARKET_ID,
+            market: market.data,
             source: 'deepbook-indexer',
             fetchedAt,
             sourceUpdatedAt: null,

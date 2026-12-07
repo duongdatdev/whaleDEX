@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { accountHistoryMarketSchema } from './accounts.js';
 
 export const spotIntervals = ['1m', '5m', '15m', '1h', '4h', '1d', '1w'] as const;
 export type SpotInterval = (typeof spotIntervals)[number];
@@ -112,7 +113,7 @@ export function parseSpotTrades(value: unknown): SpotTrade[] {
   return [...trades.values()].sort((a, b) => b.time - a.time || a.id.localeCompare(b.id));
 }
 
-export const marketIdSchema = z.literal('SUI_DBUSDC');
+export const marketIdSchema = accountHistoryMarketSchema;
 export const marketFreshnessSchema = z.object({
   network: z.literal('testnet'),
   market: marketIdSchema,
@@ -162,7 +163,7 @@ export const marketCatalogResponseSchema = z.object({
   network: z.literal('testnet'),
   status: z.enum(['verified', 'unavailable']),
   fetchedAt: z.number().int().nonnegative(),
-  markets: z.array(marketCatalogEntrySchema).max(1),
+  markets: z.array(marketCatalogEntrySchema).max(2),
 });
 
 export const marketBookSchema = z
@@ -186,8 +187,12 @@ export const marketBookResponseSchema = marketFreshnessSchema.extend({
 export const marketReferenceResponseSchema = marketFreshnessSchema.extend({
   data: z
     .object({
-      quoteSymbol: z.literal('DBUSDC'),
-      prices: z.object({ SUI: number.positive().nullable(), DBUSDC: z.literal(1), DEEP: z.null() }),
+      quoteSymbol: z.enum(['DBUSDC', 'SUI']),
+      prices: z.object({
+        SUI: z.union([number.positive(), z.literal(1), z.null()]),
+        DBUSDC: z.union([z.literal(1), z.null()]),
+        DEEP: number.positive().nullable(),
+      }),
       basis: z.literal('last-trade'),
       tradeId: z.string().min(1).nullable(),
     })
