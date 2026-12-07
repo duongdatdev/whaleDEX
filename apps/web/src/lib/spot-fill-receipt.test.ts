@@ -1,13 +1,13 @@
 import { bcs } from '@mysten/sui/bcs';
 import { describe, expect, it } from 'vitest';
-import { MARKET } from './deepbook';
+import { MARKET, MARKETS } from './deepbook';
 import { readSpotFillReceipt } from './spot-fill-receipt';
 
 const trader = `0x${'11'.repeat(32)}`;
 const maker = `0x${'22'.repeat(32)}`;
 const packageId = '0xfb28c4cbc6865bd1c897d26aecbe1f8792d1509a20ffec692c800660cbec6982';
 
-function event(pool: string, manager: string, clientId: number, quote: number) {
+function event(pool: string, manager: string, clientId: number, quote: number, base = 2000000000) {
   const fields = [
     bcs.Address.serialize(pool),
     bcs.u128().serialize(1),
@@ -20,7 +20,7 @@ function event(pool: string, manager: string, clientId: number, quote: number) {
     bcs.bool().serialize(true),
     bcs.u64().serialize(0),
     bcs.bool().serialize(true),
-    bcs.u64().serialize(2000000000),
+    bcs.u64().serialize(base),
     bcs.u64().serialize(quote),
     bcs.Address.serialize(maker),
     bcs.Address.serialize(manager),
@@ -60,5 +60,17 @@ describe('Spot fill receipts by transaction', () => {
 
   it('does not turn missing fill evidence into a zero-fill result', () => {
     expect(readSpotFillReceipt([], { manager: trader, clientOrderId: '7' })).toBeUndefined();
+  });
+
+  it('identifies DEEP/SUI fills using the selected pool and its two token decimals', () => {
+    const matches = event(MARKETS.DEEP_SUI.pool, trader, 7, 525000000, 20000000);
+    expect(readSpotFillReceipt([matches], { manager: trader, clientOrderId: '7' })).toBeUndefined();
+    expect(
+      readSpotFillReceipt([matches, event(MARKET.pool, trader, 7, 3080000)], {
+        manager: trader,
+        clientOrderId: '7',
+        market: 'DEEP_SUI',
+      }),
+    ).toEqual({ base: '20', quote: '0.525', average: '0.02625', fee: '0.015', fillCount: 1 });
   });
 });
