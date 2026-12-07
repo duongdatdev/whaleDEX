@@ -1,0 +1,323 @@
+import {
+  Account,
+  deepbook,
+  testnetPackageIds,
+  testnetCoins,
+  testnetPools,
+} from '@mysten/deepbook-v3';
+import { bcs } from '@mysten/sui/bcs';
+import type { SuiClientTypes } from '@mysten/sui/client';
+import type { SuiGrpcClient } from '@mysten/sui/grpc';
+import { Transaction } from '@mysten/sui/transactions';
+import { isValidSuiAddress, normalizeSuiAddress, normalizeStructTag } from '@mysten/sui/utils';
+export class ManagerOwnershipError extends Error {}
+const MANAGER_KEY = 'WHALEDEX_ACCOUNT';
+export type VerifiedBalanceManager = {
+  id: string;
+  owner: string;
+  network: 'testnet';
+  packageOriginalId: string;
+};
+function assertTestnet(client: SuiGrpcClient) {
+  if (client.network !== 'testnet') throw new Error('Testnet required');
+}
+function normalizeOwner(owner: string) {
+  if (!isValidSuiAddress(owner)) throw new Error('Địa chỉ ví Sui không hợp lệ.');
+  return normalizeSuiAddress(owner);
+}
+
+async function verifyTestnetPackage(client: SuiGrpcClient) {
+  assertTestnet(client);
+  const [{ response: service }, { response }] = await Promise.all([
+    client.ledgerService.getServiceInfo({}),
+    client.movePackageService.getPackage({ packageId: testnetPackageIds.DEEPBOOK_PACKAGE_ID }),
+  ]);
+  const deployed = response.package;
+  if (
+    service.chain !== 'testnet' ||
+    !deployed?.storageId ||
+    !deployed.originalId ||
+    normalizeSuiAddress(deployed.storageId) !==
+      normalizeSuiAddress(testnetPackageIds.DEEPBOOK_PACKAGE_ID)
+  ) {
+    throw new Error('DeepBook package không khớp deployment Sui Testnet trong SDK.');
+  }
+  return normalizeSuiAddress(deployed.originalId);
+}
+
+function firstReturnValue(
+  result: SuiClientTypes.SimulateTransactionResult<{ commandResults: true }>,
+) {
+  if (result.$kind === 'FailedTransaction') {
+    throw new Error('Không thể xác minh BalanceManager trên Testnet.');
+  }
+  const value = result.commandResults?.[0]?.returnValues?.[0]?.bcs;
+  if (!value) throw new Error('DeepBook không trả dữ liệu BalanceManager hợp lệ.');
+  return value;
+}
+
+async function verifyBalanceManagerWithPackage(
+  client: SuiGrpcClient,
+  owner: string,
+  managerId: string,
+  packageOriginalId: string,
+): Promise<VerifiedBalanceManager> {
+  const id = normalizeSuiAddress(managerId);
+  const { object } = await client.core.getObject({ objectId: id });
+  const expectedType = `${packageOriginalId}::balance_manager::BalanceManager`;
+  if (!object.type || normalizeStructTag(object.type) !== normalizeStructTag(expectedType)) {
+    throw new Error('Đối tượng không phải BalanceManager của DeepBook Testnet.');
+  }
+  if (object.owner.$kind !== 'Shared') {
+    throw new Error('BalanceManager chưa được chia sẻ trên Sui Testnet.');
+  }
+
+  const clientWithDeepBook = client.$extend(
+    deepbook({ address: owner, balanceManagers: { [MANAGER_KEY]: { address: id } } }),
+  );
+  const transaction = new Transaction();
+  transaction.setSender(owner);
+  clientWithDeepBook.deepbook.balanceManager.owner(MANAGER_KEY)(transaction);
+  const result = await client.core.simulateTransaction({
+    transaction,
+    include: { commandResults: true },
+  });
+  const actualOwner = normalizeSuiAddress(bcs.Address.parse(firstReturnValue(result)));
+  if (actualOwner !== owner)
+    throw new ManagerOwnershipError('BalanceManager không thuộc ví hiện tại.');
+
+  return { id, owner, network: 'testnet', packageOriginalId };
+}
+
+/** Find registry-listed managers, then verify their package, shared state, and Move owner. */
+export async function findOwnedBalanceManagers(
+  client: SuiGrpcClient,
+  owner: string,
+): Promise<VerifiedBalanceManager[]> {
+  const account = normalizeOwner(owner);
+  const packageOriginalId = await verifyTestnetPackage(client);
+  const deepBookClient = client.$extend(deepbook({ address: account }));
+  const ids = await deepBookClient.deepbook.getBalanceManagerIds(account);
+  return Promise.all(
+    [...new Set(ids.map((id) => normalizeSuiAddress(id)))].map((managerId) =>
+      verifyBalanceManagerWithPackage(client, account, managerId, packageOriginalId),
+    ),
+  );
+}
+
+/** Reject managers owned by another account and return verified Testnet metadata. */
+export async function verifyBalanceManager(
+  client: SuiGrpcClient,
+  owner: string,
+  managerId: string,
+) {
+  const account = normalizeOwner(owner);
+  const packageOriginalId = await verifyTestnetPackage(client);
+  return verifyBalanceManagerWithPackage(client, account, managerId, packageOriginalId);
+}
+
+export const accountCoins = ['SUI', 'DBUSDC', 'DEEP'] as const;
+export async function readWalletBalances(client: SuiGrpcClient, ownerInput: string) {
+  const owner = normalizeOwner(ownerInput);
+  await verifyTestnetPackage(client);
+  const balances = await Promise.all(
+    accountCoins.map(async (symbol) => {
+      const coin = testnetCoins[symbol]!;
+      const { balance } = await client.core.getBalance({ owner, coinType: coin.type });
+      const raw = balance.balance;
+      if (!/^\d+$/.test(raw) || BigInt(raw) > (1n << 64n) - 1n) throw new Error('Invalid balance');
+      return { symbol, coinType: coin.type, decimals: coin.scalar === 1e9 ? 9 : 6, raw };
+    }),
+  );
+  return { network: 'testnet' as const, owner, updatedAt: Date.now(), balances };
+}
+
+const MARKET = {
+  key: 'SUI_DBUSDC',
+  pool: testnetPools.SUI_DBUSDC!.address,
+  base: { type: testnetCoins.SUI!.type },
+  quote: { type: testnetCoins.DBUSDC!.type },
+};
+type BalanceManagerCoinKey = (typeof accountCoins)[number];
+type BalanceManagerPortfolioSnapshot = {
+  exists: boolean;
+  owner: string;
+  managerId: string;
+  updatedAt: number;
+  available: Record<BalanceManagerCoinKey, bigint>;
+  locked: Record<BalanceManagerCoinKey, bigint>;
+  settled: Record<BalanceManagerCoinKey, bigint>;
+};
+/** Read exact raw-unit wallet-account, available, locked, and settled balances for the allowlisted pool. */
+export async function readBalanceManagerPortfolio(
+  client: SuiGrpcClient,
+  owner: string,
+  managerId: string,
+): Promise<BalanceManagerPortfolioSnapshot> {
+  const account = normalizeOwner(owner);
+  const manager = await verifyBalanceManager(client, account, managerId);
+  const managerClient = client.$extend(
+    deepbook({
+      address: account,
+      balanceManagers: { [MANAGER_KEY]: { address: manager.id } },
+    }),
+  ).deepbook;
+  const exists = await managerClient.accountExists(MARKET.key, MANAGER_KEY);
+  const transaction = new Transaction();
+  transaction.setSender(account);
+  const coinKeys: BalanceManagerCoinKey[] = ['SUI', 'DBUSDC', 'DEEP'];
+  for (const coinKey of coinKeys) {
+    managerClient.balanceManager.checkManagerBalance(MANAGER_KEY, coinKey)(transaction);
+  }
+  if (exists) {
+    transaction.moveCall({
+      target: `${testnetPackageIds.DEEPBOOK_PACKAGE_ID}::pool::locked_balance`,
+      typeArguments: [MARKET.base.type, MARKET.quote.type],
+      arguments: [transaction.object(MARKET.pool), transaction.object(manager.id)],
+    });
+    transaction.moveCall({
+      target: `${testnetPackageIds.DEEPBOOK_PACKAGE_ID}::pool::account`,
+      typeArguments: [MARKET.base.type, MARKET.quote.type],
+      arguments: [transaction.object(MARKET.pool), transaction.object(manager.id)],
+    });
+  }
+
+  const result = await client.core.simulateTransaction({
+    transaction,
+    include: { commandResults: true },
+  });
+  if (result.$kind === 'FailedTransaction') {
+    throw new Error('Không đọc được số dư tài khoản giao dịch trên Testnet.');
+  }
+  const commands = result.commandResults;
+  if (!commands || commands.length < (exists ? 5 : 3)) {
+    throw new Error('DeepBook không trả đủ dữ liệu số dư tài khoản giao dịch.');
+  }
+  const readU64 = (commandIndex: number, returnIndex = 0) => {
+    const bytes = commands[commandIndex]?.returnValues?.[returnIndex]?.bcs;
+    if (!bytes) throw new Error('DeepBook trả dữ liệu số dư không hợp lệ.');
+    return BigInt(bcs.U64.parse(bytes));
+  };
+  const accountBytes = commands[4]?.returnValues?.[0]?.bcs;
+  if (exists && !accountBytes) throw new Error('DeepBook không trả dữ liệu quyết toán hợp lệ.');
+  const settled = accountBytes
+    ? Account.parse(accountBytes).settled_balances
+    : { base: '0', quote: '0', deep: '0' };
+
+  return {
+    owner: account,
+    managerId: manager.id,
+    exists,
+    updatedAt: Date.now(),
+    available: {
+      SUI: readU64(0),
+      DBUSDC: readU64(1),
+      DEEP: readU64(2),
+    },
+    locked: {
+      SUI: exists ? readU64(3, 0) : 0n,
+      DBUSDC: exists ? readU64(3, 1) : 0n,
+      DEEP: exists ? readU64(3, 2) : 0n,
+    },
+    settled: {
+      SUI: BigInt(settled.base),
+      DBUSDC: BigInt(settled.quote),
+      DEEP: BigInt(settled.deep),
+    },
+  };
+}
+
+const U128_MAX = (1n << 128n) - 1n;
+const ORDER_PRICE_MASK = (1n << 63n) - 1n;
+export type OpenOrderSide = 'buy' | 'sell';
+export type OpenOrderStatus = 'open' | 'partially-filled' | 'filled';
+
+export type OpenOrderSnapshot = {
+  orderId: string;
+  clientOrderId: bigint;
+  managerId: string;
+  side: OpenOrderSide;
+  price: bigint;
+  quantity: bigint;
+  filledQuantity: bigint;
+  remainingQuantity: bigint;
+  feeIsDeep: boolean;
+  statusCode: number;
+  expiration: bigint;
+  status: OpenOrderStatus;
+};
+
+function normalizeOrderId(orderId: string) {
+  if (!/^\d+$/.test(orderId)) throw new Error('Order ID phải là chuỗi số nguyên không âm.');
+  const id = BigInt(orderId);
+  if (id > U128_MAX) throw new Error('Order ID vượt giới hạn u128.');
+  return id.toString();
+}
+
+/** Read exact Testnet order amounts for the selected, owner-verified BalanceManager. */
+export async function readOpenOrders(
+  client: SuiGrpcClient,
+  ownerInput: string,
+  managerIdInput: string,
+): Promise<OpenOrderSnapshot[]> {
+  const owner = normalizeOwner(ownerInput);
+  const [, manager] = await Promise.all([
+    verifyMarket(client),
+    verifyBalanceManager(client, owner, managerIdInput),
+  ]);
+  if (manager.owner !== owner) throw new Error('BalanceManager không thuộc ví hiện tại.');
+
+  const managerId = normalizeSuiAddress(manager.id);
+  const deepBook = client.$extend(
+    deepbook({ address: owner, balanceManagers: { [MANAGER_KEY]: { address: managerId } } }),
+  ).deepbook;
+  const orderIds = [...new Set(await deepBook.accountOpenOrders(MARKET.key, MANAGER_KEY))];
+  if (orderIds.length === 0) return [];
+
+  const orders = await deepBook.getOrders(MARKET.key, orderIds);
+  if (!orders || orders.length !== orderIds.length) {
+    throw new Error('Không đọc đủ chi tiết open order từ pool SUI/DBUSDC.');
+  }
+
+  const byId = new Map(orders.map((order) => [BigInt(order.order_id).toString(), order]));
+  return orderIds.map((rawId) => {
+    const orderId = normalizeOrderId(rawId);
+    const order = byId.get(orderId);
+    if (!order) throw new Error('Pool trả về chi tiết order không khớp danh sách open order.');
+    if (normalizeSuiAddress(order.balance_manager_id) !== managerId) {
+      throw new Error('Order không thuộc BalanceManager đã xác minh.');
+    }
+
+    const quantity = BigInt(order.quantity);
+    const filledQuantity = BigInt(order.filled_quantity);
+    if (filledQuantity > quantity) throw new Error('Pool trả về filled quantity không hợp lệ.');
+    const remainingQuantity = quantity - filledQuantity;
+    const encodedId = BigInt(order.order_id);
+    const price = (encodedId >> 64n) & ORDER_PRICE_MASK;
+
+    return {
+      orderId,
+      clientOrderId: BigInt(order.client_order_id),
+      managerId,
+      side: encodedId >> 127n === 0n ? 'buy' : 'sell',
+      price,
+      quantity,
+      filledQuantity,
+      remainingQuantity,
+      feeIsDeep: order.fee_is_deep,
+      statusCode: order.status,
+      expiration: BigInt(order.expire_timestamp),
+      status:
+        remainingQuantity === 0n ? 'filled' : filledQuantity > 0n ? 'partially-filled' : 'open',
+    };
+  });
+}
+
+async function verifyMarket(client: SuiGrpcClient) {
+  await verifyTestnetPackage(client);
+  const db = client.$extend(deepbook({ address: '0x1' })).deepbook;
+  const pool = await db.getPoolIdByAssets(MARKET.base.type, MARKET.quote.type);
+  if (normalizeSuiAddress(pool) !== normalizeSuiAddress(MARKET.pool))
+    throw new Error('Pool mismatch');
+  return db;
+}

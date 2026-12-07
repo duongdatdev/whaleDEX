@@ -1,6 +1,20 @@
+import { registerDemoAccountRoutes } from './demo-accounts/routes.js';
+import type { DemoDependencies } from './demo-accounts/store.js';
+import {
+  registerTransactionRoutes,
+  createTransactionReader,
+  type TransactionReader,
+} from './transactions/routes.js';
+import { SuiGrpcClient } from '@mysten/sui/grpc';
+import {
+  registerAccountRoutes,
+  createAccountReader,
+  type AccountReader,
+} from './accounts/routes.js';
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import {
   DEFAULT_SUI_NETWORK,
+  resolveSuiConnection,
   healthResponseSchema,
   suiNetworkNameSchema,
   supportedSuiNetworks,
@@ -11,6 +25,10 @@ import {
 } from '@whaledex/shared';
 import { createSuiReadinessCheck } from './sui.js';
 import { registerMarketRoutes } from './markets.js';
+import {
+  registerApplicationServices,
+  type ApplicationDependencies,
+} from './application-services.js';
 import { registerExplorerRoutes, createExplorerReader } from './explorer.js';
 import { registerDemoContentRoutes } from './demo-content.js';
 import { registerLeaderboardRoutes } from './leaderboard.js';
@@ -21,7 +39,12 @@ export function buildApp(
   network: { defaultNetwork: SuiNetworkName; grpcUrl?: string; timeoutMs?: number } = {
     defaultNetwork: DEFAULT_SUI_NETWORK,
   },
-  dependencies: { checkSui?: () => Promise<SuiReadiness> } = {},
+  dependencies: ApplicationDependencies & {
+    demoAccounts?: DemoDependencies;
+    transactionReader?: TransactionReader;
+    accountReader?: AccountReader;
+    checkSui?: () => Promise<SuiReadiness>;
+  } = {},
 ) {
   const defaultNetwork = suiNetworkNameSchema.parse(network.defaultNetwork);
   const checkSui =
@@ -52,10 +75,34 @@ export function buildApp(
       .send(readiness);
   });
 
+  const connection = resolveSuiConnection({
+    network: defaultNetwork,
+    grpcUrl: network.grpcUrl,
+    timeoutMs: network.timeoutMs,
+  });
+  const client = new SuiGrpcClient({
+    network: connection.network,
+    baseUrl: connection.grpcUrl,
+    timeout: connection.timeoutMs,
+  });
+  registerTransactionRoutes(app, dependencies.transactionReader ?? createTransactionReader(client));
+  const accountReader = dependencies.accountReader ?? createAccountReader(client);
+  registerAccountRoutes(app, accountReader);
+
   app.get<{ Reply: SuiNetworksResponse }>('/v1/networks', async () => ({
     defaultNetwork,
     networks: [...supportedSuiNetworks],
   }));
+
+  const sessions = registerApplicationServices(app, {
+    ...dependencies,
+    loadPortfolio: dependencies.loadPortfolio ?? accountReader.wallet?.bind(accountReader),
+  });
+  const { store } = dependencies;
+  registerDemoAccountRoutes(
+    app,
+    dependencies.demoAccounts ?? (store && sessions ? { store, sessions } : undefined),
+  );
 
   return app;
 }

@@ -1,122 +1,110 @@
 'use client';
-
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { referralsSchema } from '@whaledex/shared';
+import { useSandbox } from '../lib/use-sandbox';
 import styles from './referrals-demo.module.css';
 
-const sampleCodes = [
-  { code: 'WHALE-DEMO', referrals: 3, rewards: 12 },
-  { code: 'SPOT-DEMO', referrals: 1, rewards: 4 },
-];
-const inviteCode = 'SUI-DEMO';
-const totalRewards = sampleCodes.reduce((total, row) => total + row.rewards, 0);
-
 export function ReferralsDemo() {
+  const { data, pending, error, request } = useSandbox('demo/referrals', referralsSchema);
   const [tab, setTab] = useState<'codes' | 'rewards'>('codes');
   const [action, setAction] = useState<'apply' | 'create'>();
   const [input, setInput] = useState('');
-  const [applied, setApplied] = useState(false);
-  const [created, setCreated] = useState<string[]>([]);
-  const [claimed, setClaimed] = useState(false);
-  const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const codes = [...sampleCodes, ...created.map((code) => ({ code, referrals: 0, rewards: 0 }))];
-
-  function open(next: 'apply' | 'create') {
-    setAction(next);
-    setInput('');
-    setError('');
-    setNotice('');
-  }
-
+  const claimKey = useRef<string | undefined>(undefined);
   return (
     <div className={styles.page}>
       <header className={styles.header}>
         <div>
           <h1>Giới thiệu</h1>
-          <p>Quản lý mã mời và nhận phần thưởng giới thiệu trong phiên demo.</p>
+          <p>
+            Mã và thưởng sandbox được lưu theo phiên trình duyệt. Không chuyển token thật. Mã mẫu để
+            thử: SUI-DEMO.
+          </p>
         </div>
         <div className={styles.actions} aria-label="Thao tác giới thiệu">
-          <button disabled={applied} onClick={() => open('apply')}>
-            Nhập mã
-          </button>
-          <button onClick={() => open('create')}>Tạo mã</button>
           <button
-            className={styles.primary}
-            disabled={claimed}
-            onClick={() => {
-              setClaimed(true);
-              setAction(undefined);
-              setTab('rewards');
-              setNotice(`Đã nhận ${totalRewards} DBUSDC mô phỏng.`);
+            disabled={pending || !data?.available}
+            onClick={async () => {
+              claimKey.current ??= crypto.randomUUID();
+              const result = await request('/claim', { idempotencyKey: claimKey.current });
+              if (result) {
+                claimKey.current = undefined;
+                setTab('rewards');
+                setNotice('Đã ghi nhận thưởng sandbox. Không chuyển token thật.');
+              }
             }}
           >
             Nhận thưởng
           </button>
+          <button
+            disabled={pending || !!data?.appliedCode}
+            onClick={() => {
+              setAction('apply');
+              setInput('');
+            }}
+          >
+            Nhập mã
+          </button>
+          <button
+            disabled={pending}
+            onClick={() => {
+              setAction('create');
+              setInput('');
+            }}
+          >
+            Tạo mã
+          </button>
         </div>
       </header>
+      {pending && <p role="status">Đang tải dữ liệu giới thiệu…</p>}
+      {error && (
+        <p role="alert">
+          {error} <button onClick={() => void request()}>Tải lại</button>
+        </p>
+      )}
       <dl className={styles.metrics}>
         <div>
           <dt>Người được giới thiệu</dt>
-          <dd>{sampleCodes.reduce((total, row) => total + row.referrals, 0)}</dd>
+          <dd>{data?.codes.reduce((sum, code) => sum + code.referrals, 0) ?? 'Chưa tải'}</dd>
         </div>
         <div>
-          <dt>Thưởng tích lũy</dt>
-          <dd>{totalRewards} DBUSDC</dd>
+          <dt>Thưởng đã nhận</dt>
+          <dd>{data ? `${data.claimed} DBUSDC mô phỏng` : 'Chưa tải'}</dd>
         </div>
         <div>
           <dt>Thưởng khả dụng</dt>
-          <dd>{claimed ? 0 : totalRewards} DBUSDC</dd>
+          <dd>{data ? `${data.available} DBUSDC mô phỏng` : 'Chưa tải'}</dd>
         </div>
       </dl>
+      {data?.appliedCode && <p>Đã áp dụng: {data.appliedCode}</p>}
       {action && (
         <form
           className={styles.form}
-          onSubmit={(event) => {
+          onSubmit={async (event) => {
             event.preventDefault();
-            const code = input.trim().toUpperCase();
-            if (action === 'apply') {
-              if (code !== inviteCode) {
-                setError(`Mã demo chưa hợp lệ. Thử ${inviteCode}.`);
-                return;
-              }
-              setApplied(true);
-              setNotice(`Đã áp dụng mã ${code}.`);
-            } else {
-              if (!/^[A-Z0-9-]{4,16}$/.test(code)) {
-                setError('Dùng 4–16 chữ cái, chữ số hoặc dấu gạch ngang.');
-                return;
-              }
-              if (code === inviteCode || codes.some((row) => row.code === code)) {
-                setError('Mã này đã có. Chọn mã khác.');
-                return;
-              }
-              setCreated((previous) => [...previous, code]);
-              setTab('codes');
-              setNotice(`Đã tạo mã ${code}.`);
+            const result = await request('/' + action, { code: input.trim().toUpperCase() });
+            if (result) {
+              setNotice(action === 'create' ? 'Đã lưu mã sandbox.' : 'Đã áp dụng mã sandbox.');
+              setAction(undefined);
             }
-            setAction(undefined);
           }}
         >
           <label>
             {action === 'apply' ? 'Mã mời của bạn bè' : 'Tên mã mới'}
             <input
-              value={input}
               required
+              pattern="[A-Za-z0-9-]{4,16}"
               maxLength={16}
-              placeholder={action === 'apply' ? inviteCode : 'WHALE-2026'}
-              onChange={(event) => {
-                setInput(event.target.value);
-                setError('');
-              }}
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
             />
           </label>
-          <button className={styles.primary} type="submit">
+          <button className={styles.primary} disabled={pending} type="submit">
             {action === 'apply' ? 'Áp dụng mã' : 'Lưu mã'}
           </button>
           <button type="button" onClick={() => setAction(undefined)}>
             Hủy
           </button>
-          {error && <p role="alert">{error}</p>}
         </form>
       )}
       {notice && (
@@ -134,41 +122,32 @@ export function ReferralsDemo() {
           </button>
         </div>
         {tab === 'codes' ? (
-          <table aria-label="Các mã giới thiệu">
-            <thead>
-              <tr>
-                <th scope="col">Mã</th>
-                <th scope="col">Người tham gia</th>
-                <th scope="col">Phần thưởng</th>
-              </tr>
-            </thead>
-            <tbody>
-              {codes.map((row) => (
-                <tr key={row.code}>
-                  <th scope="row">{row.code}</th>
-                  <td>{row.referrals}</td>
-                  <td>{row.rewards} DBUSDC</td>
+          data?.codes.length ? (
+            <table aria-label="Các mã giới thiệu">
+              <thead>
+                <tr>
+                  <th>Mã</th>
+                  <th>Người tham gia</th>
+                  <th>Thưởng mô phỏng</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : claimed ? (
-          <table aria-label="Các khoản thưởng đã nhận">
-            <thead>
-              <tr>
-                <th scope="col">Kỳ</th>
-                <th scope="col">Đã nhận</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th scope="row">Phiên demo này</th>
-                <td>{totalRewards} DBUSDC</td>
-              </tr>
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {data.codes.map((code) => (
+                  <tr key={code.code}>
+                    <th>{code.code}</th>
+                    <td>{code.referrals}</td>
+                    <td>{code.rewards} DBUSDC</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className={styles.empty}>
+              Chưa có mã. Tạo mã để thử giới thiệu giữa hai phiên trình duyệt.
+            </p>
+          )
         ) : (
-          <p className={styles.empty}>Chưa nhận phần thưởng trong phiên này.</p>
+          <p>Tổng thưởng sandbox đã nhận: {data?.claimed ?? 'Chưa tải'} DBUSDC.</p>
         )}
       </section>
     </div>

@@ -439,6 +439,7 @@ function TradingAccountDesk({
       {(data || spot || fundingOnly) && (
         <SpotActivity
           id={fundingOnly ? 'activity' : 'open-orders'}
+          owner={owner}
           manager={data?.manager}
           version={version}
         >

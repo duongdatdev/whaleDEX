@@ -1,0 +1,71 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { ConnectedPortfolio } from './connected-portfolio';
+
+const mocks = vi.hoisted(() => ({
+  account: { address: '0x' + 'a'.repeat(64) },
+  sign: vi.fn(),
+  request: vi.fn(),
+}));
+
+vi.mock('@mysten/dapp-kit-react', () => ({
+  useCurrentAccount: () => mocks.account,
+  useDAppKit: () => ({ signPersonalMessage: mocks.sign }),
+}));
+vi.mock('../lib/application-client', () => ({ applicationRequest: mocks.request }));
+vi.mock('./live-portfolio', () => ({
+  LivePortfolio: ({ historyEnabled }: { historyEnabled?: boolean }) => (
+    <p>{historyEnabled ? 'Đã bật lịch sử' : 'Chưa bật lịch sử'}</p>
+  ),
+}));
+
+beforeEach(() => {
+  mocks.account = { address: '0x' + 'a'.repeat(64) };
+  mocks.sign.mockReset();
+  mocks.request.mockReset();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(null, { status: 401 })),
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+it('asks for a personal signature only after opt-in and revokes the session on request', async () => {
+  mocks.request.mockImplementation(async (path: string) => {
+    if (path === 'auth/challenge')
+      return Response.json({ nonce: 'f'.repeat(64), message: 'Sign me' });
+    return Response.json({ address: mocks.account.address, expiresAt: Date.now() + 60_000 });
+  });
+  mocks.sign.mockResolvedValue({ signature: 'signed' });
+  render(<ConnectedPortfolio />);
+  expect(mocks.sign).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Xác minh ví để xem lịch sử' }));
+  await screen.findByText('Đã bật lịch sử');
+  expect(mocks.sign).toHaveBeenCalledWith({
+    account: mocks.account,
+    message: new TextEncoder().encode('Sign me'),
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Tắt lịch sử ví' }));
+  await screen.findByText('Chưa bật lịch sử');
+  expect(mocks.request).toHaveBeenCalledWith(
+    'auth/logout',
+    expect.objectContaining({ method: 'POST' }),
+  );
+});
+
+it('does not restore a session owned by the previously selected wallet', async () => {
+  const old = mocks.account.address;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ address: old, expiresAt: Date.now() + 60_000 })),
+  );
+  const view = render(<ConnectedPortfolio />);
+  await screen.findByText('Đã bật lịch sử');
+  mocks.account = { address: '0x' + 'b'.repeat(64) };
+  view.rerender(<ConnectedPortfolio />);
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  expect(screen.getByText('Chưa bật lịch sử')).toBeInTheDocument();
+});

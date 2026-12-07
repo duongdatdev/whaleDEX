@@ -1,0 +1,59 @@
+const allowed =
+  /^(?:demo\/session|auth\/(?:challenge|verify|session|logout)|alerts(?:\/(?:[a-f0-9-]{36}|import))?|portfolio(?:\/history)?|demo\/(?:points|referrals|claim|outcomes)(?:\/[a-z0-9-]+)*)$/;
+
+async function proxy(request: Request, context: { params: Promise<{ path: string[] }> }) {
+  const { path } = await context.params;
+  const endpoint = path.join('/');
+  if (!allowed.test(endpoint)) return Response.json({ error: 'Unknown service' }, { status: 404 });
+  if (
+    request.method !== 'GET' &&
+    request.headers.get('origin') !== (process.env.APP_ORIGIN ?? 'http://localhost:3000')
+  )
+    return Response.json({ error: 'Origin rejected' }, { status: 403 });
+  try {
+    const origin = new URL(process.env.API_ORIGIN ?? 'http://127.0.0.1:3001');
+    if (
+      !['http:', 'https:'].includes(origin.protocol) ||
+      origin.username ||
+      origin.password ||
+      origin.pathname !== '/'
+    )
+      throw new Error('Invalid API origin');
+    const destination = new URL(`/v1/${endpoint}`, origin);
+    const query = new URL(request.url).searchParams;
+    for (const key of ['address', 'days', 'category']) {
+      const value = query.get(key);
+      if (value !== null) destination.searchParams.set(key, value);
+    }
+    const body = request.method === 'GET' ? undefined : await request.text();
+    const headers = new Headers();
+    if (body) headers.set('Content-Type', 'application/json');
+    for (const key of ['cookie', 'origin']) {
+      const value = request.headers.get(key);
+      if (value) headers.set(key, value);
+    }
+    const response = await fetch(destination, {
+      method: request.method,
+      headers,
+      body: body || undefined,
+      cache: 'no-store',
+      redirect: 'error',
+      signal: AbortSignal.timeout(15000),
+    });
+    const resultHeaders = new Headers({
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+    });
+    for (const cookie of response.headers.getSetCookie())
+      resultHeaders.append('Set-Cookie', cookie);
+    return new Response(await response.text(), { status: response.status, headers: resultHeaders });
+  } catch {
+    return Response.json(
+      { error: 'Application service unavailable. Try again.' },
+      { status: 503, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+}
+export const GET = proxy;
+export const POST = proxy;
+export const DELETE = proxy;

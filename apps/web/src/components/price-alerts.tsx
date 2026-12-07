@@ -1,104 +1,49 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from 'react';
-import {
-  checkPriceAlerts,
-  priceAlertDirection,
-  priceAlertList,
-  type PriceAlert,
-} from '../lib/price-alerts';
-import type { SpotMarketData } from '../lib/spot-market-data';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { alertResponseSchema } from '@whaledex/shared';
+import { checkPriceAlerts, priceAlertList, type PriceAlert } from '../lib/price-alerts';
 import styles from './price-alerts.module.css';
+import { applicationRequest } from '../lib/application-client';
 
-const storageKey = 'whaledex:price-alerts:v1';
 const formatPrice = new Intl.NumberFormat('vi-VN', { maximumSignificantDigits: 15 });
-
-function snapshot() {
-  try {
-    return localStorage.getItem(storageKey);
-  } catch {
-    return null;
-  }
-}
-
-function subscribe(listener: () => void) {
-  function onStorage(event: StorageEvent) {
-    if (event.key === storageKey || event.key === null) listener();
-  }
-  window.addEventListener('storage', onStorage);
-  window.addEventListener(storageKey, listener);
-  return () => {
-    window.removeEventListener('storage', onStorage);
-    window.removeEventListener(storageKey, listener);
-  };
-}
-
-function readAlerts(raw: string | null): PriceAlert[] {
-  try {
-    return priceAlertList.parse(JSON.parse(raw ?? '[]'));
-  } catch {
-    return [];
-  }
-}
-
-function saveAlerts(alerts: PriceAlert[]) {
-  localStorage.setItem(storageKey, JSON.stringify(alerts));
-  window.dispatchEvent(new Event(storageKey));
-}
-
-function useAlerts() {
-  const raw = useSyncExternalStore(subscribe, snapshot, () => null);
-  return useMemo(() => readAlerts(raw), [raw]);
+const legacyStorageKey = 'whaledex:price-alerts:v1';
+async function requestAlerts(method = 'GET', id?: string, input?: unknown) {
+  const response = await applicationRequest(`alerts${id ? '/' + id : ''}`, {
+    method,
+    headers: input ? { 'Content-Type': 'application/json' } : undefined,
+    body: input ? JSON.stringify(input) : undefined,
+  });
+  if (!response.ok) throw new Error('Không tải được cảnh báo từ máy chủ. Hãy thử lại.');
+  return alertResponseSchema.parse(await response.json()).alerts;
 }
 
 export function PriceAlertMonitor() {
-  const monitoring = useAlerts().some((alert) => !alert.hit);
-  const [triggeredCount, setTriggeredCount] = useState(0);
-
+  const [count, setCount] = useState(0);
   useEffect(() => {
-    if (!monitoring) return;
-    const request = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-
+    let active = true;
     async function poll() {
       try {
-        const response = await fetch('/api/spot-market?interval=1m', {
-          signal: request.signal,
-        });
-        if (!response.ok) return;
-        const { trades } = (await response.json()) as SpotMarketData;
-        if (!trades?.length || request.signal.aborted) return;
-
-        const alerts = readAlerts(snapshot());
-        const updated = checkPriceAlerts(alerts, trades);
-        const hits = updated.filter((alert, index) => alert !== alerts[index]);
-        if (hits.length) {
-          saveAlerts(updated);
-          setTriggeredCount((previous) => previous + hits.length);
-        }
+        const alerts = await requestAlerts();
+        if (active) setCount(alerts.filter((alert) => alert.hit).length);
       } catch {
-        // Retry when the indexer or browser storage is available again.
-      } finally {
-        if (!request.signal.aborted) timer = setTimeout(poll, 15_000);
+        /* The Alerts page exposes service failures. */
       }
     }
-
     void poll();
+    const timer = setInterval(() => void poll(), 15000);
     return () => {
-      request.abort();
-      clearTimeout(timer);
+      active = false;
+      clearInterval(timer);
     };
-  }, [monitoring]);
-
+  }, []);
   return (
     <div className={styles.notice} role="status">
-      {triggeredCount > 0 && (
+      {count > 0 && (
         <>
-          <Link href="/alerts" onClick={() => setTriggeredCount(0)}>
-            {triggeredCount} cảnh báo giá đã chạm ngưỡng
-          </Link>
-          <button className="btn btn-secondary" type="button" onClick={() => setTriggeredCount(0)}>
+          <Link href="/alerts">{count} cảnh báo giá đã chạm ngưỡng</Link>
+          <button className="btn btn-secondary" type="button" onClick={() => setCount(0)}>
             Đóng
           </button>
         </>
@@ -108,49 +53,120 @@ export function PriceAlertMonitor() {
 }
 
 export function PriceAlerts({ demo = false }: { demo?: boolean }) {
-  const savedAlerts = useAlerts();
-  const [demoAlerts, setDemoAlerts] = useState<PriceAlert[]>([]);
+  const [alerts, setAlerts] = useState<PriceAlert[]>([]);
+  const [loading, setLoading] = useState(!demo);
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<'all' | 'monitoring' | 'hit'>('all');
   const [lastPrice, setLastPrice] = useState<number>();
-  const alerts = demo ? demoAlerts : savedAlerts;
-  const hitCount = alerts.filter((alert) => alert.hit).length;
-  const visibleAlerts = alerts.filter(
-    (alert) => filter === 'all' || (filter === 'hit' ? !!alert.hit : !alert.hit),
-  );
-
-  function update(alerts: PriceAlert[]) {
-    if (demo) {
-      setDemoAlerts(alerts);
-      setError('');
-      return true;
+  const requestVersion = useRef(0);
+  const loadVersion = useRef(0);
+  const mutationPending = useRef(false);
+  useEffect(() => {
+    if (demo) return;
+    let active = true;
+    async function load() {
+      if (mutationPending.current) return;
+      const requestId = ++loadVersion.current;
+      const version = requestVersion.current;
+      try {
+        let raw: string | null = null;
+        let imported: PriceAlert[] | undefined;
+        try {
+          raw = localStorage.getItem(legacyStorageKey);
+          if (raw !== null) {
+            const parsed = priceAlertList.max(100).safeParse(JSON.parse(raw));
+            if (parsed.success) imported = parsed.data;
+          }
+        } catch {
+          raw = null;
+        }
+        let next: PriceAlert[];
+        let importFailed = false;
+        if (raw !== null && imported) {
+          try {
+            next = await requestAlerts('POST', 'import', imported);
+            try {
+              if (localStorage.getItem(legacyStorageKey) === raw)
+                localStorage.removeItem(legacyStorageKey);
+            } catch {
+              // A failed local cleanup is safe to retry.
+            }
+          } catch {
+            importFailed = true;
+            next = await requestAlerts();
+          }
+        } else {
+          next = await requestAlerts();
+        }
+        if (active && requestId === loadVersion.current && version === requestVersion.current) {
+          setAlerts(next);
+          setError(importFailed ? 'Chưa lưu được cảnh báo cũ. Dữ liệu vẫn ở trình duyệt này.' : '');
+        }
+      } catch (error) {
+        if (active && requestId === loadVersion.current && version === requestVersion.current)
+          setError((error as Error).message);
+      } finally {
+        if (active) setLoading(false);
+      }
     }
-    try {
-      saveAlerts(alerts);
-      setError('');
-      return true;
-    } catch {
-      setError('Trình duyệt không lưu được cảnh báo. Hãy thử lại.');
-      return false;
-    }
-  }
+    void load();
+    const timer = setInterval(() => void load(), 15000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [demo]);
 
-  function create(event: FormEvent<HTMLFormElement>) {
+  async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const direction = priceAlertDirection.parse(form.get('direction'));
+    const element = event.currentTarget;
+    const form = new FormData(element);
+    const direction = form.get('direction') === 'below' ? 'below' : 'above';
     const target = Number(form.get('target'));
     if (!Number.isFinite(target) || target <= 0) {
       setError('Nhập ngưỡng giá lớn hơn 0.');
       return;
     }
-    const alert = { id: crypto.randomUUID(), direction, target, createdAt: Date.now() };
-    if (update([alert, ...(demo ? demoAlerts : readAlerts(snapshot()))])) {
-      event.currentTarget.reset();
+    requestVersion.current++;
+    mutationPending.current = true;
+    setPending(true);
+    try {
+      if (demo)
+        setAlerts((previous) => [
+          { id: crypto.randomUUID(), direction, target, createdAt: Date.now() },
+          ...previous,
+        ]);
+      else setAlerts(await requestAlerts('POST', undefined, { direction, target }));
+      setError('');
       setFilter('all');
+      element.reset();
+    } catch (error) {
+      setError((error as Error).message);
+    } finally {
+      mutationPending.current = false;
+      setPending(false);
     }
   }
-
+  async function remove(id: string) {
+    requestVersion.current++;
+    mutationPending.current = true;
+    setPending(true);
+    try {
+      if (demo) setAlerts((previous) => previous.filter((alert) => alert.id !== id));
+      else setAlerts(await requestAlerts('DELETE', id));
+      setError('');
+    } catch (error) {
+      setError((error as Error).message);
+    } finally {
+      mutationPending.current = false;
+      setPending(false);
+    }
+  }
+  const hitCount = alerts.filter((alert) => alert.hit).length;
+  const visible = alerts.filter(
+    (alert) => filter === 'all' || (filter === 'hit' ? !!alert.hit : !alert.hit),
+  );
   return (
     <>
       <dl className={styles.summary}>
@@ -182,20 +198,20 @@ export function PriceAlerts({ demo = false }: { demo?: boolean }) {
               Ngưỡng giá (DBUSDC)
               <input name="target" type="number" inputMode="decimal" min="0" step="any" required />
             </label>
-            <button className="btn btn-primary" type="submit">
+            <button className="btn btn-primary" type="submit" disabled={pending || loading}>
               Lưu cảnh báo
             </button>
           </form>
           <p>
             {demo
               ? 'Cảnh báo demo đặt lại khi tải lại trang.'
-              : 'Cảnh báo được lưu trên trình duyệt này. Hãy giữ WhaleDEX mở để theo dõi.'}
+              : 'Cảnh báo lưu trên máy chủ, theo phiên trình duyệt. Trạng thái theo dõi cập nhật khi dịch vụ giá hoạt động.'}
           </p>
           {demo && (
             <div className={styles.sample}>
               <p>
                 Giá khớp mẫu:{' '}
-                {lastPrice === undefined ? '—' : formatPrice.format(lastPrice) + ' DBUSDC'}
+                {lastPrice === undefined ? 'Chưa có' : formatPrice.format(lastPrice) + ' DBUSDC'}
               </p>
               {[1.5, 2.5, 3.5].map((price, index) => (
                 <button
@@ -204,7 +220,7 @@ export function PriceAlerts({ demo = false }: { demo?: boolean }) {
                   className="btn btn-secondary"
                   onClick={() => {
                     setLastPrice(price);
-                    setDemoAlerts((previous) =>
+                    setAlerts((previous) =>
                       checkPriceAlerts(previous, [
                         { id: 'demo-' + index, time: Date.now(), price, size: 1, side: 'buy' },
                       ]),
@@ -237,9 +253,11 @@ export function PriceAlerts({ demo = false }: { demo?: boolean }) {
               </button>
             ))}
           </div>
-          {visibleAlerts.length ? (
+          {loading ? (
+            <p role="status">Đang tải cảnh báo…</p>
+          ) : visible.length ? (
             <ul className={styles.list}>
-              {visibleAlerts.map((alert) => (
+              {visible.map((alert) => (
                 <li key={alert.id}>
                   <div>
                     <strong>
@@ -255,14 +273,9 @@ export function PriceAlerts({ demo = false }: { demo?: boolean }) {
                   <button
                     className="btn btn-secondary"
                     type="button"
+                    disabled={pending}
                     aria-label={`Xóa cảnh báo SUI ${alert.direction === 'above' ? 'từ' : 'tối đa'} ${formatPrice.format(alert.target)} DBUSDC`}
-                    onClick={() =>
-                      update(
-                        (demo ? demoAlerts : readAlerts(snapshot())).filter(
-                          ({ id }) => id !== alert.id,
-                        ),
-                      )
-                    }
+                    onClick={() => void remove(alert.id)}
                   >
                     Xóa
                   </button>

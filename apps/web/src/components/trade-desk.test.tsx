@@ -60,6 +60,25 @@ const digest = 'A'.repeat(44);
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string) => {
+      const url = new URL(input, 'http://localhost');
+      if (!url.pathname.startsWith('/api/transaction-status/'))
+        return new Response('{}', { status: 503 });
+      const result = await mocks.wait({ digest: url.pathname.split('/').at(-1) });
+      const outcome = result.Transaction ?? result.FailedTransaction;
+      return new Response(
+        JSON.stringify({
+          digest: outcome.digest,
+          owner: url.searchParams.get('owner'),
+          network: 'testnet',
+          status: result.FailedTransaction ? 'failed' : 'confirmed',
+        }),
+        { status: 200 },
+      );
+    }),
+  );
   mocks.current = mocks.account;
   mocks.network = 'testnet';
   mocks.client.network = 'testnet';
@@ -368,5 +387,18 @@ it('restores a pending digest after reload and can recheck without a wallet', as
   render(<TradeDesk onConfirmed={vi.fn()} />);
   fireEvent.click(screen.getByText('Kiểm tra lại trạng thái'));
   await waitFor(() => expect(screen.getByText('Đã xác nhận on-chain')).toBeInTheDocument());
+  expect(mocks.sign).not.toHaveBeenCalled();
+});
+
+it('recovers a stored digest after reconnect without submitting it again', async () => {
+  localStorage.setItem(
+    'whaledex:testnet:last-swap',
+    JSON.stringify({ digest, owner: mocks.account.address, status: 'submitted' }),
+  );
+  mocks.current = null;
+  const view = render(<TradeDesk onConfirmed={vi.fn()} />);
+  mocks.current = mocks.account;
+  view.rerender(<TradeDesk onConfirmed={vi.fn()} />);
+  await screen.findByText('Đã xác nhận on-chain');
   expect(mocks.sign).not.toHaveBeenCalled();
 });
