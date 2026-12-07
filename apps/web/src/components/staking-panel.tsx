@@ -251,7 +251,10 @@ function StakingPanelSession() {
                       <button
                         type="button"
                         aria-pressed={validator.address === selected}
-                        onClick={() => setSelected(validator.address)}
+                        onClick={() => {
+                          setSelected(validator.address);
+                          setReview(undefined);
+                        }}
                       >
                         {validator.name}
                       </button>
@@ -271,7 +274,10 @@ function StakingPanelSession() {
               id="stake-amount"
               inputMode="decimal"
               value={amount}
-              onChange={(event) => setAmount(event.target.value)}
+              onChange={(event) => {
+                setAmount(event.target.value);
+                setReview(undefined);
+              }}
               placeholder="0.0"
             />
             <button
@@ -287,7 +293,10 @@ function StakingPanelSession() {
                 <select
                   id="stake-position"
                   value={withdrawId}
-                  onChange={(event) => setWithdrawId(event.target.value)}
+                  onChange={(event) => {
+                    setWithdrawId(event.target.value);
+                    setReview(undefined);
+                  }}
                 >
                   {positions.map((position) => (
                     <option key={position.id} value={position.id}>
