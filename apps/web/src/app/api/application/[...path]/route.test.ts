@@ -140,3 +140,19 @@ it('forwards the admin session cookie without exposing unrelated admin paths', a
   ).toBe(404);
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
+
+it('rejects oversized admin bodies without sending them to the API', async () => {
+  const fetcher = vi.fn();
+  vi.stubGlobal('fetch', fetcher);
+  const response = await POST(
+    new Request('http://localhost:3000/api/application/admin/announcements', {
+      method: 'POST',
+      headers: { origin: 'http://localhost:3000' },
+      body: 'x'.repeat(32769),
+    }),
+    { params: Promise.resolve({ path: ['admin', 'announcements'] }) },
+  );
+  expect(response.status).toBe(413);
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(fetcher).not.toHaveBeenCalled();
+});
