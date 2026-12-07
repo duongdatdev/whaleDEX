@@ -1,7 +1,113 @@
 import { expect, it, vi } from 'vitest';
 import { buildApp } from './app.js';
+import type { PnlMark } from './portfolio-pnl-marks.js';
 import { createTestStore } from './test-store.js';
 const owner = '0x' + 'a'.repeat(64);
+it('publishes a separate estimate from verified transfers and prior Testnet trade prices', async () => {
+  const manager = '0x' + 'c'.repeat(64);
+  const token = 'b'.repeat(64);
+  const store = createTestStore();
+  const now = Date.UTC(2026, 11, 10);
+  const depositedAt = now - 30 * 86400000;
+  const filledAt = now - 60_000;
+  const previousTrade = now - 86400000;
+  await store.update(
+    'wallet_sessions',
+    token,
+    { address: owner, expiresAt: now + 1000, revoked: false },
+    () => undefined,
+  );
+  const zero = { SUI: 0n, DEEP: 0n, DBUSDC: 0n };
+  const saved = {
+    owner,
+    managerId: manager,
+    available: { ...zero, SUI: 750_000_000n, DEEP: 10_000_000n },
+    locked: zero,
+    settled: zero,
+  };
+  const historical = {
+    suiPriceE9: '2000000000',
+    deepPriceE9: '50000000',
+    suiAsOf: previousTrade,
+    deepAsOf: previousTrade,
+  };
+  const loadPnlMarks = vi.fn(async () => ({
+    marks: new Map<number, PnlMark>([
+      [
+        depositedAt,
+        {
+          suiPriceE9: '1000000000',
+          deepPriceE9: null,
+          suiAsOf: depositedAt - 86400000,
+          deepAsOf: null,
+        },
+      ],
+      [filledAt, historical],
+      [now, historical],
+    ]),
+    mayBeTruncated: false,
+  }));
+  const app = buildApp({}, undefined, {
+    store,
+    now: () => now,
+    loadPnlMarks,
+    loadPnlFills: async () => ({
+      fills: [
+        {
+          id: '1',
+          digest: 'A'.repeat(44),
+          market: 'DEEP_SUI',
+          time: filledAt,
+          side: 'buy',
+          baseRaw: '10000000',
+          quoteRaw: '250000000',
+          feeRaw: '0',
+          feeAsset: 'SUI',
+        },
+      ],
+      mayBeTruncated: false,
+    }),
+    loadWalletActivity: async () => ({
+      transactions: [
+        {
+          kind: 'manager-transfer',
+          managerId: manager,
+          time: depositedAt,
+          digest: 'B'.repeat(44),
+          checkpoint: 1,
+          deltas: { SUI: '-1000000000' },
+          gasSuiRaw: '0',
+        },
+      ],
+      mayBeTruncated: false,
+    }),
+    loadManagerPortfolio: async () => saved,
+    loadDeepSuiPortfolio: async () => saved,
+  });
+  try {
+    const result = await app.inject({
+      url: `/v1/portfolio/pnl?address=${owner}&manager=${manager}`,
+      headers: { cookie: 'whaledex_wallet=' + token },
+    });
+    expect(result.statusCode).toBe(200);
+    expect(loadPnlMarks).toHaveBeenCalledWith([filledAt, depositedAt, now]);
+    expect(result.json()).toMatchObject({
+      realized: null,
+      unrealized: null,
+      currentValue: null,
+      estimate: {
+        realized: 0.25,
+        unrealized: 0.75,
+        currentValue: 2,
+        suiAsOf: previousTrade,
+        usesTransferBasis: true,
+      },
+      coverage: { observedFills: 1 },
+    });
+  } finally {
+    await app.close();
+  }
+});
 it('returns exact provider token amounts and rejects invalid addresses without RPC', async () => {
   const wallet = {
     owner,
