@@ -1,4 +1,5 @@
 import { advanceDemoMarket, demoBook, startDemoMarket } from './demo-spot-market';
+import { checkPriceAlerts, type PriceAlert } from './price-alerts';
 
 export type DemoOrderInput = {
   side: 'buy' | 'sell';
@@ -18,6 +19,8 @@ export type DemoOrder = DemoOrderInput & {
 export function startDemoTrading() {
   return {
     market: startDemoMarket(),
+    paused: false,
+    alerts: [] as PriceAlert[],
     balances: { SUI: 100_000_000_000n, DBUSDC: 250_000_000n },
     swaps: [] as {
       from: 'SUI' | 'DBUSDC';
@@ -90,7 +93,8 @@ export function cancelDemoOrder(state: DemoTrading, id: number): DemoTrading {
 
 export function stepDemoTrading(state: DemoTrading): DemoTrading {
   const market = advanceDemoMarket(state.market);
-  if (!state.orders.some(({ status }) => status === 'open')) return { ...state, market };
+  const alerts = checkPriceAlerts(state.alerts, market.trades.slice(0, 1));
+  if (!state.orders.some(({ status }) => status === 'open')) return { ...state, market, alerts };
   const balances = { ...state.balances };
   const levels = {
     buy: demoBook(market, 'sell').map(toRawLevel),
@@ -114,7 +118,7 @@ export function stepDemoTrading(state: DemoTrading): DemoTrading {
     const status = remaining === 0n ? 'filled' : order.type === 'Market' ? 'cancelled' : 'open';
     return { ...order, remaining, fills, status };
   });
-  return { ...state, market, balances, orders };
+  return { ...state, market, alerts, balances, orders };
 }
 
 function toRawLevel(level: { price: number; size: number }) {

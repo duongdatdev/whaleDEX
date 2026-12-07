@@ -1,17 +1,27 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PriceAlerts } from './price-alerts';
+import { DemoWalletProvider } from './demo-wallet';
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
 it('triggers labelled demo alerts using sample prices', () => {
-  render(<PriceAlerts demo />);
+  render(<PriceAlerts demo />, { wrapper: DemoWalletProvider });
   fireEvent.change(screen.getByLabelText('Ngưỡng giá (DBUSDC)'), { target: { value: '2' } });
   fireEvent.click(screen.getByRole('button', { name: 'Lưu cảnh báo' }));
   fireEvent.click(screen.getByRole('button', { name: '2,5 DBUSDC' }));
   expect(screen.getByText(/Đã chạm ngưỡng ở 2,5 DBUSDC/)).toBeInTheDocument();
+});
+it('triggers a demo threshold from a Spot simulation tick', () => {
+  render(<PriceAlerts demo />, { wrapper: DemoWalletProvider });
+  fireEvent.click(screen.getByRole('button', { name: 'Tạm dừng mô phỏng' }));
+  fireEvent.change(screen.getByLabelText('Ngưỡng giá (DBUSDC)'), { target: { value: '1' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu cảnh báo' }));
+  expect(screen.getByText('Đang theo dõi')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Tiến một nhịp thị trường' }));
+  expect(screen.getByText(/Đã chạm ngưỡng ở/)).toBeInTheDocument();
 });
 it('creates and deletes persistent alerts through the API', async () => {
   const alert = {
@@ -25,7 +35,7 @@ it('creates and deletes persistent alerts through the API', async () => {
     return Response.json({ alerts: options?.method === 'POST' ? [alert] : [], persistent: true });
   });
   vi.stubGlobal('fetch', request);
-  render(<PriceAlerts />);
+  render(<PriceAlerts />, { wrapper: DemoWalletProvider });
   await screen.findByText('Chưa có cảnh báo nào.');
   fireEvent.change(screen.getByLabelText('Ngưỡng giá (DBUSDC)'), { target: { value: '2' } });
   fireEvent.click(screen.getByRole('button', { name: 'Lưu cảnh báo' }));
@@ -53,7 +63,7 @@ it('imports the legacy browser alert list once and clears it only after success'
     return Response.json({ alerts: [alert], persistent: true });
   });
   vi.stubGlobal('fetch', request);
-  render(<PriceAlerts />);
+  render(<PriceAlerts />, { wrapper: DemoWalletProvider });
   expect(await screen.findByText('Đang theo dõi')).toBeInTheDocument();
   expect(request.mock.calls.some(([path]) => path.endsWith('/alerts/import'))).toBe(true);
   expect(localStorage.getItem('whaledex:price-alerts:v1')).toBeNull();

@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { formatUnits, parseUnits } from '../lib/amounts';
-import { demoBook, demoTickMs } from '../lib/demo-spot-market';
+import { demoBook } from '../lib/demo-spot-market';
 import {
   cancelDemoOrder,
   demoAvailable,
@@ -11,7 +11,7 @@ import {
   stepDemoTrading,
   type DemoOrderInput,
 } from '../lib/demo-spot-orders';
-import { useDemoWallet } from './demo-wallet';
+import { useDemoClock } from './demo-wallet';
 import { SpotCandlestickChart } from './spot-candlestick-chart';
 import { SpotOrderBook } from './spot-order-book';
 import { SpotActivity } from './spot-activity';
@@ -32,20 +32,13 @@ const demoSize = new Intl.NumberFormat('vi-VN', {
 });
 
 export function DemoMarketChart() {
-  const [trading, setTrading] = useDemoWallet();
-  const { market, orders } = trading;
+  const [trading, setTrading] = useDemoClock();
+  const { market, orders, paused } = trading;
   const available = demoAvailable(trading);
-  const [paused, setPaused] = useState(false);
   const [shortfall, setShortfall] = useState('');
   const [preview, setPreview] = useState<DemoOrderInput>();
   const [error, setError] = useState('');
   const [cancelId, setCancelId] = useState<number>();
-
-  useEffect(() => {
-    if (paused) return;
-    const timer = window.setInterval(() => setTrading(stepDemoTrading), demoTickMs);
-    return () => window.clearInterval(timer);
-  }, [paused, setTrading]);
 
   const last = market.trades[0]!;
   const asks = demoBook(market, 'sell');
@@ -83,7 +76,10 @@ export function DemoMarketChart() {
           </div>
           <div className="spot-chart-toolbar demo-chart-toolbar">
             <span>Nến 1 phút · Đồng hồ mô phỏng UTC+7</span>
-            <button type="button" onClick={() => setPaused((previous) => !previous)}>
+            <button
+              type="button"
+              onClick={() => setTrading((state) => ({ ...state, paused: !state.paused }))}
+            >
               {paused ? 'Tiếp tục mô phỏng' : 'Tạm dừng mô phỏng'}
             </button>
             {paused && (
