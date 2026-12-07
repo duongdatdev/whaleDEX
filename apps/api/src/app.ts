@@ -34,6 +34,7 @@ import { registerDemoContentRoutes } from './demo-content.js';
 import { registerLeaderboardRoutes } from './leaderboard.js';
 import { registerActivityLeaderboard } from './activity-leaderboard.js';
 import { registerReadControls } from './read-controls.js';
+import { createPortfolioPnlFillReader } from './portfolio-pnl.js';
 
 export function buildApp(
   options: FastifyServerOptions = {},
@@ -99,6 +100,16 @@ export function buildApp(
   const sessions = registerApplicationServices(app, {
     ...dependencies,
     loadPortfolio: dependencies.loadPortfolio ?? accountReader.wallet?.bind(accountReader),
+    loadPnlFills:
+      dependencies.loadPnlFills ??
+      createPortfolioPnlFillReader(fetch, dependencies.now ?? Date.now, async (digest) =>
+        client.core.getTransaction({ digest, include: { events: true, effects: true } }),
+      ),
+    loadManagerPortfolio:
+      dependencies.loadManagerPortfolio ??
+      (accountReader.portfolio
+        ? (owner, manager) => accountReader.portfolio!(owner, manager)
+        : undefined),
   });
   const { store } = dependencies;
   registerDemoAccountRoutes(
