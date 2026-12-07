@@ -16,7 +16,7 @@ import {
   type PnlFill,
 } from './portfolio-pnl.js';
 import type { WalletActivity } from './portfolio-wallet-activity.js';
-import type { createPortfolioPnlMarkReader } from './portfolio-pnl-marks.js';
+import { freshPnlMarkMs, type createPortfolioPnlMarkReader } from './portfolio-pnl-marks.js';
 import { calculateCrossMarketPortfolioPnl } from './portfolio-pnl-cross-market.js';
 
 export type PortfolioPrice = { symbol: string; price: number; asOf: number };
@@ -278,11 +278,35 @@ export function registerPortfolio(
       const snapshotAt = now();
       let scope = 'balance-manager:SUI_DBUSDC';
       let result: typeof pnl & { realizedSeries?: { time: number; value: number }[] } = pnl;
+      let estimate: ReturnType<typeof portfolioPnlSchema.parse>['estimate'];
       if (consistentDeepPortfolio && loadPnlMarks) {
+        const transfers = stored.activities.filter(
+          (activity) =>
+            activity.kind === 'manager-transfer' &&
+            activity.managerId === query.manager &&
+            (BigInt(activity.deltas.SUI ?? '0') !== 0n ||
+              BigInt(activity.deltas.DEEP ?? '0') !== 0n),
+        );
         const { marks } = await loadPnlMarks([
-          ...new Set(stored.fills.map(({ time }) => time)),
+          ...new Set([...stored.fills, ...transfers].map(({ time }) => time)),
           snapshotAt,
         ]);
+        const freshMarks = new Map(
+          [...marks].map(([at, mark]) => [
+            at,
+            {
+              ...mark,
+              suiPriceE9:
+                mark.suiAsOf !== null && at - mark.suiAsOf <= freshPnlMarkMs
+                  ? mark.suiPriceE9
+                  : null,
+              deepPriceE9:
+                mark.deepAsOf !== null && at - mark.deepAsOf <= freshPnlMarkMs
+                  ? mark.deepPriceE9
+                  : null,
+            },
+          ]),
+        );
         const netBalances = {
           SUI:
             balances.SUI + consistentDeepPortfolio.locked.SUI + consistentDeepPortfolio.settled.SUI,
@@ -295,21 +319,41 @@ export function registerPortfolio(
             consistentDeepPortfolio.locked.DEEP +
             consistentDeepPortfolio.settled.DEEP,
         };
-        const cross = calculateCrossMarketPortfolioPnl({
+        const inputs = {
           fills: stored.fills,
           balances: netBalances,
-          marks,
           snapshotAt,
           mayBeTruncated: stored.mayBeTruncated,
-          inventoryMovementUncertain: stored.activities.some(
-            (activity) =>
-              activity.kind === 'manager-transfer' &&
-              activity.managerId === query.manager &&
-              (BigInt(activity.deltas.SUI ?? '0') !== 0n ||
-                BigInt(activity.deltas.DEEP ?? '0') !== 0n),
-          ),
+        };
+        const cross = calculateCrossMarketPortfolioPnl({
+          ...inputs,
+          marks: freshMarks,
+          inventoryMovementUncertain: transfers.length > 0,
         });
         result = { ...cross, coverage: { ...pnl.coverage, ...cross.coverage } };
+        if (cross.realized === null || cross.unrealized === null || cross.currentValue === null) {
+          const indicative = calculateCrossMarketPortfolioPnl({
+            ...inputs,
+            marks,
+            transfers,
+            inventoryMovementUncertain: !observedActivity || stored.activityMayBeTruncated,
+          });
+          const latestMark = marks.get(snapshotAt);
+          if (
+            indicative.realized !== null ||
+            indicative.unrealized !== null ||
+            indicative.currentValue !== null
+          ) {
+            estimate = {
+              realized: indicative.realized,
+              unrealized: indicative.unrealized,
+              currentValue: indicative.currentValue,
+              suiAsOf: latestMark?.suiAsOf ?? null,
+              deepAsOf: latestMark?.deepAsOf ?? null,
+              usesTransferBasis: transfers.length > 0,
+            };
+          }
+        }
         scope = 'balance-manager:spot';
       }
       return portfolioPnlSchema.parse({
@@ -320,6 +364,7 @@ export function registerPortfolio(
         scope,
         updatedAt: snapshotAt,
         ...result,
+        estimate,
       });
     } catch {
       throw serviceError(503, 'Portfolio PnL unavailable');

@@ -200,6 +200,11 @@ export function PortfolioPnlPanel({ owner }: { owner: string }) {
   }, [manager, owner]);
 
   const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 6 });
+  const estimate = pnl?.estimate;
+  function amount(value: number | null, indicative: number | null | undefined, empty: string) {
+    if (value !== null) return `${number.format(value)} DBUSDC`;
+    return indicative == null ? empty : `≈ ${number.format(indicative)} DBUSDC (ước tính)`;
+  }
   return (
     <section className={styles.positions} aria-labelledby="portfolio-pnl-title">
       <div className={styles.sectionTitle}>
@@ -244,32 +249,31 @@ export function PortfolioPnlPanel({ owner }: { owner: string }) {
           <dl>
             <div>
               <dt>Đã thực hiện · FIFO</dt>
-              <dd>
-                {pnl.realized === null
-                  ? 'Chưa đủ dữ liệu'
-                  : `${number.format(pnl.realized)} DBUSDC`}
-              </dd>
+              <dd>{amount(pnl.realized, estimate?.realized, 'Chưa đủ dữ liệu')}</dd>
             </div>
             <div>
               <dt>Chưa thực hiện</dt>
-              <dd>
-                {pnl.unrealized === null
-                  ? 'Chưa đủ dữ liệu'
-                  : `${number.format(pnl.unrealized)} DBUSDC`}
-              </dd>
+              <dd>{amount(pnl.unrealized, estimate?.unrealized, 'Chưa đủ dữ liệu')}</dd>
             </div>
             <div>
               <dt>Giá trị hiện tại</dt>
-              <dd>
-                {pnl.currentValue === null
-                  ? 'Chưa đủ giá'
-                  : `${number.format(pnl.currentValue)} DBUSDC`}
-              </dd>
+              <dd>{amount(pnl.currentValue, estimate?.currentValue, 'Chưa đủ giá')}</dd>
             </div>
           </dl>
+          {estimate && (
+            <p>
+              Ước tính dùng giá khớp DeepBook Testnet gần nhất trước mỗi thời điểm, tối đa 7 ngày.
+              {estimate.usesTransferBasis &&
+                ' Giá vốn token nạp được ước tính theo giá tại thời điểm nạp.'}
+              {estimate.suiAsOf &&
+                ` Giá quy đổi SUI theo lượt khớp lúc ${new Date(estimate.suiAsOf).toLocaleString('vi-VN')}.`}
+              {estimate.deepAsOf &&
+                ` Mốc quy đổi DEEP/DBUSDC lúc ${new Date(estimate.deepAsOf).toLocaleString('vi-VN')}.`}
+            </p>
+          )}
           <p>
             Độ phủ: {pnl.coverage.complete ? 'đầy đủ' : 'chưa đầy đủ'}. Dữ liệu fills có thể bị giới
-            hạn; số dư chuyển vào, chuyển ra hoặc swap chưa đủ căn cứ không được tính vào basis.
+            hạn. Giá vốn chưa xác minh chỉ xuất hiện trong phần ước tính khi có dữ liệu Testnet.
           </p>
           <p>
             Hoạt động ví gần đây (ngoài PnL tài khoản): {pnl.coverage.observedActivity} giao dịch đã
