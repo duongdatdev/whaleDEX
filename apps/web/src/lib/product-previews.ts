@@ -12,7 +12,7 @@ export const productPreviews = [
   {
     slug: 'staking',
     title: 'Staking',
-    description: 'So sánh validator và thử ủy quyền SUI trong phiên demo.',
+    description: 'Đọc validator và vị thế ủy quyền SUI trực tiếp trên Testnet.',
   },
   {
     slug: 'referrals',
