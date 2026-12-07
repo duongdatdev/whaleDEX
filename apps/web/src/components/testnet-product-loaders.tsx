@@ -23,3 +23,8 @@ export const PredictLoader = dynamic(
   () => import('./predict-live').then((module) => module.PredictLive),
   { ssr: false, loading: LoadingProduct },
 );
+
+export const EarnLoader = dynamic(() => import('./earn-live').then((module) => module.EarnLive), {
+  ssr: false,
+  loading: LoadingProduct,
+});
