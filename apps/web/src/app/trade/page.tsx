@@ -1,17 +1,21 @@
+'use client';
+
+import { useState } from 'react';
 import Link from 'next/link';
 import { WalletLoader } from '../../components/wallet-loader';
 import { SiteLayout } from '../../components/site-layout';
+import { MARKETS, type MarketId } from '../../lib/deepbook';
 import styles from './trade-terminal.module.css';
 
 export default function TradePage() {
+  const [marketId, setMarketId] = useState<MarketId>('SUI_DBUSDC');
+  const market = MARKETS[marketId];
   return (
     <SiteLayout active="trade">
       <main id="main-content" className={`container app-page trade-page ${styles.terminal}`}>
         <div className="pair-header">
           <div>
-            <h1>
-              SUI <span>/</span> DBUSDC
-            </h1>
+            <h1>{market.base.symbol} <span>/</span> {market.quote.symbol}</h1>
             <p>Spot trên DeepBookV3</p>
           </div>
           <nav className="section-nav" aria-label="Khu vực giao dịch">
@@ -30,7 +34,7 @@ export default function TradePage() {
             <a href="#open-orders">Lệnh mở</a>
           </nav>
           <div className="trading-workspace terminal-workspace">
-            <WalletLoader view="terminal" />
+            <WalletLoader view="terminal" marketId={marketId} onMarketChange={setMarketId} />
           </div>
         </div>
       </main>

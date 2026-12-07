@@ -2,6 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import type { TradeDeskView } from './trade-desk';
+import type { MarketId } from '../lib/deepbook';
 
 export type WalletAppView = TradeDeskView | 'assets';
 
@@ -10,6 +11,14 @@ const WalletApp = dynamic(() => import('./wallet-app'), {
   loading: () => <p role="status">Đang tải ví…</p>,
 });
 
-export function WalletLoader({ view }: { view: WalletAppView }) {
-  return <WalletApp view={view} />;
+export function WalletLoader({
+  view,
+  marketId,
+  onMarketChange,
+}: {
+  view: WalletAppView;
+  marketId?: MarketId;
+  onMarketChange?: (marketId: MarketId) => void;
+}) {
+  return <WalletApp view={view} marketId={marketId} onMarketChange={onMarketChange} />;
 }
