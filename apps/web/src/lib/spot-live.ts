@@ -1,5 +1,5 @@
 import type { SuiGrpcClient } from '@mysten/sui/grpc';
-import { MARKET } from './deepbook';
+import { getMarket, type MarketId } from './deepbook';
 import type { SpotTrade } from './spot-market-data';
 
 type TransactionStream = ReturnType<SuiGrpcClient['subscriptionService']['subscribeTransactions']>;
@@ -10,7 +10,9 @@ const orderFilled =
 
 export function readSpotFills(
   transaction: Pick<NonNullable<Frame['transaction']>, 'digest' | 'timestamp' | 'events'>,
+  marketId: MarketId = 'SUI_DBUSDC',
 ): SpotTrade[] {
+  const market = getMarket(marketId);
   if (!transaction.digest || !transaction.timestamp) return [];
   const time =
     Number(transaction.timestamp.seconds) * 1000 + Math.floor(transaction.timestamp.nanos / 1e6);
@@ -22,11 +24,11 @@ export function readSpotFills(
       const value = fields[name]?.kind;
       return value?.oneofKind === 'stringValue' ? value.stringValue : '';
     };
-    if (field('pool_id') !== MARKET.pool) return [];
+    if (field('pool_id') !== market.pool) return [];
     const direction = fields.taker_is_bid?.kind;
     // DeepBook uses a 1e9 price scale adjusted for the two coin precisions.
-    const price = Number(field('price')) / 10 ** (9 + MARKET.quote.decimals - MARKET.base.decimals);
-    const size = Number(field('base_quantity')) / 10 ** MARKET.base.decimals;
+    const price = Number(field('price')) / 10 ** (9 + market.quote.decimals - market.base.decimals);
+    const size = Number(field('base_quantity')) / 10 ** market.base.decimals;
     if (
       direction?.oneofKind !== 'boolValue' ||
       !Number.isFinite(price) ||
@@ -52,7 +54,9 @@ export async function subscribeSpot(
   signal: AbortSignal,
   onReady: () => void,
   onTransaction: (fills: SpotTrade[]) => void,
+  marketId: MarketId = 'SUI_DBUSDC',
 ) {
+  const market = getMarket(marketId);
   if (client.network !== 'testnet') throw new Error('Expected Sui Testnet');
   const call = client.subscriptionService.subscribeTransactions(
     {
@@ -64,7 +68,7 @@ export async function subscribeSpot(
                 negated: false,
                 predicate: {
                   oneofKind: 'affectedObject',
-                  affectedObject: { objectId: MARKET.pool },
+                  affectedObject: { objectId: market.pool },
                 },
               },
             ],
@@ -88,6 +92,6 @@ export async function subscribeSpot(
       ready = true;
       onReady();
     }
-    if (frame.transaction) onTransaction(readSpotFills(frame.transaction));
+    if (frame.transaction) onTransaction(readSpotFills(frame.transaction, marketId));
   }
 }

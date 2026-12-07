@@ -4,7 +4,8 @@ import { useCurrentAccount, useCurrentClient, useDAppKit } from '@mysten/dapp-ki
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { formatUnits } from '../lib/amounts';
-import { GAS_BUDGET } from '../lib/deepbook';
+import { GAS_BUDGET, getMarket, type MarketId } from '../lib/deepbook';
+import { priceDecimals } from '../lib/deepbook-orders';
 import {
   prepareAccountAction,
   readManagerIds,
@@ -26,6 +27,7 @@ export function LimitOrders({
   spot = false,
   fundingOnly = false,
   lotSize,
+  marketId = 'SUI_DBUSDC',
 }: {
   tracker: TradingTransaction;
   version: number;
@@ -33,6 +35,7 @@ export function LimitOrders({
   spot?: boolean;
   fundingOnly?: boolean;
   lotSize?: number;
+  marketId?: MarketId;
 }) {
   const account = useCurrentAccount();
   const client = useCurrentClient();
@@ -47,10 +50,12 @@ export function LimitOrders({
           {!spot && (
             <h2 id="limit-heading">{fundingOnly ? 'Tài khoản giao dịch' : 'Lệnh giới hạn'}</h2>
           )}
-          {spot && <LimitOrderForm tracker={tracker} now={now} spot />}
+          {spot && <LimitOrderForm tracker={tracker} now={now} spot marketId={marketId} />}
           <p>Kết nối ví Sui Testnet để tạo tài khoản giao dịch và đặt lệnh.</p>
         </section>
-        {(spot || fundingOnly) && <SpotActivity id={fundingOnly ? 'activity' : 'open-orders'} />}
+        {(spot || fundingOnly) && (
+          <SpotActivity id={fundingOnly ? 'activity' : 'open-orders'} marketId={marketId} />
+        )}
       </>
     );
   return (
@@ -63,6 +68,7 @@ export function LimitOrders({
       spot={spot}
       fundingOnly={fundingOnly}
       lotSize={lotSize}
+      marketId={marketId}
     />
   );
 }
@@ -75,6 +81,7 @@ function TradingAccountDesk({
   spot,
   fundingOnly,
   lotSize,
+  marketId,
 }: {
   owner: string;
   tracker: TradingTransaction;
@@ -83,6 +90,7 @@ function TradingAccountDesk({
   spot: boolean;
   fundingOnly: boolean;
   lotSize?: number;
+  marketId: MarketId;
 }) {
   const client = useCurrentClient();
   const kit = useDAppKit();
@@ -95,6 +103,12 @@ function TradingAccountDesk({
   const [kind, setKind] = useState<'deposit' | 'withdraw'>('deposit');
   const [coin, setCoin] = useState<TradingCoin>('SUI');
   const [amount, setAmount] = useState('');
+  const [orderDraft, setOrderDraft] = useState<{
+    side: 'buy' | 'sell';
+    price: string;
+    quantity: string;
+    replaceOrderId: string;
+  }>();
   const [message, setMessage] = useState('');
   const [preparing, setPreparing] = useState(false);
   const [review, setReview] = useState<{
@@ -127,9 +141,11 @@ function TradingAccountDesk({
       setLoadError(false);
       setReview(undefined);
       try {
-        const managers = await readManagerIds(client, owner);
+        const managers = await readManagerIds(client, owner, marketId);
         const selected = managers.includes(manager) ? manager : (managers[0] ?? '');
-        const account = selected ? await readTradingAccount(client, owner, selected) : undefined;
+        const account = selected
+          ? await readTradingAccount(client, owner, selected, marketId)
+          : undefined;
         if (active) {
           setIds(managers);
           setData(account);
@@ -144,7 +160,7 @@ function TradingAccountDesk({
       active = false;
       generation.current++;
     };
-  }, [client, owner, manager, refresh, version]);
+  }, [client, owner, manager, marketId, refresh, version]);
 
   async function preview(action: AccountAction) {
     if (lock.current || busy) return;
@@ -153,7 +169,7 @@ function TradingAccountDesk({
     invalidate();
     const id = request.current;
     try {
-      const prepared = await prepareAccountAction(client, owner, action);
+      const prepared = await prepareAccountAction(client, owner, action, marketId);
       if (request.current === id && kit.stores.$connection.get().account?.address === owner)
         setReview({ prepared, action });
     } catch (error) {
@@ -379,13 +395,15 @@ function TradingAccountDesk({
               )}
               {!fundingOnly && (
                 <LimitOrderForm
-                  key={`limit:${data.manager}`}
+                  key={`limit:${data.manager}:${marketId}`}
                   account={data}
                   tracker={tracker}
                   now={now}
                   disabled={loading || loadError}
                   spot={spot}
                   lotSize={lotSize}
+                  marketId={marketId}
+                  draft={orderDraft}
                 />
               )}
             </>
@@ -442,6 +460,7 @@ function TradingAccountDesk({
           owner={owner}
           manager={data?.manager}
           version={version}
+          marketId={marketId}
         >
           {data ? (
             <OpenOrders
@@ -452,6 +471,17 @@ function TradingAccountDesk({
               now={now}
               tracker={tracker}
               disabled={loading || loadError}
+              marketId={marketId}
+              onReplace={(order) => {
+                const market = getMarket(marketId);
+                setOrderDraft({
+                  side: order.side,
+                  price: formatUnits(order.price, priceDecimals(marketId)),
+                  quantity: formatUnits(order.remaining, market.base.decimals),
+                  replaceOrderId: order.id,
+                });
+                document.getElementById('limit-order')?.scrollIntoView();
+              }}
             />
           ) : (
             <>
