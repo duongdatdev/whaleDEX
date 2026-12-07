@@ -1,27 +1,28 @@
-import { marketTradesResponseSchema, parseSpotTrades } from '@whaledex/shared';
+import { marketIdSchema, marketTradesResponseSchema, parseSpotTrades } from '@whaledex/shared';
 import { z } from 'zod';
 import { createBoundedFetch } from './read-controls.js';
 const optionsSchema = z
   .object({
+    market: marketIdSchema.default('SUI_DBUSDC'),
     limit: z.number().int().min(1).max(100).default(15),
     since: z.number().int().nonnegative().optional(),
   })
   .strict();
 export function createMarketTradesReader(read: typeof fetch = fetch, now: () => number = Date.now) {
   const fetchData = createBoundedFetch(read);
-  return async (options: { limit?: number; since?: number } = {}) => {
+  return async (options: { market?: 'SUI_DBUSDC' | 'DEEP_SUI'; limit?: number; since?: number } = {}) => {
     const query = optionsSchema.parse(options);
     const fetchedAt = now();
     if (query.since !== undefined && query.since > fetchedAt)
       throw new Error('INVALID_TRADE_RANGE');
     const base = {
       network: 'testnet' as const,
-      market: 'SUI_DBUSDC' as const,
+      market: query.market,
       source: 'deepbook-indexer' as const,
       fetchedAt,
     };
     try {
-      const url = new URL('https://deepbook-indexer.testnet.mystenlabs.com/trades/SUI_DBUSDC');
+      const url = new URL(`https://deepbook-indexer.testnet.mystenlabs.com/trades/${query.market}`);
       url.searchParams.set('limit', String(query.limit));
       url.searchParams.set(
         'start_time',
