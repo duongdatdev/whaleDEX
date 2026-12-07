@@ -3,11 +3,11 @@
 import { useCurrentClient, useDAppKit } from '@mysten/dapp-kit-react';
 import { useEffect, useRef, useState } from 'react';
 import { formatUnits, parseUnits } from '../lib/amounts';
-import { GAS_BUDGET } from '../lib/deepbook';
+import { GAS_BUDGET, getMarket, type MarketId } from '../lib/deepbook';
 import {
   prepareLimitOrder,
   OrderFundingError,
-  PRICE_DECIMALS,
+  priceDecimals,
   type LimitOrderInput,
   type TradingAccount,
 } from '../lib/deepbook-orders';
@@ -29,6 +29,8 @@ export function LimitOrderForm({
   disabled = false,
   spot = false,
   lotSize,
+  marketId = 'SUI_DBUSDC',
+  draft,
 }: {
   account?: TradingAccount;
   tracker: TradingTransaction;
@@ -36,9 +38,12 @@ export function LimitOrderForm({
   disabled?: boolean;
   spot?: boolean;
   lotSize?: number;
+  marketId?: MarketId;
+  draft?: Pick<LimitOrderInput, 'side' | 'price' | 'quantity' | 'replaceOrderId'>;
 }) {
   const client = useCurrentClient();
   const kit = useDAppKit();
+  const marketInfo = getMarket(marketId);
   const [input, setInput] = useState<LimitOrderInput>({
     side: 'buy',
     price: '',
@@ -58,10 +63,11 @@ export function LimitOrderForm({
   const lock = useRef(false);
   const busy = disabled || preparing || tracker.busy || tracker.unresolved;
   const currentReview = review?.accountVersion === account?.updatedAt ? review : undefined;
-  const token = input.side === 'buy' ? 'DBUSDC' : 'SUI';
+  const token = input.side === 'buy' ? marketInfo.quote.symbol : marketInfo.base.symbol;
   const balance = account?.available[token];
-  const price = market ? undefined : decimal(input.price, PRICE_DECIMALS);
-  const quantity = decimal(input.quantity, 9);
+  const decimals = priceDecimals(marketId);
+  const price = market ? undefined : decimal(input.price, decimals);
+  const quantity = decimal(input.quantity, marketInfo.base.decimals);
   const total =
     price !== undefined && quantity !== undefined
       ? (price * quantity + 999999999n) / 1000000000n
@@ -74,7 +80,10 @@ export function LimitOrderForm({
         : price
           ? (balance * 1000000000n) / price
           : undefined;
-  const lot = lotSize === undefined ? undefined : decimal(lotSize.toFixed(9), 9);
+  const lot =
+    lotSize === undefined
+      ? undefined
+      : decimal(lotSize.toFixed(marketInfo.base.decimals), marketInfo.base.decimals);
   const maxQuantity = rawMax !== undefined && lot ? (rawMax / lot) * lot : undefined;
   function change(patch: Partial<LimitOrderInput>) {
     request.current++;
@@ -83,6 +92,18 @@ export function LimitOrderForm({
     setMessage('');
     setShortfall(undefined);
   }
+  useEffect(() => {
+    if (!draft) return;
+    const id = ++request.current;
+    queueMicrotask(() => {
+      if (id !== request.current) return;
+      setMarket(false);
+      setInput((value) => ({ ...value, ...draft, postOnly: false }));
+      setReview(undefined);
+      setMessage('');
+      setShortfall(undefined);
+    });
+  }, [draft]);
   useEffect(() => {
     const generation = request;
     let previous = kit.stores.$connection.get().account;
@@ -112,6 +133,7 @@ export function LimitOrderForm({
         account.owner,
         account.manager,
         market ? { side: input.side, quantity: input.quantity, slippageBps } : input,
+        marketId,
       );
       if (id === request.current && kit.stores.$connection.get().account?.address === account.owner)
         setReview({ ...prepared, accountVersion: account.updatedAt });
@@ -141,6 +163,7 @@ export function LimitOrderForm({
               spotOrder: {
                 manager: currentReview.intent.manager,
                 clientOrderId: currentReview.intent.clientOrderId,
+                market: marketId,
               },
             }
           : {}),
@@ -157,7 +180,7 @@ export function LimitOrderForm({
       {spot && !account ? (
         <h2 id="limit-heading">Đặt lệnh Spot</h2>
       ) : (
-        <h3 id="limit-heading">{spot ? 'Đặt lệnh Spot' : 'Đặt lệnh giới hạn · SUI / DBUSDC'}</h3>
+        <h3 id="limit-heading">{spot ? 'Đặt lệnh Spot' : `Đặt lệnh giới hạn · ${marketInfo.base.symbol} / ${marketInfo.quote.symbol}`}</h3>
       )}
       <p>
         {market
@@ -178,8 +201,8 @@ export function LimitOrderForm({
             disabled={busy}
             onChange={(e) => change({ side: e.target.value as 'buy' | 'sell' })}
           >
-            <option value="buy">Mua SUI bằng DBUSDC</option>
-            <option value="sell">Bán SUI lấy DBUSDC</option>
+            <option value="buy">Mua {marketInfo.base.symbol} bằng {marketInfo.quote.symbol}</option>
+            <option value="sell">Bán {marketInfo.base.symbol} lấy {marketInfo.quote.symbol}</option>
           </select>
         </label>
         <label>
@@ -195,7 +218,7 @@ export function LimitOrderForm({
             }}
           >
             <option value="limit">Limit</option>
-            {spot && <option value="market">Market</option>}
+            {spot && <option value="market">IOC · Giá bảo vệ</option>}
             <option value="post-only">Post-only · Chỉ Maker</option>
           </select>
         </label>
@@ -217,7 +240,7 @@ export function LimitOrderForm({
           </label>
         ) : (
           <label>
-            Giá giới hạn (DBUSDC/SUI)
+            Giá giới hạn ({marketInfo.quote.symbol}/{marketInfo.base.symbol})
             <input
               inputMode="decimal"
               value={input.price}
@@ -228,7 +251,7 @@ export function LimitOrderForm({
           </label>
         )}
         <label>
-          Số lượng lệnh (SUI)
+          Số lượng lệnh ({marketInfo.base.symbol})
           <input
             inputMode="decimal"
             value={input.quantity}
@@ -259,8 +282,10 @@ export function LimitOrderForm({
             : preparing
               ? 'Đang mô phỏng lệnh…'
               : market
-                ? 'Xem lại lệnh Market'
-                : 'Xem lại lệnh giới hạn'}
+                ? 'Xem lại lệnh IOC'
+                : input.replaceOrderId
+                  ? 'Xem lại lệnh thay thế'
+                  : 'Xem lại lệnh giới hạn'}
         </button>
       </form>
       {spot && (
@@ -276,7 +301,7 @@ export function LimitOrderForm({
                   type="button"
                   className="ticket-max"
                   disabled={busy}
-                  onClick={() => change({ quantity: formatUnits(maxQuantity, 9) })}
+                  onClick={() => change({ quantity: formatUnits(maxQuantity, marketInfo.base.decimals) })}
                 >
                   Tối đa theo số dư
                 </button>
@@ -285,7 +310,7 @@ export function LimitOrderForm({
           </div>
           <div>
             <dt>Tổng theo giá Limit</dt>
-            <dd>{total === undefined ? '—' : `${formatUnits(total, PRICE_DECIMALS)} DBUSDC`}</dd>
+            <dd>{total === undefined ? '—' : `${formatUnits(total, marketInfo.quote.decimals)} ${marketInfo.quote.symbol}`}</dd>
           </div>
           <div>
             <dt>Phí mạng và phí lệnh</dt>
@@ -298,20 +323,25 @@ export function LimitOrderForm({
         <SpotFundingHint kind={shortfall.kind} token={token} canDeposit={shortfall.canDeposit} />
       )}
       {currentReview && (
-        <div className="review" aria-label="Xem lại lệnh giới hạn">
-          <h3>{currentReview.action} · Sui Testnet</h3>
+        <div className="review" aria-label={currentReview.replacedOrder ? 'Xem lại thay thế lệnh' : 'Xem lại lệnh giới hạn'}>
+          <h3>{currentReview.intent.immediate ? 'Lệnh IOC' : currentReview.action} · Sui Testnet</h3>
+          {currentReview.replacedOrder && (
+            <p role="status">
+              Cùng một giao dịch sẽ hủy lệnh #{currentReview.replacedOrder.id} rồi đặt lệnh mới. Nếu mô phỏng hoặc ký thất bại, lệnh cũ vẫn giữ nguyên.
+            </p>
+          )}
           <dl className="order-details">
             <div>
               <dt>{currentReview.intent.immediate ? 'Giá bảo vệ' : 'Giá giới hạn'}</dt>
-              <dd>{formatUnits(currentReview.intent.price, PRICE_DECIMALS)} DBUSDC/SUI</dd>
+              <dd>{formatUnits(currentReview.intent.price, decimals)} {marketInfo.quote.symbol}/{marketInfo.base.symbol}</dd>
             </div>
             <div>
               <dt>Số lượng</dt>
-              <dd>{formatUnits(currentReview.intent.quantity, 9)} SUI</dd>
+              <dd>{formatUnits(currentReview.intent.quantity, marketInfo.base.decimals)} {marketInfo.base.symbol}</dd>
             </div>
             <div>
               <dt>Giá trị tại giá giới hạn hoặc giá bảo vệ</dt>
-              <dd>{formatUnits(currentReview.quoteAmount, 6)} DBUSDC</dd>
+              <dd>{formatUnits(currentReview.quoteAmount, marketInfo.quote.decimals)} {marketInfo.quote.symbol}</dd>
             </div>
             <div>
               <dt>
@@ -337,9 +367,9 @@ export function LimitOrderForm({
             <div>
               <dt>Tick / lot / minimum</dt>
               <dd>
-                {formatUnits(currentReview.rules.tick, PRICE_DECIMALS)} DBUSDC /{' '}
-                {formatUnits(currentReview.rules.lot, 9)} /{' '}
-                {formatUnits(currentReview.rules.minimum, 9)} SUI
+                {formatUnits(currentReview.rules.tick, decimals)} {marketInfo.quote.symbol} /{' '}
+                {formatUnits(currentReview.rules.lot, marketInfo.base.decimals)} /{' '}
+                {formatUnits(currentReview.rules.minimum, marketInfo.base.decimals)} {marketInfo.base.symbol}
               </dd>
             </div>
           </dl>
@@ -362,7 +392,7 @@ export function LimitOrderForm({
           </p>
           <div className="row">
             <button disabled={busy || now >= currentReview.expiresAt} onClick={sign}>
-              Xác nhận đặt lệnh & ký
+              {currentReview.replacedOrder ? 'Xác nhận thay thế & ký' : 'Xác nhận đặt lệnh & ký'}
             </button>
             <button disabled={preparing || tracker.busy} onClick={() => setReview(undefined)}>
               Đóng xem lại lệnh

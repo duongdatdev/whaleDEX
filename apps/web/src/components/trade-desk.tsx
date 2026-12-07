@@ -13,6 +13,8 @@ import {
   estimatePriceImpact,
   GAS_BUDGET,
   MARKET,
+  MARKETS,
+  getMarket,
   prepareSwap,
   QUOTE_TTL,
   quoteSwap,
@@ -20,6 +22,7 @@ import {
   type MarketSnapshot,
   type Side,
   type SwapQuote,
+  type MarketId,
 } from '../lib/deepbook';
 
 import { TX_STATUS, useTradingTransaction } from './use-trading-transaction';
@@ -50,15 +53,20 @@ export function TradeDesk({
   onConfirmed,
   view = 'all',
   balanceVersion = 0,
+  marketId = 'SUI_DBUSDC',
+  onMarketChange,
 }: {
   onConfirmed: () => void;
   view?: TradeDeskView;
   balanceVersion?: number;
+  marketId?: MarketId;
+  onMarketChange?: (marketId: MarketId) => void;
 }) {
   const account = useCurrentAccount();
   const client = useCurrentClient();
   const network = useCurrentNetwork();
   const kit = useDAppKit();
+  const marketDefinition = MARKETS[marketId];
   const [market, setMarket] = useState<MarketSnapshot>();
   const [marketError, setMarketError] = useState(false);
   const [marketVersion, setMarketVersion] = useState(0);
@@ -88,6 +96,7 @@ export function TradeDesk({
     setMarketVersion((value) => value + 1);
   });
   const { record, checking, unresolved } = tracker;
+  const receiptMarket = getMarket(record?.spotOrder?.market ?? 'SUI_DBUSDC');
   const busy = preparing || tracker.busy;
   const MarketContainer = view === 'terminal' ? 'details' : 'section';
 
@@ -167,6 +176,7 @@ export function TradeDesk({
           }
           refreshBook.current();
         },
+        marketId,
       )
         .catch(() => {})
         .finally(() => {
@@ -182,7 +192,7 @@ export function TradeDesk({
       controller.abort();
       clearTimeout(reconnect);
     };
-  }, [client, view]);
+  }, [client, marketId, view]);
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
@@ -198,7 +208,7 @@ export function TradeDesk({
       clearTimeout(timer);
       refreshing = true;
       try {
-        const data = await readMarket(client);
+        const data = await readMarket(client, marketDefinition);
         if (!active) return;
         setMarket(data);
         setMarketError(false);
@@ -218,7 +228,7 @@ export function TradeDesk({
       active = false;
       clearTimeout(timer);
     };
-  }, [client, live, marketVersion, view]);
+  }, [client, live, marketDefinition, marketVersion, view]);
 
   const supported =
     network === 'testnet' &&
@@ -499,9 +509,11 @@ export function TradeDesk({
       )}
       {(view === 'all' || view === 'orders' || view === 'terminal' || view === 'funding') && (
         <LimitOrders
+          key={marketId}
           tracker={tracker}
           version={marketVersion}
           now={now}
+          marketId={marketId}
           spot={view === 'terminal'}
           lotSize={
             market && !marketError && now - market.updatedAt <= 30_000
@@ -526,11 +538,11 @@ export function TradeDesk({
               <dl className="ticket-summary">
                 <div>
                   <dt>Khớp trong giao dịch này</dt>
-                  <dd>{tracker.fillReceipt.base} SUI</dd>
+                  <dd>{tracker.fillReceipt.base} {receiptMarket.base.symbol}</dd>
                 </div>
                 <div>
                   <dt>Giá trung bình</dt>
-                  <dd>{tracker.fillReceipt.average} DBUSDC/SUI</dd>
+                  <dd>{tracker.fillReceipt.average} {receiptMarket.quote.symbol}/{receiptMarket.base.symbol}</dd>
                 </div>
                 <div>
                   <dt>Số lần khớp</dt>
@@ -594,7 +606,28 @@ export function TradeDesk({
           {view === 'terminal' && <summary>Sổ lệnh</summary>}
           <div className={view === 'terminal' ? 'terminal-market-content' : undefined}>
             <div className="row">
-              <h2 id="market-heading">{view === 'terminal' ? 'Sổ lệnh' : 'SUI / DBUSDC'}</h2>
+              <h2 id="market-heading">{view === 'terminal' ? 'Sổ lệnh' : `${marketDefinition.base.symbol} / ${marketDefinition.quote.symbol}`}</h2>
+              {view === 'terminal' && onMarketChange && (
+                <label className="trade-pair-picker">
+                  Cặp giao dịch
+                  <select
+                    value={marketId}
+                    onChange={(event) => {
+                      onMarketChange(event.target.value as MarketId);
+                      setMarket(undefined);
+                      setMarketError(false);
+                      setLiveFills([]);
+                      setMarketVersion((value) => value + 1);
+                    }}
+                  >
+                    {Object.values(MARKETS).map((pair) => (
+                      <option key={pair.key} value={pair.key}>
+                        {pair.base.symbol} / {pair.quote.symbol}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <button onClick={() => setMarketVersion((value) => value + 1)}>
                 Làm mới thị trường
               </button>
@@ -602,7 +635,7 @@ export function TradeDesk({
             <p hidden={view === 'terminal'}>
               DeepBookV3 · Testnet ·{' '}
               <a
-                href={`https://suiscan.xyz/testnet/object/${MARKET.pool}`}
+                href={`https://suiscan.xyz/testnet/object/${marketDefinition.pool}`}
                 target="_blank"
                 rel="noreferrer"
               >
@@ -657,8 +690,8 @@ export function TradeDesk({
                             <table>
                               <thead>
                                 <tr>
-                                  <th>Giá (DBUSDC)</th>
-                                  <th>Số lượng (SUI)</th>
+                                  <th>Giá ({marketDefinition.quote.symbol})</th>
+                                  <th>Số lượng ({marketDefinition.base.symbol})</th>
                                 </tr>
                               </thead>
                               <tbody>
@@ -682,15 +715,15 @@ export function TradeDesk({
                     </div>
                   )}
                   <p>
-                    Lot size: {market.params.lotSize} SUI · Minimum size: {market.params.minSize}{' '}
-                    SUI
+                    Lot size: {market.params.lotSize} {marketDefinition.base.symbol} · Minimum size: {market.params.minSize}{' '}
+                    {marketDefinition.base.symbol}
                   </p>
                 </>
               )}
             </div>
             <details>
               <summary>Coin type được phép</summary>
-              {[MARKET.base, MARKET.quote, MARKET.fee].map((coin) => (
+              {[marketDefinition.base, marketDefinition.quote, marketDefinition.fee].map((coin) => (
                 <p className="mono address" key={coin.symbol}>
                   {coin.symbol}: {coin.type}
                 </p>
@@ -701,6 +734,9 @@ export function TradeDesk({
       )}
       {view === 'terminal' && (
         <SpotMarketPanels
+          marketId={marketId}
+          baseSymbol={marketDefinition.base.symbol}
+          quoteSymbol={marketDefinition.quote.symbol}
           live={live}
           liveFills={liveFills}
           liveVersion={liveVersion}
@@ -719,7 +755,7 @@ export function TradeDesk({
             <section className="panel">
               <h2>Thị trường Spot</h2>
               <div className="spot-market-row">
-                <strong>SUI / DBUSDC</strong>
+                <strong>{marketDefinition.base.symbol} / {marketDefinition.quote.symbol}</strong>
                 <span>Testnet</span>
               </div>
               <dl className="ticket-summary">
@@ -737,7 +773,7 @@ export function TradeDesk({
                 </div>
               </dl>
               <a
-                href={`https://suiscan.xyz/testnet/object/${MARKET.pool}`}
+                href={`https://suiscan.xyz/testnet/object/${marketDefinition.pool}`}
                 target="_blank"
                 rel="noreferrer"
               >
