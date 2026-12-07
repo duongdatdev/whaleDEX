@@ -9,6 +9,7 @@ import {
 import styles from '../app/assets/portfolio.module.css';
 
 export function formatRawAmount(raw: string, decimals: number) {
+  if (raw.startsWith('-')) return '-' + formatRawAmount(raw.slice(1), decimals);
   const padded = raw.padStart(decimals + 1, '0');
   if (!decimals) return padded;
   const fraction = padded.slice(-decimals).replace(/0+$/, '');
