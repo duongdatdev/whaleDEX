@@ -2,12 +2,11 @@ import { notFound } from 'next/navigation';
 import { productPreviews } from '../../lib/product-previews';
 import { PageHeading, SiteLayout } from '../../components/site-layout';
 import { ExplorerDemo } from '../../components/explorer-demo';
-import { SubAccountsDemo } from '../../components/sub-accounts-demo';
 import { WalletPoints } from '../../components/wallet-points';
 import { Announcements } from '../../components/announcements';
 import { OutcomesDemo } from '../../components/outcomes-demo';
 import { EarnDemo } from '../../components/earn-demo';
-import { StakingLoader } from '../../components/testnet-product-loaders';
+import { StakingLoader, SubaccountsLoader } from '../../components/testnet-product-loaders';
 import { WalletReferrals } from '../../components/wallet-referrals';
 import { ActivityLeaderboard } from '../../components/activity-leaderboard';
 
@@ -18,7 +17,7 @@ const content = {
   referrals: WalletReferrals,
   leaderboard: ActivityLeaderboard,
   explorer: ExplorerDemo,
-  subAccounts: SubAccountsDemo,
+  subAccounts: SubaccountsLoader,
   points: WalletPoints,
   announcements: Announcements,
 };
@@ -35,7 +34,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   if (!product) notFound();
   const Content = content[product.slug];
   return (
-    <SiteLayout active={section} demo={['outcomes', 'earn', 'subAccounts'].includes(section)}>
+    <SiteLayout active={section} demo={['outcomes', 'earn'].includes(section)}>
       <main id="main-content" className="container app-page">
         {section !== 'earn' && (
           <PageHeading title={product.title} description={product.description} />
