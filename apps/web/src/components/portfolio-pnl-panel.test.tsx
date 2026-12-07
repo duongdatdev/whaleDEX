@@ -1,0 +1,76 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { PortfolioPnlPanel } from './connected-portfolio';
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+it('selects a verified manager and displays account-scoped PnL with coverage gaps', async () => {
+  const owner = '0x' + 'a'.repeat(64);
+  const managers = ['0x' + 'b'.repeat(64), '0x' + 'c'.repeat(64)];
+  const fetcher = vi.fn(async (input: string | URL) => {
+    const url = String(input);
+    if (url.includes('/api/account-data/'))
+      return Response.json({
+        network: 'testnet',
+        managers: managers.map((id) => ({
+          id,
+          owner,
+          network: 'testnet',
+          packageOriginalId: '0x' + 'd'.repeat(64),
+        })),
+      });
+    if (url.includes('/demo/session')) return Response.json({ mode: 'sandbox' });
+    const managerId = new URL(
+      'http://local' + url.slice(url.indexOf('/portfolio/pnl')),
+    ).searchParams.get('manager');
+    return Response.json({
+      owner,
+      managerId,
+      network: 'testnet',
+      quote: 'DBUSDC',
+      scope: 'balance-manager:SUI_DBUSDC',
+      updatedAt: 10,
+      realized: null,
+      unrealized: 2,
+      currentValue: 10,
+      coverage: {
+        observedFills: 4,
+        mayBeTruncated: true,
+        outsideTransfersKnown: false,
+        activityAvailable: true,
+        activityMayBeTruncated: true,
+        observedActivity: 8,
+        managerTransfers: 1,
+        walletSwaps: 2,
+        externalTransfers: 1,
+        unclassifiedActivity: 1,
+        walletGasSuiRaw: '100000000',
+        unsupportedMarkets: [],
+        unknownBasisAssets: ['SUI'],
+        unpricedFees: 0,
+        complete: false,
+        reasons: ['Some SUI balance has no observed FIFO acquisition basis.'],
+      },
+    });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  render(<PortfolioPnlPanel owner={owner} />);
+  expect(await screen.findByText('Chưa đủ dữ liệu')).toBeInTheDocument();
+  expect(screen.getByText(/4 fills đã xác minh/)).toBeInTheDocument();
+  expect(screen.getByText(/2 swap/)).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Tài khoản DeepBook để tính PnL'), {
+    target: { value: managers[1] },
+  });
+  await waitFor(() =>
+    expect(fetcher.mock.calls.some(([url]) => String(url).includes('manager=' + managers[1]))).toBe(
+      true,
+    ),
+  );
+  expect(screen.getByText(/fills có thể bị giới hạn/)).toBeInTheDocument();
+  expect(
+    screen.getByText(/Some SUI balance has no observed FIFO acquisition basis/),
+  ).toBeInTheDocument();
+});
