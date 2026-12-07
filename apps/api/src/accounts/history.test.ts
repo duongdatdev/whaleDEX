@@ -8,6 +8,25 @@ it('requests a finite bounded indexer window and does not claim complete history
   expect(historyBounds.mayBeTruncated).toBe(true);
 });
 
+it('requests maker, taker, and order history for the selected pool', async () => {
+  const manager = '0x' + '1'.repeat(64);
+  const fetcher = vi.fn<typeof fetch>(async () => new Response('[]'));
+  const read = createHistoryReader(fetcher);
+  await Promise.all([
+    read(manager, 'orders', 'DEEP_SUI'),
+    read(manager, 'maker', 'DEEP_SUI'),
+    read(manager, 'taker', 'DEEP_SUI'),
+  ]);
+  const urls = fetcher.mock.calls.map(([url]) => new URL(String(url)));
+  expect(urls.map((url) => url.pathname)).toEqual([
+    '/orders/DEEP_SUI/' + manager,
+    '/trades/DEEP_SUI',
+    '/trades/DEEP_SUI',
+  ]);
+  expect(urls[1]!.searchParams.get('maker_balance_manager_id')).toBe(manager);
+  expect(urls[2]!.searchParams.get('taker_balance_manager_id')).toBe(manager);
+});
+
 import { normalizeAccountHistory } from './history.js';
 
 it('retains partial cancellation and assigns each fill to its correct manager and order', () => {
