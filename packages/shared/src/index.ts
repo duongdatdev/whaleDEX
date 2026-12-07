@@ -10,6 +10,7 @@ export type HealthResponse = z.infer<typeof healthResponseSchema>;
 export * from './markets.js';
 export * from './explorer.js';
 export * from './demo-content.js';
+export * from './admin.js';
 export {
   actions as earnActions,
   initialPosition as initialEarnPosition,

@@ -28,6 +28,7 @@ const app = buildApp(
   {
     store: storage ? createDocumentStore(storage.database) : undefined,
     origin: env.APP_ORIGIN,
+    adminWallets: new Set(env.ADMIN_WALLET_ADDRESSES),
     loadAlertTrades: async () => {
       const market = await readTrades({ limit: 100, since: Date.now() - 600_000 });
       if (market.status === 'unavailable') throw new Error('ALERT_PRICE_UNAVAILABLE');

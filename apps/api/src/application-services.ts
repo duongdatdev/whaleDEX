@@ -9,6 +9,7 @@ import { registerPoints } from './points.js';
 import { registerReferrals } from './referrals.js';
 import { registerClaims } from './claims.js';
 import { registerOutcomes } from './outcomes.js';
+import { registerAdmin } from './admin.js';
 
 export type ApplicationDependencies = PortfolioDependencies & {
   store?: DocumentStore;
@@ -16,6 +17,7 @@ export type ApplicationDependencies = PortfolioDependencies & {
   now?: () => number;
   loadAlertTrades?: () => Promise<AlertTrade[]>;
   alertPollMs?: number;
+  adminWallets?: ReadonlySet<string>;
 };
 
 export function registerApplicationServices(
@@ -24,6 +26,7 @@ export function registerApplicationServices(
 ) {
   const { store, origin = 'http://localhost:3000', now = Date.now } = dependencies;
   const sessions = store ? createSessionService({ store, origin, now }) : null;
+  registerAdmin(app, { store, sessions, origin, now, adminWallets: dependencies.adminWallets });
   registerPortfolio(app, dependencies);
   registerOutcomes(app, store && sessions ? { store, sessions, now } : undefined);
   if (store && sessions) registerWalletSession(app, { store, sessions, origin, now });
