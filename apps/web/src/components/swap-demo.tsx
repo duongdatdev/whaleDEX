@@ -2,10 +2,11 @@
 
 import { useState } from 'react';
 import { formatUnits, parseUnits } from '../lib/amounts';
+import { demoAvailable } from '../lib/demo-spot-orders';
+import { useDemoWallet } from './demo-wallet';
 import type { Side } from '../lib/deepbook';
 import styles from '../app/swap/swap.module.css';
 
-const initialBalances = { SUI: 100_000_000_000n, DBUSDC: 250_000_000n };
 const precision = { SUI: 9, DBUSDC: 6 };
 const feeBps = 20n;
 
@@ -13,13 +14,19 @@ export function SwapDemo() {
   const [side, setSide] = useState<Side>('buy');
   const [quantity, setQuantity] = useState('');
   const [slippage, setSlippage] = useState(50);
-  const [balances, setBalances] = useState(initialBalances);
+  const [wallet, setWallet] = useDemoWallet();
+  const balances = demoAvailable(wallet);
   const [review, setReview] = useState<{ amount: bigint; received: bigint; minimum: bigint }>();
   const [error, setError] = useState('');
   const [receipt, setReceipt] = useState('');
   const from = side === 'buy' ? 'DBUSDC' : 'SUI';
   const to = side === 'buy' ? 'SUI' : 'DBUSDC';
+  const price = BigInt(Math.round(wallet.market.trades[0]!.price * 10000));
   const print = (amount: bigint, coin: typeof from) => formatUnits(amount, precision[coin]);
+  function estimate(amount: bigint) {
+    const gross = side === 'buy' ? (amount * 10_000_000n) / price : (amount * price) / 10_000_000n;
+    return (gross * (10_000n - feeBps)) / 10_000n;
+  }
 
   function invalidate() {
     setReview(undefined);
@@ -31,7 +38,7 @@ export function SwapDemo() {
     <section className="panel" aria-labelledby="demo-swap-title">
       <h2 id="demo-swap-title">Đổi token</h2>
       <p className={styles.hint}>
-        Tỷ giá mẫu 1 SUI = 2,5 DBUSDC · Phí mô phỏng 0,2% tính vào số nhận.
+        Giá mô phỏng 1 SUI = {formatUnits(price, 4)} DBUSDC · Phí 0,2% tính vào số nhận.
       </p>
       <form
         className="trade-form"
@@ -41,8 +48,7 @@ export function SwapDemo() {
           try {
             const amount = parseUnits(quantity, precision[from]);
             if (amount > balances[from]) throw new Error('Số lượng vượt quá số dư demo.');
-            const gross = side === 'buy' ? amount * 400n : amount / 400n;
-            const received = (gross * (10000n - feeBps)) / 10000n;
+            const received = estimate(amount);
             const minimum = (received * BigInt(10000 - slippage)) / 10000n;
             if (minimum === 0n) throw new Error('Số lượng quá nhỏ để báo giá.');
             setReview({ amount, received, minimum });
@@ -138,13 +144,32 @@ export function SwapDemo() {
           <button
             type="button"
             onClick={() => {
-              setBalances((previous) => ({
-                ...previous,
-                [from]: previous[from] - review.amount,
-                [to]: previous[to] + review.received,
-              }));
+              if (review.amount > balances[from]) {
+                setReview(undefined);
+                setError('Số dư khả dụng đã thay đổi. Hãy lấy báo giá mới.');
+                return;
+              }
+              const received = estimate(review.amount);
+              if (received < review.minimum) {
+                setReview(undefined);
+                setError('Giá đã vượt mức trượt giá. Hãy lấy báo giá mới.');
+                return;
+              }
+              const swap = { from, to, amount: review.amount, received } as const;
+              setWallet((previous) => {
+                if (swap.amount > demoAvailable(previous)[from]) return previous;
+                return {
+                  ...previous,
+                  balances: {
+                    ...previous.balances,
+                    [from]: previous.balances[from] - swap.amount,
+                    [to]: previous.balances[to] + swap.received,
+                  },
+                  swaps: [...previous.swaps, swap].slice(-30),
+                };
+              });
               setReceipt(
-                `Đã mô phỏng đổi ${print(review.amount, from)} ${from} sang ${print(review.received, to)} ${to}.`,
+                `Đã mô phỏng đổi ${print(review.amount, from)} ${from} sang ${print(received, to)} ${to}.`,
               );
               setQuantity('');
               setReview(undefined);
