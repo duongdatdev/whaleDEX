@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, expect, it, vi } from 'vitest';
 import { demoTickMs } from '../lib/demo-spot-market';
 import { DemoMarketChart } from './demo-market-chart';
+import { DemoWalletProvider } from './demo-wallet';
 
 afterEach(() => {
   cleanup();
@@ -10,7 +11,7 @@ afterEach(() => {
 
 it('updates Demo price, candle volume and order book together, and pauses on request', () => {
   vi.useFakeTimers();
-  const { container } = render(<DemoMarketChart />);
+  const { container } = render(<DemoMarketChart />, { wrapper: DemoWalletProvider });
   const tape = screen.getByRole('table', { name: 'Lượt khớp giả lập' });
   const book = screen.getByRole('table', { name: 'Sổ lệnh giả lập' });
   const lastPrice = () => book.querySelector('.demo-book-last strong')?.textContent;
@@ -43,7 +44,7 @@ it('updates Demo price, candle volume and order book together, and pauses on req
 
 it('reviews, cancels, and fills model orders using the same demo activity', () => {
   vi.useFakeTimers();
-  render(<DemoMarketChart />);
+  render(<DemoMarketChart />, { wrapper: DemoWalletProvider });
   fireEvent.click(screen.getByRole('button', { name: 'Tạm dừng mô phỏng' }));
   const place = (price: string, type = 'Limit') => {
     fireEvent.change(screen.getByLabelText('Loại lệnh'), { target: { value: type } });
