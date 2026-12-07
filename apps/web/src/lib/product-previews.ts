@@ -7,7 +7,7 @@ export const productPreviews = [
   {
     slug: 'earn',
     title: 'Earn',
-    description: 'Theo dõi tài sản cho vay, tài sản thế chấp và khoản vay.',
+    description: 'Cung cấp thanh khoản, quản lý ký quỹ và vay DBUSDC qua DeepBook Margin Testnet.',
   },
   {
     slug: 'staking',
