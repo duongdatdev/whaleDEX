@@ -9,14 +9,14 @@ import { OutcomesDemo } from '../../components/outcomes-demo';
 import { EarnDemo } from '../../components/earn-demo';
 import { StakingDemo } from '../../components/staking-demo';
 import { WalletReferrals } from '../../components/wallet-referrals';
-import { LeaderboardDemo } from '../../components/leaderboard-demo';
+import { ActivityLeaderboard } from '../../components/activity-leaderboard';
 
 const content = {
   outcomes: OutcomesDemo,
   earn: EarnDemo,
   staking: StakingDemo,
   referrals: WalletReferrals,
-  leaderboard: LeaderboardDemo,
+  leaderboard: ActivityLeaderboard,
   explorer: ExplorerDemo,
   subAccounts: SubAccountsDemo,
   points: WalletPoints,
@@ -37,7 +37,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   return (
     <SiteLayout
       active={section}
-      demo={['outcomes', 'earn', 'staking', 'subAccounts', 'leaderboard'].includes(section)}
+      demo={['outcomes', 'earn', 'staking', 'subAccounts'].includes(section)}
     >
       <main id="main-content" className="container app-page">
         {section !== 'earn' && (

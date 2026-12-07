@@ -32,6 +32,7 @@ import {
 import { registerExplorerRoutes, createExplorerReader } from './explorer.js';
 import { registerDemoContentRoutes } from './demo-content.js';
 import { registerLeaderboardRoutes } from './leaderboard.js';
+import { registerActivityLeaderboard } from './activity-leaderboard.js';
 import { registerReadControls } from './read-controls.js';
 
 export function buildApp(
@@ -66,6 +67,7 @@ export function buildApp(
   registerExplorerRoutes(app, createExplorerReader(testnetProvider));
   registerDemoContentRoutes(app);
   registerLeaderboardRoutes(app);
+  registerActivityLeaderboard(app, { now: dependencies.now });
 
   app.get<{ Reply: SuiReadiness }>('/ready', async (_request, reply) => {
     const readiness = await checkSui();
