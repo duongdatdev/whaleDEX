@@ -17,3 +17,9 @@ For a different web origin, set `APP_ORIGIN` to the browser's URL origin in both
 - `GET /v1/portfolio/history` requires the verified wallet session cookie for the same address in the query.
 - Alert thresholds are evaluated against the configured trade provider. Sandbox Outcomes, Points, and Referrals use clearly labeled fixture data.
 - Do not use fixture results as proof of Testnet balances, trade fills, or market activity.
+
+## Admin
+
+Set `ADMIN_WALLET_ADDRESSES` in `apps/api/.env` to the comma-separated, full public Sui addresses of the operators. Restart the API after adding or removing addresses. With an empty allowlist or no database connection, admin endpoints are disabled. Use HTTPS for public origins. Local loopback HTTP is supported for development.
+
+Open `/admin` on the configured web origin, connect an allowed wallet, and sign the admin message. The admin session lasts 15 minutes and is separate from a normal wallet session. Operators can edit drafts, publish, archive, and restore announcements. Only published announcements appear at `/announcements`. The dashboard retains up to 100 announcements and the latest 200 audit entries.
