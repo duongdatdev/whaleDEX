@@ -45,6 +45,28 @@ export const portfolioHistorySchema = z.object({
   ),
 });
 export type PortfolioHistory = z.infer<typeof portfolioHistorySchema>;
+export const portfolioPnlSchema = z.object({
+  owner: z.string().regex(/^0x[a-f0-9]{64}$/),
+  managerId: z.string().regex(/^0x[a-f0-9]{64}$/),
+  network: z.literal('testnet'),
+  quote: z.literal('DBUSDC'),
+  scope: z.literal('balance-manager:SUI_DBUSDC'),
+  updatedAt: z.number().int().nonnegative(),
+  realized: z.number().finite().nullable(),
+  unrealized: z.number().finite().nullable(),
+  currentValue: z.number().finite().nonnegative().nullable(),
+  coverage: z.object({
+    observedFills: z.number().int().nonnegative(),
+    mayBeTruncated: z.boolean(),
+    outsideTransfersKnown: z.literal(false),
+    unsupportedMarkets: z.array(z.string()),
+    unknownBasisAssets: z.array(z.string()),
+    unpricedFees: z.number().int().nonnegative(),
+    complete: z.boolean(),
+    reasons: z.array(z.string()),
+  }),
+});
+export type PortfolioPnl = z.infer<typeof portfolioPnlSchema>;
 export const pointsLedgerSchema = z.object({
   mode: z.literal('sandbox'),
   total: z.number().int().nonnegative(),
