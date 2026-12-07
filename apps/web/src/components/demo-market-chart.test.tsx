@@ -40,3 +40,30 @@ it('updates Demo price, candle volume and order book together, and pauses on req
   act(() => vi.advanceTimersByTime(demoTickMs));
   expect(snapshot()).not.toEqual(after);
 });
+
+it('reviews, cancels, and fills model orders using the same demo activity', () => {
+  vi.useFakeTimers();
+  render(<DemoMarketChart />);
+  fireEvent.click(screen.getByRole('button', { name: 'Tạm dừng mô phỏng' }));
+  const place = (price: string, type = 'Limit') => {
+    fireEvent.change(screen.getByLabelText('Loại lệnh'), { target: { value: type } });
+    fireEvent.change(screen.getByLabelText('Số lượng (SUI)'), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText(/Giá giới hạn/), { target: { value: price } });
+    fireEvent.click(screen.getByRole('button', { name: 'Xem lại lệnh mẫu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận đặt lệnh demo' }));
+  };
+
+  place('1');
+  expect(screen.getByText(/Khả dụng: 100 SUI · 248 DBUSDC/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Hủy #1' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận hủy #1' }));
+  expect(screen.getByText(/Khả dụng: 100 SUI · 250 DBUSDC/)).toBeInTheDocument();
+  place('2', 'Market');
+  fireEvent.click(screen.getByRole('button', { name: 'Tiến một nhịp' }));
+  expect(screen.getByText(/Khả dụng: 102 SUI/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Lịch sử khớp' }));
+  expect(screen.getByText(/#2 · 2 SUI tại/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Lịch sử lệnh' }));
+  expect(screen.getByText(/#1 .*Đã hủy/)).toBeInTheDocument();
+  expect(screen.getByText(/#2 .*Đã khớp/)).toBeInTheDocument();
+});
