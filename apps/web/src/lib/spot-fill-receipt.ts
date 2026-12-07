@@ -2,11 +2,12 @@ import { bcs } from '@mysten/sui/bcs';
 import type { SuiClientTypes } from '@mysten/sui/client';
 import { normalizeSuiAddress } from '@mysten/sui/utils';
 import { formatUnits } from './amounts';
-import { MARKET } from './deepbook';
+import { MARKET, getMarket, type MarketId } from './deepbook';
 
 export type SpotReceiptKey = {
   manager: string;
   clientOrderId: string;
+  market?: MarketId;
 };
 
 const orderFilled = bcs.struct('OrderFilled', {
@@ -34,6 +35,7 @@ const eventType =
 
 export function readSpotFillReceipt(events: SuiClientTypes.Event[], order: SpotReceiptKey) {
   const manager = normalizeSuiAddress(order.manager);
+  const market = getMarket(order.market ?? MARKET.key);
   let base = 0n;
   let quote = 0n;
   let deepFees = 0n;
@@ -43,7 +45,7 @@ export function readSpotFillReceipt(events: SuiClientTypes.Event[], order: SpotR
     if (event.eventType !== eventType) continue;
     const fill = orderFilled.parse(event.bcs);
     if (
-      fill.pool !== normalizeSuiAddress(MARKET.pool) ||
+      fill.pool !== normalizeSuiAddress(market.pool) ||
       fill.takerManager !== manager ||
       fill.takerClient !== order.clientOrderId
     )
@@ -56,10 +58,13 @@ export function readSpotFillReceipt(events: SuiClientTypes.Event[], order: SpotR
   }
   if (!base) return undefined;
   return {
-    base: formatUnits(base, 9),
-    quote: formatUnits(quote, 6),
-    average: formatUnits((quote * 1000000000n) / base, 6),
-    fee: allFeesInDeep ? formatUnits(deepFees, 6) : undefined,
+    base: formatUnits(base, market.base.decimals),
+    quote: formatUnits(quote, market.quote.decimals),
+    average: formatUnits(
+      (quote * 10n ** BigInt(market.base.decimals)) / base,
+      market.quote.decimals,
+    ),
+    fee: allFeesInDeep ? formatUnits(deepFees, market.fee.decimals) : undefined,
     fillCount,
   };
 }

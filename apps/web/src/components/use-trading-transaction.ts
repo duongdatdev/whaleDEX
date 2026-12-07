@@ -3,6 +3,7 @@
 import { useCurrentAccount, useCurrentClient, useDAppKit } from '@mysten/dapp-kit-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { Transaction } from '@mysten/sui/transactions';
+import { accountHistoryMarketSchema } from '@whaledex/shared';
 import { readSpotFillReceipt, type SpotReceiptKey } from '../lib/spot-fill-receipt';
 
 export type TxRecord = {
@@ -29,6 +30,7 @@ function restore(): TxRecord | null {
       /^[1-9A-HJ-NP-Za-km-z]{43,44}$/.test(data.digest) &&
       /^0x[0-9a-f]{64}$/i.test(data.owner)
     ) {
+      const receiptMarket = accountHistoryMarketSchema.optional().safeParse(data.spotOrder?.market);
       return {
         digest: data.digest,
         owner: data.owner,
@@ -37,8 +39,13 @@ function restore(): TxRecord | null {
           typeof data.spotOrder?.manager === 'string' &&
           /^0x[0-9a-f]{64}$/i.test(data.spotOrder.manager) &&
           typeof data.spotOrder.clientOrderId === 'string' &&
-          /^\d{1,20}$/.test(data.spotOrder.clientOrderId)
-            ? { manager: data.spotOrder.manager, clientOrderId: data.spotOrder.clientOrderId }
+          /^\d{1,20}$/.test(data.spotOrder.clientOrderId) &&
+          receiptMarket.success
+            ? {
+                manager: data.spotOrder.manager,
+                clientOrderId: data.spotOrder.clientOrderId,
+                market: receiptMarket.data,
+              }
             : undefined,
         status: ['confirmed', 'failed', 'rejected'].includes(data.status) ? data.status : 'unknown',
       };
@@ -62,6 +69,7 @@ export function useTradingTransaction(onConfirmed: () => void) {
   }>();
   const receiptManager = record?.spotOrder?.manager;
   const receiptOrder = record?.spotOrder?.clientOrderId;
+  const receiptMarket = record?.spotOrder?.market;
   const receiptDigest = record?.status === 'confirmed' ? record.digest : undefined;
   useEffect(() => {
     if (!receiptManager || !receiptOrder || !receiptDigest || client.network !== 'testnet') return;
@@ -73,6 +81,7 @@ export function useTradingTransaction(onConfirmed: () => void) {
         const value = readSpotFillReceipt(tx.events, {
           manager: receiptManager,
           clientOrderId: receiptOrder,
+          market: receiptMarket,
         });
         setReceipt({ digest: receiptDigest, value });
       })
@@ -82,7 +91,7 @@ export function useTradingTransaction(onConfirmed: () => void) {
     return () => {
       active = false;
     };
-  }, [client, receiptDigest, receiptManager, receiptOrder]);
+  }, [client, receiptDigest, receiptManager, receiptOrder, receiptMarket]);
   const lock = useRef(false);
   const unresolved =
     !!record && ['awaiting-signature', 'submitted', 'unknown'].includes(record.status);
