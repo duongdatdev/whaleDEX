@@ -285,7 +285,7 @@ function StakingPanelSession() {
               disabled={busy || !amount || !selectedValidator}
               onClick={() => void prepare('stake')}
             >
-              Mô phỏng ủy quyền
+              Xem lại ủy quyền
             </button>
             {positions.length > 0 && (
               <>
@@ -311,7 +311,7 @@ function StakingPanelSession() {
                   disabled={busy || !selectedPosition}
                   onClick={() => void prepare('withdraw')}
                 >
-                  Mô phỏng hủy ủy quyền
+                  Xem lại hủy ủy quyền
                 </button>
               </>
             )}
@@ -343,16 +343,10 @@ function StakingPanelSession() {
               <dt>Phí ước tính</dt>
               <dd>{formatUnits(review.gasEstimate, 9)} SUI</dd>
             </div>
-            <div>
-              <dt>Digest mô phỏng</dt>
-              <dd>
-                <code>{review.digest}</code>
-              </dd>
-            </div>
           </dl>
           <p>
-            Stake hoặc unstake được xử lý theo epoch. Hủy ủy quyền áp dụng cho toàn bộ đối tượng đã
-            chọn.
+            Kiểm tra số lượng và phí trước khi ký trong ví. Yêu cầu được gửi lên Sui Testnet và xử
+            lý theo epoch. Hủy ủy quyền áp dụng cho toàn bộ vị thế đã chọn.
           </p>
           <button type="button" onClick={() => void confirm()} disabled={busy}>
             Ký và gửi yêu cầu
