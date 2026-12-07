@@ -1,4 +1,6 @@
 import { z } from 'zod';
+export const accountHistoryMarketSchema = z.enum(['SUI_DBUSDC', 'DEEP_SUI']);
+export type AccountHistoryMarket = z.infer<typeof accountHistoryMarketSchema>;
 export const accountAddressSchema = z.string().regex(/^0x[0-9a-f]{64}$/);
 export const rawAmountSchema = z
   .string()
