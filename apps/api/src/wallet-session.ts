@@ -42,6 +42,7 @@ export function registerWalletSession(
   const cookiePath = administrator ? '/api/application/admin' : '/';
   const cookieFlags = `Path=${cookiePath}; HttpOnly; SameSite=Strict${origin.startsWith('https:') ? '; Secure' : ''}`;
   const lifetime = administrator ? 900 : 3600;
+  const authLimits = administrator ? { bodyLimit: 32768 } : {};
   let adminWindow: { start: number; requests: number } | undefined;
 
   function requireOrigin(request: FastifyRequest) {
@@ -71,7 +72,7 @@ export function registerWalletSession(
     return !administrator || administrator.has(session.address) ? session : null;
   }
 
-  app.post(prefix + '/challenge', async (request, reply) => {
+  app.post(prefix + '/challenge', authLimits, async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     requireOrigin(request);
     const { address } = parseBody(z.object({ address: addressSchema }).strict(), request.body);
@@ -93,7 +94,7 @@ export function registerWalletSession(
     );
     return { nonce, message, expiresAt };
   });
-  app.post(prefix + '/verify', async (request, reply) => {
+  app.post(prefix + '/verify', authLimits, async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     requireOrigin(request);
     const { nonce, signature } = parseBody(
