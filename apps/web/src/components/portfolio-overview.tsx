@@ -191,12 +191,15 @@ export function PortfolioOverview({ demo }: { demo: boolean }) {
               <h2>Lịch sử Swap demo</h2>
               {wallet.swaps.length ? (
                 <ol reversed>
-                  {wallet.swaps.slice().reverse().map((swap, index) => (
-                    <li key={index}>
-                      Đổi {formatUnits(swap.amount, decimals[swap.from])} {swap.from} sang{' '}
-                      {formatUnits(swap.received, decimals[swap.to])} {swap.to}
-                    </li>
-                  ))}
+                  {wallet.swaps
+                    .slice()
+                    .reverse()
+                    .map((swap) => (
+                      <li key={swap.id}>
+                        Đổi {formatUnits(swap.amount, decimals[swap.from])} {swap.from} sang{' '}
+                        {formatUnits(swap.received, decimals[swap.to])} {swap.to}
+                      </li>
+                    ))}
                 </ol>
               ) : (
                 <p>Chưa có giao dịch Swap trong phiên.</p>
