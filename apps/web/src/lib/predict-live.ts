@@ -1,5 +1,6 @@
 import {
   PredictClient,
+  getConfig,
   getDeployment,
   snapStrike,
   type ActiveMarket,
@@ -8,6 +9,14 @@ import type { ClientWithCoreApi } from '@mysten/sui/client';
 
 export const PREDICT_NETWORK = 'testnet' as const;
 export const MIN_MARKET_LIFETIME_MS = 30_000;
+
+const TESTNET_ETH_UNDERLYING = {
+  symbol: 'ETH',
+  propbookUnderlyingId: 2,
+  pythFeed: '0x0fecc87531e32a221c8c7f7876661374918de0fd0eca610f1ca996246537bca4',
+  blockScholesValueStore: '0x0bdf3bde174059bbfc8c3f182d4313e801f4d4c63c0cde85aac5e00a56d6d0ba',
+  blockScholesSviStore: '0x4caa9167f0d4e7fe1053bfbf8aca791edea8bfabafbaaab75824054910cdb31c',
+} as const;
 
 export type PredictUnderlying = 'BTC' | 'ETH';
 
@@ -32,7 +41,15 @@ export function createPredictClient(client: ClientWithCoreApi) {
   if (deployment.deployment !== 'deepbook-predict-testnet') {
     throw new Error(`Unexpected Predict deployment: ${deployment.deployment}`);
   }
-  return new PredictClient({ network: PREDICT_NETWORK, client });
+  const config = getConfig(PREDICT_NETWORK);
+  return new PredictClient({
+    network: PREDICT_NETWORK,
+    client,
+    config: {
+      ...config,
+      underlyings: { ...config.underlyings, ETH: TESTNET_ETH_UNDERLYING },
+    },
+  });
 }
 
 export async function loadPredictBoards(
@@ -92,8 +109,7 @@ export async function loadPredictBoards(
           mintPaused: summary.mintPaused,
         } satisfies PredictBoard;
       } catch (error) {
-        // The registry can expose other underlyings than the SDK config records. A wrong-feed
-        // failure is the on-chain signal that this BTC-only client cannot price that board.
+        // Keep a stale or mismatched feed from taking down boards that have valid live pricing.
         if (
           typeof error === 'object' &&
           error !== null &&
