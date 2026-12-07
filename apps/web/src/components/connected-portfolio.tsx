@@ -164,9 +164,10 @@ export function PortfolioPnlPanel({ owner }: { owner: string }) {
     if (!manager) {
       return () => controller.abort();
     }
+    let loading = false;
     async function loadPnl() {
-      setPending(true);
-      setPnl(undefined);
+      if (loading || document.visibilityState === 'hidden') return;
+      loading = true;
       try {
         const response = await applicationRequest(
           `portfolio/pnl?address=${encodeURIComponent(owner)}&manager=${encodeURIComponent(manager)}`,
@@ -179,13 +180,23 @@ export function PortfolioPnlPanel({ owner }: { owner: string }) {
           setError('');
         }
       } catch {
-        if (!controller.signal.aborted) setError('Không tải được PnL Spot. Hãy thử lại.');
+        if (!controller.signal.aborted)
+          setError('Chưa làm mới được PnL Spot. Trang sẽ tự thử lại.');
       } finally {
+        loading = false;
         if (!controller.signal.aborted) setPending(false);
       }
     }
     void loadPnl();
-    return () => controller.abort();
+    const timer = window.setInterval(loadPnl, 30_000);
+    document.addEventListener('visibilitychange', loadPnl);
+    window.addEventListener('focus', loadPnl);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', loadPnl);
+      window.removeEventListener('focus', loadPnl);
+    };
   }, [manager, owner]);
 
   const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 6 });
@@ -199,7 +210,12 @@ export function PortfolioPnlPanel({ owner }: { owner: string }) {
             aria-label="Tài khoản DeepBook để tính PnL"
             disabled={!managers.length}
             value={manager}
-            onChange={(event) => setManager(event.target.value)}
+            onChange={(event) => {
+              setPnl(undefined);
+              setPending(true);
+              setError('');
+              setManager(event.target.value);
+            }}
           >
             {!managers.length && <option value="">Chưa có tài khoản</option>}
             {managers.map((id, index) => (
@@ -220,7 +236,10 @@ export function PortfolioPnlPanel({ owner }: { owner: string }) {
           <p>
             Phạm vi: tài khoản đã chọn ·{' '}
             {pnl.scope === 'balance-manager:spot' ? 'SUI/DBUSDC và DEEP/SUI' : 'SUI/DBUSDC'} ·
-            Testnet · {pnl.coverage.observedFills} fills đã xác minh.
+            Testnet · {pnl.coverage.observedFills} lượt khớp đã xác minh · Cập nhật{' '}
+            <time dateTime={new Date(pnl.updatedAt).toISOString()}>
+              {new Date(pnl.updatedAt).toLocaleTimeString('vi-VN')}
+            </time>
           </p>
           <dl>
             <div>
