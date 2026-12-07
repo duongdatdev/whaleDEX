@@ -1,4 +1,9 @@
-import { PredictClient, getDeployment, type ActiveMarket } from '@mysten/deepbook-v3/predict';
+import {
+  PredictClient,
+  getDeployment,
+  snapStrike,
+  type ActiveMarket,
+} from '@mysten/deepbook-v3/predict';
 import type { ClientWithCoreApi } from '@mysten/sui/client';
 
 export const PREDICT_NETWORK = 'testnet' as const;
@@ -11,6 +16,7 @@ export type PredictBoard = {
   tickSize: number;
   admissionTickSize: number;
   referencePrice: number;
+  strike: number;
   nav: number;
   up: number;
   down: number;
@@ -40,17 +46,17 @@ export async function loadPredictBoards(
         marketId: market.id,
       };
       try {
-        const [summary, odds] = await Promise.all([
-          client.read.market(coordinates),
-          client.read.price({ ...coordinates, strike: 'reference' }),
-        ]);
+        const summary = await client.read.market(coordinates);
         if (!summary || summary.id !== market.id || summary.referencePrice === null) return null;
+        const strike = snapStrike(summary.referencePrice, summary.admissionTickSize);
+        const odds = await client.read.price({ ...coordinates, strike });
         return {
           id: summary.id,
           expiryMs: summary.expiryMs,
           tickSize: summary.tickSize,
           admissionTickSize: summary.admissionTickSize,
           referencePrice: summary.referencePrice,
+          strike,
           nav: summary.nav,
           up: odds.up,
           down: odds.down,
