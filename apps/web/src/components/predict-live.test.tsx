@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => {
+  const transaction = (kind: string) => ({ kind, setSender: vi.fn() });
   const plan = {
     accepting: true,
     refusal: null,
@@ -34,8 +35,8 @@ const mocks = vi.hoisted(() => {
       settlement: vi.fn(),
     },
     tx: {
-      deposit: vi.fn(() => ({ kind: 'deposit-transaction' })),
-      withdraw: vi.fn(async () => ({ kind: 'withdraw-transaction' })),
+      deposit: vi.fn(() => transaction('deposit-transaction')),
+      withdraw: vi.fn(async () => transaction('withdraw-transaction')),
       enqueuePlan: vi.fn(async () => ({ transaction: { kind: 'queued-transaction' } })),
     },
     decode: { enqueue: vi.fn(() => ({ recordId: 71n })) },
@@ -43,14 +44,31 @@ const mocks = vi.hoisted(() => {
   const suiClient = {
     core: {
       getBalance: vi.fn(),
-      getTransaction: vi.fn(async () => ({ Transaction: { events: [] } })),
+      getTransaction: vi.fn(async () => ({
+        Transaction: { events: [], effects: { status: { success: true } } },
+      })),
+      simulateTransaction: vi.fn(async () => ({
+        Transaction: {
+          effects: {
+            status: { success: true },
+            gasUsed: { computationCost: '1000', storageCost: '0', storageRebate: '0' },
+          },
+        },
+        gasPaymentMocked: false,
+      })),
+      waitForTransaction: vi.fn(async () => ({ Transaction: { digest: '0xabcdef123456' } })),
     },
   };
   const dAppKit = {
     signAndExecuteTransaction: vi.fn(async () => ({ Transaction: { digest: '0xabcdef123456' } })),
+    stores: {
+      $connection: { get: () => ({ account: mocks.account }) },
+      $currentNetwork: { get: () => mocks.network },
+    },
   };
   return {
     account: null as null | { address: string; chains: string[] },
+    network: 'testnet' as 'testnet' | 'mainnet',
     predictClient,
     board,
     plan,
@@ -62,7 +80,7 @@ const mocks = vi.hoisted(() => {
 vi.mock('@mysten/dapp-kit-react', () => ({
   useCurrentAccount: () => mocks.account,
   useCurrentClient: () => mocks.suiClient,
-  useCurrentNetwork: () => 'testnet',
+  useCurrentNetwork: () => mocks.network,
 }));
 vi.mock('../lib/dapp-kit', () => ({ dAppKit: mocks.dAppKit }));
 vi.mock('../lib/predict-live', () => ({
@@ -80,6 +98,7 @@ import { PredictLive } from './predict-live';
 beforeEach(() => {
   window.localStorage.clear();
   mocks.account = { address: '0xwallet', chains: ['sui:testnet'] };
+  mocks.network = 'testnet';
   mocks.predictClient.read.balance.mockReset().mockResolvedValue(20);
   mocks.predictClient.read.positions.mockReset().mockResolvedValue([]);
   mocks.predictClient.read.planMint.mockReset().mockResolvedValue(mocks.plan);
@@ -90,10 +109,24 @@ beforeEach(() => {
   mocks.predictClient.tx.enqueuePlan.mockClear();
   mocks.suiClient.core.getBalance
     .mockReset()
-    .mockResolvedValue({ balance: { balance: '10000000' } });
+    .mockImplementation(async ({ coinType }: { coinType: string }) => ({
+      balance: { balance: coinType === '0x2::sui::SUI' ? '1000000000' : '10000000' },
+    }));
   mocks.suiClient.core.getTransaction
     .mockReset()
-    .mockResolvedValue({ Transaction: { events: [] } });
+    .mockResolvedValue({ Transaction: { events: [], effects: { status: { success: true } } } });
+  mocks.suiClient.core.simulateTransaction.mockReset().mockResolvedValue({
+    Transaction: {
+      effects: {
+        status: { success: true },
+        gasUsed: { computationCost: '1000', storageCost: '0', storageRebate: '0' },
+      },
+    },
+    gasPaymentMocked: false,
+  });
+  mocks.suiClient.core.waitForTransaction
+    .mockReset()
+    .mockResolvedValue({ Transaction: { digest: '0xabcdef123456' } });
   mocks.dAppKit.signAndExecuteTransaction.mockReset().mockResolvedValue({
     Transaction: { digest: '0xabcdef123456' },
   });
@@ -140,27 +173,63 @@ describe('PredictLive', () => {
     fireEvent.change(screen.getByLabelText('Nạp DUSDC và tạo tài khoản'), {
       target: { value: '3' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Tạo tài khoản và nạp' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xem lại tạo tài khoản và nạp' }));
 
-    expect(
-      await screen.findByText(/Giao dịch tạo tài khoản Predict và nạp số dư đã được Sui xác nhận/),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Xem lại nạp DUSDC' })).toBeInTheDocument();
+    expect(mocks.dAppKit.signAndExecuteTransaction).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục tới ví ký' }));
+    expect(await screen.findByText(/Sui đã xác nhận giao dịch nạp DUSDC/)).toBeInTheDocument();
     expect(mocks.predictClient.tx.deposit).toHaveBeenCalledWith('0xwallet', 3, { create: true });
+    expect(mocks.suiClient.core.simulateTransaction).toHaveBeenCalledOnce();
+    expect(mocks.suiClient.core.waitForTransaction).toHaveBeenCalledOnce();
   });
 
   it('withdraws Predict DUSDC to the wallet with a signed Testnet transaction', async () => {
     render(<PredictLive />);
     await screen.findByRole('heading', { name: 'Phiếu dự đoán' });
     fireEvent.change(screen.getByLabelText('Rút DUSDC về ví'), { target: { value: '4' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Rút DUSDC' }));
-    expect(await screen.findByText(/đã xác nhận lệnh rút DUSDC/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Xem lại rút DUSDC' }));
+    expect(await screen.findByRole('heading', { name: 'Xem lại rút DUSDC' })).toBeInTheDocument();
+    expect(mocks.dAppKit.signAndExecuteTransaction).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục tới ví ký' }));
+    expect(await screen.findByText(/Sui đã xác nhận giao dịch rút DUSDC/)).toBeInTheDocument();
     expect(mocks.predictClient.tx.withdraw).toHaveBeenCalledWith('0xwallet', 4);
     expect(mocks.dAppKit.signAndExecuteTransaction).toHaveBeenCalledWith(
       expect.objectContaining({
         network: 'testnet',
-        transaction: { kind: 'withdraw-transaction' },
+        transaction: expect.objectContaining({ kind: 'withdraw-transaction' }),
       }),
     );
+  });
+
+  it('does not open the wallet if the active network changed after review', async () => {
+    render(<PredictLive />);
+    await screen.findByRole('heading', { name: 'Phiếu dự đoán' });
+    fireEvent.change(screen.getByLabelText('Rút DUSDC về ví'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Xem lại rút DUSDC' }));
+    await screen.findByRole('heading', { name: 'Xem lại rút DUSDC' });
+    mocks.network = 'mainnet';
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục tới ví ký' }));
+    expect(await screen.findByText(/Ví hoặc mạng đã đổi/)).toBeInTheDocument();
+    expect(mocks.dAppKit.signAndExecuteTransaction).not.toHaveBeenCalled();
+  });
+
+  it('keeps an uncertain submitted digest visible and blocks another funding action', async () => {
+    mocks.suiClient.core.waitForTransaction.mockRejectedValue(new Error('timeout'));
+    render(<PredictLive />);
+    await screen.findByRole('heading', { name: 'Phiếu dự đoán' });
+    fireEvent.change(screen.getByLabelText('Rút DUSDC về ví'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Xem lại rút DUSDC' }));
+    await screen.findByRole('heading', { name: 'Xem lại rút DUSDC' });
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục tới ví ký' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Giao dịch đang chờ xác nhận' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Kiểm tra trạng thái on-chain' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xem lại rút DUSDC' })).toBeDisabled();
+    expect(mocks.dAppKit.signAndExecuteTransaction).toHaveBeenCalledOnce();
   });
 
   it('recovers saved queue records through on-chain order and settlement reads', async () => {
