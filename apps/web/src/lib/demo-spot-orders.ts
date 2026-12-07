@@ -23,6 +23,7 @@ export function startDemoTrading() {
     alerts: [] as PriceAlert[],
     balances: { SUI: 100_000_000_000n, DBUSDC: 250_000_000n },
     swaps: [] as {
+      id: number;
       from: 'SUI' | 'DBUSDC';
       to: 'SUI' | 'DBUSDC';
       amount: bigint;
