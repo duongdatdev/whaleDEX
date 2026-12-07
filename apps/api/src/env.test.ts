@@ -6,11 +6,21 @@ describe('API environment', () => {
     expect(parseEnv({})).toEqual({
       NODE_ENV: 'development',
       APP_ORIGIN: 'http://localhost:3000',
+      ADMIN_WALLET_ADDRESSES: [],
       HOST: '127.0.0.1',
       PORT: 3001,
       DEFAULT_SUI_NETWORK: 'testnet',
       SUI_GRPC_TIMEOUT_MS: 10000,
     });
+  });
+
+  it('normalizes the admin allowlist and rejects invalid entries', () => {
+    const address = '0x' + 'a'.repeat(64);
+    expect(
+      parseEnv({ ADMIN_WALLET_ADDRESSES: ` ${address.toUpperCase()}, ${address} ` })
+        .ADMIN_WALLET_ADDRESSES,
+    ).toEqual([address]);
+    expect(() => parseEnv({ ADMIN_WALLET_ADDRESSES: '0x123' })).toThrow('ADMIN_WALLET_ADDRESSES');
   });
 
   it('accepts deployment overrides', () => {
