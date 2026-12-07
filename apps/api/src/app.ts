@@ -35,6 +35,7 @@ import { registerLeaderboardRoutes } from './leaderboard.js';
 import { registerActivityLeaderboard } from './activity-leaderboard.js';
 import { registerReadControls } from './read-controls.js';
 import { createPortfolioPnlFillReader } from './portfolio-pnl.js';
+import { createPortfolioPnlMarkReader } from './portfolio-pnl-marks.js';
 import { createPortfolioWalletActivityReader } from './portfolio-wallet-activity.js';
 
 export function buildApp(
@@ -112,6 +113,12 @@ export function buildApp(
       (accountReader.portfolio
         ? (owner, manager) => accountReader.portfolio!(owner, manager)
         : undefined),
+    loadDeepSuiPortfolio:
+      dependencies.loadDeepSuiPortfolio ??
+      (!dependencies.loadManagerPortfolio && accountReader.portfolio
+        ? (owner, manager) => accountReader.portfolio!(owner, manager, 'DEEP_SUI')
+        : undefined),
+    loadPnlMarks: dependencies.loadPnlMarks ?? createPortfolioPnlMarkReader(),
   });
   const { store } = dependencies;
   registerDemoAccountRoutes(
