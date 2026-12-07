@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { WalletLoader } from '../../components/wallet-loader';
 import { SiteLayout } from '../../components/site-layout';
 import { DemoMarketChart } from '../../components/demo-market-chart';
-import { SpotActivity } from '../../components/spot-activity';
 import styles from './trade-terminal.module.css';
 
 export default async function TradePage({
@@ -33,10 +32,7 @@ export default async function TradePage({
           <span className="pair-mode">{demo ? 'Dữ liệu giả lập' : 'Sui Testnet'}</span>
         </div>
         {demo ? (
-          <>
-            <DemoMarketChart />
-            <SpotActivity demo />
-          </>
+          <DemoMarketChart />
         ) : (
           <div className={styles.layout}>
             <nav className="spot-jumps" aria-label="Các vùng bàn Spot">
