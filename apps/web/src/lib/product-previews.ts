@@ -2,7 +2,7 @@ export const productPreviews = [
   {
     slug: 'outcomes',
     title: 'Dự đoán',
-    description: 'Chọn thị trường để xem kết quả và điều kiện quyết toán.',
+    description: 'Xem thị trường BTC đang mở và đặt dự đoán qua DeepBook Predict trên Sui Testnet.',
   },
   {
     slug: 'earn',

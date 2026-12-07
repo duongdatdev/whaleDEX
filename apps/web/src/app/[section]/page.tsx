@@ -4,14 +4,17 @@ import { PageHeading, SiteLayout } from '../../components/site-layout';
 import { ExplorerDemo } from '../../components/explorer-demo';
 import { WalletPoints } from '../../components/wallet-points';
 import { Announcements } from '../../components/announcements';
-import { OutcomesDemo } from '../../components/outcomes-demo';
 import { EarnDemo } from '../../components/earn-demo';
-import { StakingLoader, SubaccountsLoader } from '../../components/testnet-product-loaders';
+import {
+  PredictLoader,
+  StakingLoader,
+  SubaccountsLoader,
+} from '../../components/testnet-product-loaders';
 import { WalletReferrals } from '../../components/wallet-referrals';
 import { ActivityLeaderboard } from '../../components/activity-leaderboard';
 
 const content = {
-  outcomes: OutcomesDemo,
+  outcomes: PredictLoader,
   earn: EarnDemo,
   staking: StakingLoader,
   referrals: WalletReferrals,
@@ -34,7 +37,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   if (!product) notFound();
   const Content = content[product.slug];
   return (
-    <SiteLayout active={section} demo={['outcomes', 'earn'].includes(section)}>
+    <SiteLayout active={section} demo={section === 'earn'}>
       <main id="main-content" className="container app-page">
         {section !== 'earn' && (
           <PageHeading title={product.title} description={product.description} />
