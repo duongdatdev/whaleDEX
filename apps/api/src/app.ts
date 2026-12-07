@@ -32,11 +32,8 @@ import {
 import { registerExplorerRoutes, createExplorerReader } from './explorer.js';
 import { registerDemoContentRoutes } from './demo-content.js';
 import { registerLeaderboardRoutes } from './leaderboard.js';
+import { registerActivityLeaderboard } from './activity-leaderboard.js';
 import { registerReadControls } from './read-controls.js';
-import { createPortfolioPnlFillReader } from './portfolio-pnl.js';
-import { createPortfolioPnlMarkReader } from './portfolio-pnl-marks.js';
-import { pnlMarkets } from './portfolio-pnl.js';
-import { createPortfolioWalletActivityReader } from './portfolio-wallet-activity.js';
 
 export function buildApp(
   options: FastifyServerOptions = {},
@@ -70,6 +67,7 @@ export function buildApp(
   registerExplorerRoutes(app, createExplorerReader(testnetProvider));
   registerDemoContentRoutes(app);
   registerLeaderboardRoutes(app);
+  registerActivityLeaderboard(app, { now: dependencies.now });
 
   app.get<{ Reply: SuiReadiness }>('/ready', async (_request, reply) => {
     const readiness = await checkSui();
@@ -101,26 +99,6 @@ export function buildApp(
   const sessions = registerApplicationServices(app, {
     ...dependencies,
     loadPortfolio: dependencies.loadPortfolio ?? accountReader.wallet?.bind(accountReader),
-    loadPnlFills:
-      dependencies.loadPnlFills ??
-      createPortfolioPnlFillReader(fetch, dependencies.now ?? Date.now, async (digest) =>
-        client.core.getTransaction({ digest, include: { events: true, effects: true } }),
-      ),
-    loadWalletActivity: dependencies.loadWalletActivity ?? createPortfolioWalletActivityReader(),
-    loadManagerPortfolio:
-      dependencies.loadManagerPortfolio ??
-      (accountReader.portfolio
-        ? (owner, manager) => accountReader.portfolio!(owner, manager)
-        : undefined),
-    loadPnlPoolPortfolios:
-      dependencies.loadPnlPoolPortfolios ??
-      (!dependencies.loadManagerPortfolio && accountReader.portfolio
-        ? (owner, manager) =>
-            Promise.all(
-              pnlMarkets.map((market) => accountReader.portfolio!(owner, manager, market)),
-            )
-        : undefined),
-    loadPnlMarks: dependencies.loadPnlMarks ?? createPortfolioPnlMarkReader(),
   });
   const { store } = dependencies;
   registerDemoAccountRoutes(
