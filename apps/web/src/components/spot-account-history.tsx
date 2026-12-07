@@ -17,7 +17,11 @@ const date = new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh',
 });
 
-function FillList({ fills, baseSymbol, quoteSymbol }: {
+function FillList({
+  fills,
+  baseSymbol,
+  quoteSymbol,
+}: {
   fills: SpotAccountHistory['fills'];
   baseSymbol: string;
   quoteSymbol: string;
@@ -28,7 +32,8 @@ function FillList({ fills, baseSymbol, quoteSymbol }: {
         <li key={fill.id}>
           <time dateTime={new Date(fill.time).toISOString()}>{date.format(fill.time)}</time>
           {' · '}
-          {fill.side} {number.format(fill.size)} {baseSymbol} × {number.format(fill.price)} {quoteSymbol}
+          {fill.side} {number.format(fill.size)} {baseSymbol} × {number.format(fill.price)}{' '}
+          {quoteSymbol}
           {' · '}
           {fill.role === 'maker' ? 'Maker' : 'Taker'}
           {' · Phí '}
@@ -95,7 +100,10 @@ export function SpotAccountHistoryPanel({
 
   return (
     <>
-      <p>DeepBook Testnet · {market.base.symbol}/{market.quote.symbol} · BalanceManager đang chọn · UTC+7</p>
+      <p>
+        DeepBook Testnet · {market.base.symbol}/{market.quote.symbol} · BalanceManager đang chọn ·
+        UTC+7
+      </p>
       <p>
         Tối đa {historyLimit} bản ghi mỗi nguồn trong {historyDays} ngày. Indexer có thể cập nhật
         trễ.
@@ -112,7 +120,11 @@ export function SpotAccountHistoryPanel({
       {history &&
         (view === 'Lịch sử khớp' ? (
           history.fills.length ? (
-            <FillList fills={history.fills} baseSymbol={market.base.symbol} quoteSymbol={market.quote.symbol} />
+            <FillList
+              fills={history.fills}
+              baseSymbol={market.base.symbol}
+              quoteSymbol={market.quote.symbol}
+            />
           ) : (
             <p>Chưa có lượt khớp trong phạm vi dữ liệu.</p>
           )
@@ -138,21 +150,31 @@ export function SpotAccountHistoryPanel({
                 <dl className="order-details">
                   <div>
                     <dt>Giá lệnh</dt>
-                    <dd>{number.format(order.price)} {market.quote.symbol}</dd>
+                    <dd>
+                      {number.format(order.price)} {market.quote.symbol}
+                    </dd>
                   </div>
                   <div>
                     <dt>{canceled ? 'Đã hủy' : 'Chưa khớp'}</dt>
-                    <dd>{number.format(order.remaining_quantity)} {market.base.symbol}</dd>
+                    <dd>
+                      {number.format(order.remaining_quantity)} {market.base.symbol}
+                    </dd>
                   </div>
                   {average !== undefined && (
                     <div>
                       <dt>Giá khớp trung bình</dt>
-                      <dd>{number.format(average)} {market.quote.symbol}</dd>
+                      <dd>
+                        {number.format(average)} {market.quote.symbol}
+                      </dd>
                     </div>
                   )}
                 </dl>
                 {fills.length ? (
-                  <FillList fills={fills} baseSymbol={market.base.symbol} quoteSymbol={market.quote.symbol} />
+                  <FillList
+                    fills={fills}
+                    baseSymbol={market.base.symbol}
+                    quoteSymbol={market.quote.symbol}
+                  />
                 ) : (
                   order.filled_quantity > 0 && <p>Chưa có chi tiết khớp trong phạm vi dữ liệu.</p>
                 )}
