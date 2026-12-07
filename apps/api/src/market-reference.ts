@@ -32,8 +32,8 @@ export function createReferenceReader(
           quoteSymbol: market === 'SUI_DBUSDC' ? 'DBUSDC' : 'SUI',
           prices:
             market === 'SUI_DBUSDC'
-              ? { SUI: live ? trade?.price ?? null : null, DBUSDC: 1, DEEP: null }
-              : { SUI: 1, DBUSDC: null, DEEP: live ? trade?.price ?? null : null },
+              ? { SUI: live ? (trade?.price ?? null) : null, DBUSDC: 1, DEEP: null }
+              : { SUI: 1, DBUSDC: null, DEEP: live ? (trade?.price ?? null) : null },
           basis: 'last-trade',
           tradeId: trade?.id ?? null,
         },
