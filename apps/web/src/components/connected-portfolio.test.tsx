@@ -58,14 +58,18 @@ it('asks for a personal signature only after opt-in and revokes the session on r
 
 it('does not restore a session owned by the previously selected wallet', async () => {
   const old = mocks.account.address;
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () => Response.json({ address: old, expiresAt: Date.now() + 60_000 })),
+  const fetcher = vi.fn(async () =>
+    Response.json({ address: old, expiresAt: Date.now() + 60_000 }),
   );
+  vi.stubGlobal('fetch', fetcher);
   const view = render(<ConnectedPortfolio />);
   await screen.findByText('Đã bật lịch sử');
   mocks.account = { address: '0x' + 'b'.repeat(64) };
   view.rerender(<ConnectedPortfolio />);
-  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  await waitFor(() =>
+    expect(
+      fetcher.mock.calls.filter(([input]) => String(input).includes('/auth/session')),
+    ).toHaveLength(2),
+  );
   expect(screen.getByText('Chưa bật lịch sử')).toBeInTheDocument();
 });
