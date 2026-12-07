@@ -94,7 +94,11 @@ export async function readTradingAccount(
     const [wallet, portfolio] = await Promise.all([
       readAccountApi(normalizeSuiAddress(owner) + '/balances', accountWalletSchema),
       readAccountApi(
-        normalizeSuiAddress(owner) + '/managers/' + normalizeSuiAddress(manager) + '/balances?market=' + marketId,
+        normalizeSuiAddress(owner) +
+          '/managers/' +
+          normalizeSuiAddress(manager) +
+          '/balances?market=' +
+          marketId,
         accountPortfolioSchema,
       ),
     ]);
@@ -365,11 +369,12 @@ export async function prepareLimitOrder(
   const immediate = 'slippageBps' in input;
   const account = await readTradingAccount(client, owner, manager, marketId);
   const db = adapter(client, owner, manager);
-  const replacedOrder = !immediate && input.replaceOrderId
-    ? (await readOpenOrders(client, owner, manager, marketId)).orders.find(
-        (order) => order.id === input.replaceOrderId && order.remaining > 0n,
-      )
-    : undefined;
+  const replacedOrder =
+    !immediate && input.replaceOrderId
+      ? (await readOpenOrders(client, owner, manager, marketId)).orders.find(
+          (order) => order.id === input.replaceOrderId && order.remaining > 0n,
+        )
+      : undefined;
   if (!immediate && input.replaceOrderId && !replacedOrder)
     throw new Error('Lệnh cần thay thế không còn mở. Làm mới lệnh và thử lại.');
   const tx = new Transaction();
@@ -427,8 +432,7 @@ export async function prepareLimitOrder(
       : replacedOrder.remaining
     : 0n;
   const inputBalance =
-    account.available[inputCoin] +
-    (replacedOrder?.side === input.side ? released : 0n);
+    account.available[inputCoin] + (replacedOrder?.side === input.side ? released : 0n);
   const required = buying ? quoteAmount : quantity;
   if (inputBalance < required)
     throw new OrderFundingError(

@@ -17,8 +17,8 @@ export async function GET(request: Request) {
     const response = await fetch(
       base + path + (path.includes('?') ? '&' : '?') + `market=${market.data}`,
       {
-      cache: 'no-store',
-      signal: AbortSignal.timeout(12000),
+        cache: 'no-store',
+        signal: AbortSignal.timeout(12000),
       },
     );
     if (!response.ok) throw new Error('History unavailable');

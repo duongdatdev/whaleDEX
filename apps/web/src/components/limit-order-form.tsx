@@ -180,7 +180,11 @@ export function LimitOrderForm({
       {spot && !account ? (
         <h2 id="limit-heading">Đặt lệnh Spot</h2>
       ) : (
-        <h3 id="limit-heading">{spot ? 'Đặt lệnh Spot' : `Đặt lệnh giới hạn · ${marketInfo.base.symbol} / ${marketInfo.quote.symbol}`}</h3>
+        <h3 id="limit-heading">
+          {spot
+            ? 'Đặt lệnh Spot'
+            : `Đặt lệnh giới hạn · ${marketInfo.base.symbol} / ${marketInfo.quote.symbol}`}
+        </h3>
       )}
       <p>
         {market
@@ -201,8 +205,12 @@ export function LimitOrderForm({
             disabled={busy}
             onChange={(e) => change({ side: e.target.value as 'buy' | 'sell' })}
           >
-            <option value="buy">Mua {marketInfo.base.symbol} bằng {marketInfo.quote.symbol}</option>
-            <option value="sell">Bán {marketInfo.base.symbol} lấy {marketInfo.quote.symbol}</option>
+            <option value="buy">
+              Mua {marketInfo.base.symbol} bằng {marketInfo.quote.symbol}
+            </option>
+            <option value="sell">
+              Bán {marketInfo.base.symbol} lấy {marketInfo.quote.symbol}
+            </option>
           </select>
         </label>
         <label>
@@ -301,7 +309,9 @@ export function LimitOrderForm({
                   type="button"
                   className="ticket-max"
                   disabled={busy}
-                  onClick={() => change({ quantity: formatUnits(maxQuantity, marketInfo.base.decimals) })}
+                  onClick={() =>
+                    change({ quantity: formatUnits(maxQuantity, marketInfo.base.decimals) })
+                  }
                 >
                   Tối đa theo số dư
                 </button>
@@ -310,7 +320,11 @@ export function LimitOrderForm({
           </div>
           <div>
             <dt>Tổng theo giá Limit</dt>
-            <dd>{total === undefined ? '—' : `${formatUnits(total, marketInfo.quote.decimals)} ${marketInfo.quote.symbol}`}</dd>
+            <dd>
+              {total === undefined
+                ? '—'
+                : `${formatUnits(total, marketInfo.quote.decimals)} ${marketInfo.quote.symbol}`}
+            </dd>
           </div>
           <div>
             <dt>Phí mạng và phí lệnh</dt>
@@ -323,25 +337,42 @@ export function LimitOrderForm({
         <SpotFundingHint kind={shortfall.kind} token={token} canDeposit={shortfall.canDeposit} />
       )}
       {currentReview && (
-        <div className="review" aria-label={currentReview.replacedOrder ? 'Xem lại thay thế lệnh' : 'Xem lại lệnh giới hạn'}>
-          <h3>{currentReview.intent.immediate ? 'Lệnh IOC' : currentReview.action} · Sui Testnet</h3>
+        <div
+          className="review"
+          aria-label={
+            currentReview.replacedOrder ? 'Xem lại thay thế lệnh' : 'Xem lại lệnh giới hạn'
+          }
+        >
+          <h3>
+            {currentReview.intent.immediate ? 'Lệnh IOC' : currentReview.action} · Sui Testnet
+          </h3>
           {currentReview.replacedOrder && (
             <p role="status">
-              Cùng một giao dịch sẽ hủy lệnh #{currentReview.replacedOrder.id} rồi đặt lệnh mới. Nếu mô phỏng hoặc ký thất bại, lệnh cũ vẫn giữ nguyên.
+              Cùng một giao dịch sẽ hủy lệnh #{currentReview.replacedOrder.id} rồi đặt lệnh mới. Nếu
+              mô phỏng hoặc ký thất bại, lệnh cũ vẫn giữ nguyên.
             </p>
           )}
           <dl className="order-details">
             <div>
               <dt>{currentReview.intent.immediate ? 'Giá bảo vệ' : 'Giá giới hạn'}</dt>
-              <dd>{formatUnits(currentReview.intent.price, decimals)} {marketInfo.quote.symbol}/{marketInfo.base.symbol}</dd>
+              <dd>
+                {formatUnits(currentReview.intent.price, decimals)} {marketInfo.quote.symbol}/
+                {marketInfo.base.symbol}
+              </dd>
             </div>
             <div>
               <dt>Số lượng</dt>
-              <dd>{formatUnits(currentReview.intent.quantity, marketInfo.base.decimals)} {marketInfo.base.symbol}</dd>
+              <dd>
+                {formatUnits(currentReview.intent.quantity, marketInfo.base.decimals)}{' '}
+                {marketInfo.base.symbol}
+              </dd>
             </div>
             <div>
               <dt>Giá trị tại giá giới hạn hoặc giá bảo vệ</dt>
-              <dd>{formatUnits(currentReview.quoteAmount, marketInfo.quote.decimals)} {marketInfo.quote.symbol}</dd>
+              <dd>
+                {formatUnits(currentReview.quoteAmount, marketInfo.quote.decimals)}{' '}
+                {marketInfo.quote.symbol}
+              </dd>
             </div>
             <div>
               <dt>
@@ -369,7 +400,8 @@ export function LimitOrderForm({
               <dd>
                 {formatUnits(currentReview.rules.tick, decimals)} {marketInfo.quote.symbol} /{' '}
                 {formatUnits(currentReview.rules.lot, marketInfo.base.decimals)} /{' '}
-                {formatUnits(currentReview.rules.minimum, marketInfo.base.decimals)} {marketInfo.base.symbol}
+                {formatUnits(currentReview.rules.minimum, marketInfo.base.decimals)}{' '}
+                {marketInfo.base.symbol}
               </dd>
             </div>
           </dl>
