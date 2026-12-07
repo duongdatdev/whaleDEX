@@ -59,6 +59,10 @@ export const pointsLedgerSchema = z.object({
   ),
 });
 export type PointsLedger = z.infer<typeof pointsLedgerSchema>;
+export const walletPointsSchema = pointsLedgerSchema.extend({
+  mode: z.literal('wallet'),
+  canCheckIn: z.boolean(),
+});
 export const referralCodeSchema = z.string().regex(/^[A-Z0-9-]{4,16}$/);
 export const referralsSchema = z.object({
   claims: z
