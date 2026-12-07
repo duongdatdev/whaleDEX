@@ -8,7 +8,7 @@ import {
 } from '@whaledex/shared';
 import styles from '../app/assets/portfolio.module.css';
 
-export function formatRawAmount(raw: string, decimals: number) {
+export function formatRawAmount(raw: string, decimals: number): string {
   if (raw.startsWith('-')) return '-' + formatRawAmount(raw.slice(1), decimals);
   const padded = raw.padStart(decimals + 1, '0');
   if (!decimals) return padded;
