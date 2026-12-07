@@ -4,6 +4,8 @@ import {
   accountWalletSchema,
   accountPortfolioSchema,
   accountOrdersSchema,
+  accountHistoryMarketSchema,
+  type AccountHistoryMarket,
 } from '@whaledex/shared';
 import { createHistoryReader, historyBounds, normalizeAccountHistory } from './history.js';
 import type { FastifyInstance } from 'fastify';
@@ -23,11 +25,17 @@ export const address = z
   .string()
   .regex(/^0x[a-fA-F0-9]{1,64}$/)
   .transform((value) => normalizeSuiAddress(value));
+const marketQuery = z.object({ market: accountHistoryMarketSchema.default('SUI_DBUSDC') }).strict();
 export interface AccountReader {
-  openOrders?(owner: string, manager: string): Promise<Awaited<ReturnType<typeof readOpenOrders>>>;
+  openOrders?(
+    owner: string,
+    manager: string,
+    market?: AccountHistoryMarket,
+  ): Promise<Awaited<ReturnType<typeof readOpenOrders>>>;
   portfolio?(
     owner: string,
     manager: string,
+    market?: AccountHistoryMarket,
   ): Promise<Awaited<ReturnType<typeof readBalanceManagerPortfolio>>>;
   wallet?(owner: string): Promise<Awaited<ReturnType<typeof readWalletBalances>>>;
   managers(owner: string): Promise<VerifiedBalanceManager[]>;
@@ -40,8 +48,9 @@ export function createAccountReader(
   }),
 ): AccountReader {
   return {
-    openOrders: (owner, manager) => readOpenOrders(client, owner, manager),
-    portfolio: (owner, manager) => readBalanceManagerPortfolio(client, owner, manager),
+    openOrders: (owner, manager, market) => readOpenOrders(client, owner, manager, market),
+    portfolio: (owner, manager, market) =>
+      readBalanceManagerPortfolio(client, owner, manager, market),
     wallet: (owner) => readWalletBalances(client, owner),
     managers: (owner) => findOwnedBalanceManagers(client, owner),
     verify: (owner, manager) => verifyBalanceManager(client, owner, manager),
@@ -54,16 +63,15 @@ export function registerAccountRoutes(
 ) {
   app.get('/v1/accounts/:owner/managers/:manager/fills', async (request, reply) => {
     const parsed = z.object({ owner: address, manager: address }).safeParse(request.params);
-    const query = z
-      .object({ page: z.coerce.number().int().min(1).max(5).default(1) })
-      .strict()
+    const query = marketQuery
+      .extend({ page: z.coerce.number().int().min(1).max(5).default(1) })
       .safeParse(request.query);
     if (!parsed.success || !query.success) return reply.code(400).send({ code: 'INVALID_ACCOUNT' });
     try {
       await reader.verify(parsed.data.owner, parsed.data.manager);
       const [maker, taker] = await Promise.all([
-        history(parsed.data.manager, 'maker'),
-        history(parsed.data.manager, 'taker'),
+        history(parsed.data.manager, 'maker', query.data.market),
+        history(parsed.data.manager, 'taker', query.data.market),
       ]);
       const rows = normalizeAccountHistory(parsed.data.manager, [], maker, taker).fills;
       const offset = (query.data.page - 1) * 20;
@@ -82,10 +90,11 @@ export function registerAccountRoutes(
   });
   app.get('/v1/accounts/:owner/managers/:manager/history', async (request, reply) => {
     const parsed = z.object({ owner: address, manager: address }).safeParse(request.params);
-    if (!parsed.success) return reply.code(400).send({ code: 'INVALID_ACCOUNT' });
+    const query = marketQuery.safeParse(request.query);
+    if (!parsed.success || !query.success) return reply.code(400).send({ code: 'INVALID_ACCOUNT' });
     try {
       await reader.verify(parsed.data.owner, parsed.data.manager);
-      const rows = await history(parsed.data.manager, 'orders');
+      const rows = await history(parsed.data.manager, 'orders', query.data.market);
       return reply.header('Cache-Control', 'no-store').send({
         ...normalizeAccountHistory(parsed.data.manager, rows, [], []),
         bounds: historyBounds,
@@ -99,10 +108,15 @@ export function registerAccountRoutes(
   });
   app.get('/v1/accounts/:owner/managers/:manager/orders', async (request, reply) => {
     const parsed = z.object({ owner: address, manager: address }).safeParse(request.params);
-    if (!parsed.success) return reply.code(400).send({ code: 'INVALID_ACCOUNT' });
+    const query = marketQuery.safeParse(request.query);
+    if (!parsed.success || !query.success) return reply.code(400).send({ code: 'INVALID_ACCOUNT' });
     try {
       if (!reader.openOrders) throw new Error('Unavailable');
-      const orders = await reader.openOrders(parsed.data.owner, parsed.data.manager);
+      const orders = await reader.openOrders(
+        parsed.data.owner,
+        parsed.data.manager,
+        query.data.market,
+      );
       return reply.header('Cache-Control', 'no-store').send(
         accountOrdersSchema.parse({
           network: 'testnet',
@@ -122,10 +136,15 @@ export function registerAccountRoutes(
   });
   app.get('/v1/accounts/:owner/managers/:manager/balances', async (request, reply) => {
     const parsed = z.object({ owner: address, manager: address }).safeParse(request.params);
-    if (!parsed.success) return reply.code(400).send({ code: 'INVALID_ACCOUNT' });
+    const query = marketQuery.safeParse(request.query);
+    if (!parsed.success || !query.success) return reply.code(400).send({ code: 'INVALID_ACCOUNT' });
     try {
       if (!reader.portfolio) throw new Error('Unavailable');
-      const snapshot = await reader.portfolio(parsed.data.owner, parsed.data.manager);
+      const snapshot = await reader.portfolio(
+        parsed.data.owner,
+        parsed.data.manager,
+        query.data.market,
+      );
       return reply
         .header('Cache-Control', 'no-store')
         .send(
