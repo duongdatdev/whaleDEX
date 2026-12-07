@@ -6,7 +6,10 @@ function LoadingProduct() {
   return <p role="status">Đang tải dữ liệu Sui Testnet…</p>;
 }
 
-export const SubaccountsLoader = dynamic(
-  () => import('./subaccounts-panel').then((module) => module.SubaccountsPanel),
-  { ssr: false, loading: LoadingProduct },
+export const StakingLoader = dynamic(
+  () => import('./staking-panel').then((module) => module.StakingPanel),
+  {
+    ssr: false,
+    loading: LoadingProduct,
+  },
 );
