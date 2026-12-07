@@ -106,3 +106,37 @@ it('forwards repeat legacy alert imports through the same-origin proxy', async (
   }
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
+
+it('forwards the admin session cookie without exposing unrelated admin paths', async () => {
+  const fetcher = vi.fn(async (input: URL, init: RequestInit) => {
+    expect(input.pathname).toBe('/v1/admin/auth/verify');
+    expect(new Headers(init.headers).get('cookie')).toBe('whaledex_demo=test');
+    return Response.json(
+      {},
+      {
+        headers: {
+          'Set-Cookie':
+            'whaledex_admin=token; Path=/api/application/admin; HttpOnly; SameSite=Strict',
+        },
+      },
+    );
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const response = await POST(
+    new Request('http://localhost:3000/api/application/admin/auth/verify', {
+      method: 'POST',
+      headers: { origin: 'http://localhost:3000', cookie: 'whaledex_demo=test' },
+      body: '{}',
+    }),
+    { params: Promise.resolve({ path: ['admin', 'auth', 'verify'] }) },
+  );
+  expect(response.headers.getSetCookie()[0]).toContain('Path=/api/application/admin');
+  expect(
+    (
+      await GET(new Request('http://localhost:3000/api/application/admin/users'), {
+        params: Promise.resolve({ path: ['admin', 'users'] }),
+      })
+    ).status,
+  ).toBe(404);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
