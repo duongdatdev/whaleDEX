@@ -17,7 +17,7 @@ export const productPreviews = [
   {
     slug: 'referrals',
     title: 'Giới thiệu',
-    description: 'Theo dõi mã mời và phần thưởng giới thiệu.',
+    description: 'Tạo và ghi nhận mã giới thiệu bằng ví Sui Testnet đã xác minh.',
   },
   {
     slug: 'leaderboard',
