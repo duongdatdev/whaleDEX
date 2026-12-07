@@ -27,6 +27,7 @@
         "APP_ORIGIN",
         "API_ORIGIN",
         "DATABASE_URL",
+        "ADMIN_WALLET_ADDRESSES",
         "NEXT_PUBLIC_API_URL",
         "NEXT_PUBLIC_DEFAULT_SUI_NETWORK",
         "DEFAULT_SUI_NETWORK",
