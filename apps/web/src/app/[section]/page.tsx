@@ -7,14 +7,14 @@ import { WalletPoints } from '../../components/wallet-points';
 import { Announcements } from '../../components/announcements';
 import { OutcomesDemo } from '../../components/outcomes-demo';
 import { EarnDemo } from '../../components/earn-demo';
-import { StakingDemo } from '../../components/staking-demo';
+import { StakingLoader } from '../../components/testnet-product-loaders';
 import { WalletReferrals } from '../../components/wallet-referrals';
 import { ActivityLeaderboard } from '../../components/activity-leaderboard';
 
 const content = {
   outcomes: OutcomesDemo,
   earn: EarnDemo,
-  staking: StakingDemo,
+  staking: StakingLoader,
   referrals: WalletReferrals,
   leaderboard: ActivityLeaderboard,
   explorer: ExplorerDemo,
@@ -35,10 +35,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   if (!product) notFound();
   const Content = content[product.slug];
   return (
-    <SiteLayout
-      active={section}
-      demo={['outcomes', 'earn', 'staking', 'subAccounts'].includes(section)}
-    >
+    <SiteLayout active={section} demo={['outcomes', 'earn', 'subAccounts'].includes(section)}>
       <main id="main-content" className="container app-page">
         {section !== 'earn' && (
           <PageHeading title={product.title} description={product.description} />
