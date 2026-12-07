@@ -36,6 +36,16 @@ it('selects a verified manager and displays account-scoped PnL with coverage gap
       realized: null,
       unrealized: 2,
       currentValue: 10,
+      ...(managerId === managers[1] && {
+        estimate: {
+          realized: 0.25,
+          unrealized: null,
+          currentValue: null,
+          suiAsOf: 1,
+          deepAsOf: null,
+          usesTransferBasis: true,
+        },
+      }),
       coverage: {
         observedFills: 4,
         mayBeTruncated: true,
@@ -59,7 +69,7 @@ it('selects a verified manager and displays account-scoped PnL with coverage gap
   vi.stubGlobal('fetch', fetcher);
   render(<PortfolioPnlPanel owner={owner} />);
   expect(await screen.findByText('Chưa đủ dữ liệu')).toBeInTheDocument();
-  expect(screen.getByText(/4 fills đã xác minh/)).toBeInTheDocument();
+  expect(screen.getByText(/4 lượt khớp đã xác minh/)).toBeInTheDocument();
   expect(screen.getByText(/2 swap/)).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Tài khoản DeepBook để tính PnL'), {
     target: { value: managers[1] },
@@ -69,7 +79,8 @@ it('selects a verified manager and displays account-scoped PnL with coverage gap
       true,
     ),
   );
-  expect(screen.getByText(/fills có thể bị giới hạn/)).toBeInTheDocument();
+  expect(await screen.findByText('≈ 0,25 DBUSDC (ước tính)')).toBeInTheDocument();
+  expect(screen.getByText(/Giá vốn token nạp được ước tính/)).toBeInTheDocument();
   expect(
     screen.getByText(/Some SUI balance has no observed FIFO acquisition basis/),
   ).toBeInTheDocument();
