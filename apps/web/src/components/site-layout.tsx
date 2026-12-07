@@ -32,7 +32,6 @@ const moreLinks = [
   ),
   pages[4],
 ];
-const dualModePaths = ['/trade', '/swap', '/assets', '/alerts', '/explorer'];
 
 export function SiteLayout({
   active,
@@ -43,8 +42,6 @@ export function SiteLayout({
   demo?: boolean;
   children: ReactNode;
 }) {
-  const hrefFor = (href: string) =>
-    demo && dualModePaths.includes(href) ? href + '?mode=demo' : href;
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main-content">
@@ -74,7 +71,7 @@ export function SiteLayout({
               <Link
                 key={page.id}
                 className="nav-link"
-                href={hrefFor(page.href)}
+                href={page.href}
                 aria-current={active === page.id ? 'page' : undefined}
               >
                 {page.label}
@@ -87,7 +84,7 @@ export function SiteLayout({
               {moreLinks.map((page) => (
                 <Link
                   key={page.id}
-                  href={hrefFor(page.href)}
+                  href={page.href}
                   aria-current={active === page.id ? 'page' : undefined}
                 >
                   {page.label}
@@ -115,7 +112,7 @@ export function SiteLayout({
           </div>
           <div className="footer-links">
             {pages.map((page) => (
-              <Link key={page.id} href={hrefFor(page.href)}>
+              <Link key={page.id} href={page.href}>
                 {page.label}
               </Link>
             ))}
