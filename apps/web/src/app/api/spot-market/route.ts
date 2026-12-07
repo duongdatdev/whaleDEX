@@ -8,9 +8,10 @@ import { backendUrl } from '../../../lib/backend';
 
 export async function GET(request: Request) {
   const interval = new URL(request.url).searchParams.get('interval');
-  const market = marketIdSchema.safeParse(new URL(request.url).searchParams.get('market') ?? 'SUI_DBUSDC');
-  if (!market.success)
-    return Response.json({ error: 'Unsupported market' }, { status: 400 });
+  const market = marketIdSchema.safeParse(
+    new URL(request.url).searchParams.get('market') ?? 'SUI_DBUSDC',
+  );
+  if (!market.success) return Response.json({ error: 'Unsupported market' }, { status: 400 });
   if (!spotIntervals.some((supported) => supported === interval))
     return Response.json({ error: 'Unsupported candle interval' }, { status: 400 });
   const results = await Promise.allSettled(
