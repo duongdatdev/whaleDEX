@@ -29,7 +29,7 @@ const rawFill = z.object({
   taker_order_id: z.string().regex(/^\d+$/),
 });
 const event = z.object({
-  type: z.string(),
+  eventType: z.string(),
   json: z.object({
     pool_id: z.string(),
     maker_order_id: z.string().regex(/^\d+$/),
@@ -99,14 +99,22 @@ export function createPortfolioPnlFillReader(
             continue;
           }
           const record = z
-            .object({ Transaction: z.object({ events: z.array(event).optional() }).optional() })
+            .object({
+              Transaction: z
+                .object({
+                  events: z
+                    .array(z.object({ eventType: z.string(), json: z.unknown() }))
+                    .optional(),
+                })
+                .optional(),
+            })
             .safeParse(result);
           if (!record.success) throw new Error('Invalid on-chain transaction events');
           transactions.set(
             digest,
-            (record.data.Transaction?.events ?? []).filter((item) =>
-              item.type.endsWith('::OrderFilled'),
-            ),
+            (record.data.Transaction?.events ?? [])
+              .filter((item) => item.eventType.endsWith('::order_info::OrderFilled'))
+              .map((item) => event.parse(item)),
           );
         }
         const unique = new Map<string, PnlFill>();
@@ -188,11 +196,22 @@ export function calculatePortfolioPnl({
   balances,
   suiPrice,
   mayBeTruncated,
+  activity,
 }: {
   fills: PnlFill[];
   balances: { SUI: bigint; DBUSDC: bigint; DEEP: bigint };
   suiPrice: number | null;
   mayBeTruncated: boolean;
+  activity?: {
+    available: boolean;
+    mayBeTruncated: boolean;
+    observedActivity: number;
+    managerTransfers: { deltas: Partial<Record<'SUI' | 'DBUSDC' | 'DEEP', string>> }[];
+    walletSwaps: number;
+    externalTransfers: number;
+    unclassifiedActivity: number;
+    walletGasSuiRaw: string;
+  };
 }) {
   const scoped = fills.filter((fill) => fill.market === 'SUI_DBUSDC');
   const lots: { size: bigint; cost: bigint }[] = [];
@@ -229,7 +248,9 @@ export function calculatePortfolioPnl({
     else realizedRaw += quote - (fill.feeAsset === 'DBUSDC' ? fee : 0n) - basis;
   }
   const knownUnits = lots.reduce((sum, lot) => sum + lot.size, 0n);
-  if (balances.SUI !== knownUnits || mayBeTruncated) unknownBasis = true;
+  const hasManagerSuiTransfer =
+    activity?.managerTransfers.some(({ deltas }) => BigInt(deltas.SUI ?? '0') !== 0n) ?? false;
+  if (balances.SUI !== knownUnits || mayBeTruncated || hasManagerSuiTransfer) unknownBasis = true;
   const costBasisRaw = lots.reduce((sum, lot) => sum + lot.cost, 0n);
   const sui = safeUnits(balances.SUI, 9);
   const cash = safeUnits(balances.DBUSDC, 6);
@@ -249,6 +270,12 @@ export function calculatePortfolioPnl({
   const reasons = [
     ...(mayBeTruncated ? ['Fill history reached the indexer limit.'] : []),
     'External deposits, withdrawals, and swaps are not included in this observed ledger.',
+    ...(activity?.available ? [] : ['Wallet activity could not be checked for manager transfers.']),
+    ...(activity?.mayBeTruncated ? ['Recent wallet activity reached the provider limit.'] : []),
+    ...(hasManagerSuiTransfer ? ['A manager SUI transfer has no observed FIFO basis.'] : []),
+    ...(activity?.unclassifiedActivity
+      ? ['Some recent wallet transactions could not be classified.']
+      : []),
     ...(unknownBasis ? ['Some SUI balance has no observed FIFO acquisition basis.'] : []),
     ...(unpricedFees ? ['DEEP-denominated fees have no verified DBUSDC conversion.'] : []),
     ...(unsupportedMarkets.length ? ['DEEP_SUI fills are observed but not valued in DBUSDC.'] : []),
@@ -265,9 +292,17 @@ export function calculatePortfolioPnl({
       observedFills: fills.length,
       mayBeTruncated,
       outsideTransfersKnown: false as const,
+      activityAvailable: activity?.available ?? false,
+      activityMayBeTruncated: activity?.mayBeTruncated ?? false,
+      observedActivity: activity?.observedActivity ?? 0,
+      managerTransfers: activity?.managerTransfers.length ?? 0,
+      walletSwaps: activity?.walletSwaps ?? 0,
+      externalTransfers: activity?.externalTransfers ?? 0,
+      unclassifiedActivity: activity?.unclassifiedActivity ?? 0,
+      walletGasSuiRaw: activity?.walletGasSuiRaw ?? '0',
       unsupportedMarkets,
       unknownBasisAssets: [
-        ...(balances.SUI !== knownUnits || mayBeTruncated ? ['SUI'] : []),
+        ...(balances.SUI !== knownUnits || mayBeTruncated || hasManagerSuiTransfer ? ['SUI'] : []),
         ...(balances.DEEP > 0n ? ['DEEP'] : []),
       ],
       unpricedFees,
