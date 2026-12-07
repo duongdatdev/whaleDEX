@@ -1,6 +1,7 @@
 import {
   portfolioWalletSchema,
   portfolioHistorySchema,
+  portfolioPnlSchema,
   type PortfolioWallet,
   type PortfolioHistory,
 } from '@whaledex/shared';
@@ -9,11 +10,27 @@ import type { FastifyInstance } from 'fastify';
 import { parseBody } from './wallet-session.js';
 import { serviceError } from './sessions.js';
 import type { DocumentStore } from './db.js';
+import {
+  calculatePortfolioPnl,
+  createPortfolioPnlFillReader,
+  type PnlFill,
+} from './portfolio-pnl.js';
 
 export type PortfolioPrice = { symbol: string; price: number; asOf: number };
 export type PortfolioDependencies = {
   loadPortfolio?: (owner: string) => Promise<PortfolioWallet>;
   loadPortfolioPrices?: () => Promise<PortfolioPrice[]>;
+  loadPnlFills?: (manager: string) => Promise<{ fills: PnlFill[]; mayBeTruncated: boolean }>;
+  loadManagerPortfolio?: (
+    owner: string,
+    manager: string,
+  ) => Promise<{
+    owner: string;
+    managerId: string;
+    available: { SUI: bigint; DBUSDC: bigint; DEEP: bigint };
+    locked: { SUI: bigint; DBUSDC: bigint; DEEP: bigint };
+    settled: { SUI: bigint; DBUSDC: bigint; DEEP: bigint };
+  }>;
 };
 async function hasMatchingWalletSession(
   request: import('fastify').FastifyRequest,
@@ -42,6 +59,8 @@ export function registerPortfolio(
   {
     loadPortfolio,
     loadPortfolioPrices,
+    loadPnlFills,
+    loadManagerPortfolio,
     store,
     now = Date.now,
   }: PortfolioDependencies & { store?: DocumentStore; now?: () => number },
@@ -137,5 +156,72 @@ export function registerPortfolio(
       pnl: null,
       snapshots,
     });
+  });
+  app.get('/v1/portfolio/pnl', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const query = parseBody(
+      z.object({
+        address: z.string().regex(/^0x[a-f0-9]{64}$/),
+        manager: z.string().regex(/^0x[a-f0-9]{64}$/),
+      }),
+      request.query,
+    );
+    if (!store || !loadManagerPortfolio) throw serviceError(503, 'Portfolio PnL unavailable');
+    if (!(await hasMatchingWalletSession(request, query.address, store, now)))
+      throw serviceError(401, 'Matching wallet session required');
+    const loadFills = loadPnlFills ?? createPortfolioPnlFillReader();
+    try {
+      const [portfolio, observed, prices] = await Promise.all([
+        loadManagerPortfolio(query.address, query.manager),
+        loadFills(query.manager),
+        loadPortfolioPrices?.().catch(() => []) ?? Promise.resolve([]),
+      ]);
+      if (portfolio.owner !== query.address || portfolio.managerId !== query.manager)
+        throw new Error('Mismatched balance manager');
+      const stored = await store.update(
+        'portfolio_pnl_ledger',
+        query.address + ':' + query.manager,
+        { fills: [] as PnlFill[], mayBeTruncated: false },
+        (state) => {
+          const merged = new Map(state.fills.map((fill) => [fill.id, fill]));
+          for (const fill of observed.fills) merged.set(fill.id, fill);
+          state.fills = [...merged.values()].sort(
+            (a, b) => a.time - b.time || a.id.localeCompare(b.id),
+          );
+          state.mayBeTruncated ||= observed.mayBeTruncated;
+          return structuredClone(state);
+        },
+      );
+      const suiPrice =
+        prices.find(
+          (price) =>
+            price.symbol === 'SUI' &&
+            price.price > 0 &&
+            price.asOf <= now() &&
+            price.asOf >= now() - 300000,
+        )?.price ?? null;
+      const balances = {
+        SUI: portfolio.available.SUI + portfolio.locked.SUI + portfolio.settled.SUI,
+        DBUSDC: portfolio.available.DBUSDC + portfolio.locked.DBUSDC + portfolio.settled.DBUSDC,
+        DEEP: portfolio.available.DEEP + portfolio.locked.DEEP + portfolio.settled.DEEP,
+      };
+      const pnl = calculatePortfolioPnl({
+        fills: stored.fills,
+        balances,
+        suiPrice,
+        mayBeTruncated: stored.mayBeTruncated,
+      });
+      return portfolioPnlSchema.parse({
+        owner: query.address,
+        managerId: query.manager,
+        network: 'testnet',
+        quote: 'DBUSDC',
+        scope: 'balance-manager:SUI_DBUSDC',
+        updatedAt: now(),
+        ...pnl,
+      });
+    } catch {
+      throw serviceError(503, 'Portfolio PnL unavailable');
+    }
   });
 }

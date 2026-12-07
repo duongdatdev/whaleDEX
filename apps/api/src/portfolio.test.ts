@@ -68,3 +68,63 @@ it('serves public portfolio reads but stores snapshots only for a matching verif
   ).toHaveLength(1);
   await app.close();
 });
+
+it('serves account-scoped FIFO PnL only to the wallet session and persists deduplicated observed fills', async () => {
+  const walletToken = 'c'.repeat(64);
+  const manager = '0x' + 'd'.repeat(64);
+  const store = createTestStore();
+  await store.update(
+    'wallet_sessions',
+    walletToken,
+    { address: owner, expiresAt: 1001, revoked: false },
+    () => undefined,
+  );
+  const buy = {
+    id: 'SUI_DBUSDC:buy',
+    digest: 'A'.repeat(44),
+    market: 'SUI_DBUSDC' as const,
+    time: 1,
+    side: 'buy' as const,
+    baseRaw: '2000000000',
+    quoteRaw: '20000000',
+    feeRaw: '0',
+    feeAsset: 'DBUSDC' as const,
+  };
+  const sell = {
+    ...buy,
+    id: 'SUI_DBUSDC:sell',
+    side: 'sell' as const,
+    time: 2,
+    baseRaw: '1000000000',
+    quoteRaw: '15000000',
+  };
+  const app = buildApp({}, undefined, {
+    store,
+    now: () => 1000,
+    loadPnlFills: async () => ({ fills: [buy, sell], mayBeTruncated: false }),
+    loadManagerPortfolio: async () => ({
+      owner,
+      managerId: manager,
+      available: { SUI: 1000000000n, DBUSDC: 5000000n, DEEP: 0n },
+      locked: { SUI: 0n, DBUSDC: 0n, DEEP: 0n },
+      settled: { SUI: 0n, DBUSDC: 0n, DEEP: 0n },
+    }),
+    loadPortfolioPrices: async () => [{ symbol: 'SUI', price: 12, asOf: 1000 }],
+  });
+  const url = `/v1/portfolio/pnl?address=${owner}&manager=${manager}`;
+  expect((await app.inject(url)).statusCode).toBe(401);
+  const result = await app.inject({ url, headers: { cookie: 'whaledex_wallet=' + walletToken } });
+  expect(result.statusCode).toBe(200);
+  expect(result.json()).toMatchObject({
+    owner,
+    managerId: manager,
+    scope: 'balance-manager:SUI_DBUSDC',
+    realized: 5,
+    unrealized: 2,
+    currentValue: 17,
+  });
+  expect(
+    (await store.get<{ fills: unknown[] }>('portfolio_pnl_ledger', owner + ':' + manager))?.fills,
+  ).toHaveLength(2);
+  await app.close();
+});
