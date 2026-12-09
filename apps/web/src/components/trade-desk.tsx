@@ -12,7 +12,6 @@ import {
   assertFresh,
   estimatePriceImpact,
   GAS_BUDGET,
-  MARKET,
   MARKETS,
   getMarket,
   prepareSwap,
@@ -80,7 +79,7 @@ export function TradeDesk({
   const [review, setReview] = useState<{
     quote: SwapQuote;
     prepared: Awaited<ReturnType<typeof prepareSwap>>;
-    priceImpact: NonNullable<ReturnType<typeof estimatePriceImpact>>;
+    priceImpact: ReturnType<typeof estimatePriceImpact>;
   }>();
   const [message, setMessage] = useState('');
   const [preparing, setBusy] = useState(false);
@@ -234,15 +233,26 @@ export function TradeDesk({
     network === 'testnet' &&
     client.network === 'testnet' &&
     account?.chains.includes('sui:testnet');
-  const currentReview = supported && review?.quote.owner === account?.address ? review : undefined;
+  const currentReview =
+    review &&
+    supported &&
+    review.quote.owner === account?.address &&
+    review.quote.marketId === marketId
+      ? review
+      : undefined;
   const reviewExpiresAt = currentReview
-    ? Math.min(currentReview.quote.expiresAt, currentReview.priceImpact.sourceUpdatedAt + QUOTE_TTL)
+    ? Math.min(
+        currentReview.quote.expiresAt,
+        currentReview.priceImpact?.sourceUpdatedAt
+          ? currentReview.priceImpact.sourceUpdatedAt + QUOTE_TTL
+          : currentReview.quote.expiresAt,
+      )
     : 0;
   const fresh = now < reviewExpiresAt;
   const impactRequiresConfirmation =
-    !!currentReview && currentReview.priceImpact.basisPoints > 100n;
-  const inputCoin = side === 'sell' ? MARKET.base : MARKET.quote;
-  const outputCoin = side === 'sell' ? MARKET.quote : MARKET.base;
+    !!currentReview && !!currentReview.priceImpact && currentReview.priceImpact.basisPoints > 100n;
+  const inputCoin = side === 'sell' ? marketDefinition.base : marketDefinition.quote;
+  const outputCoin = side === 'sell' ? marketDefinition.quote : marketDefinition.base;
   function invalidate() {
     request.current++;
     setReview(undefined);
@@ -267,13 +277,11 @@ export function TradeDesk({
     const owner = account.address;
     try {
       const [quote, referenceMarket] = await Promise.all([
-        quoteSwap(client, owner, side, amount, bps),
-        readMarket(client),
+        quoteSwap(client, owner, side, amount, bps, marketId),
+        readMarket(client, marketDefinition),
       ]);
       if (request.current !== id) return;
-      const priceImpact = estimatePriceImpact(quote, referenceMarket);
-      if (!priceImpact)
-        throw new Error('Chưa đủ dữ liệu hai phía của sổ lệnh để tính tác động giá.');
+      const priceImpact = estimatePriceImpact(quote, referenceMarket, marketDefinition);
       const prepared = await prepareSwap(client, quote);
       if (
         request.current === id &&
@@ -315,7 +323,12 @@ export function TradeDesk({
         client.network !== 'testnet'
       )
         throw new Error('Tài khoản hoặc mạng đã đổi. Kiểm tra Sui Testnet rồi lấy quote mới.');
-      assertFresh({ ...currentReview.quote, expiresAt: reviewExpiresAt }, active.address);
+      assertFresh(
+        { ...currentReview.quote, expiresAt: reviewExpiresAt },
+        active.address,
+        Date.now(),
+        marketId,
+      );
       await tracker.execute({
         ...currentReview.prepared,
         owner: currentReview.quote.owner,
@@ -337,10 +350,27 @@ export function TradeDesk({
         <section id="swap" className="panel" aria-labelledby="swap-heading">
           <h2 id="swap-heading">Đổi token</h2>
           <p>Swap qua sổ lệnh DeepBook. Phí giao dịch trả bằng DEEP Testnet; cần SUI để trả gas.</p>
+          {view === 'trade' && onMarketChange && (
+            <label className="trade-pair-picker">
+              Cặp giao dịch
+              <select
+                value={marketId}
+                disabled={busy}
+                onChange={(event) => onMarketChange(event.target.value as MarketId)}
+              >
+                {Object.values(MARKETS).map((pair) => (
+                  <option key={pair.key} value={pair.key}>
+                    {pair.base.symbol} / {pair.quote.symbol}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <SwapBalanceSummary
-            key={`${client.network}:${supported ? account?.address : 'disconnected'}`}
+            key={`${client.network}:${marketId}:${supported ? account?.address : 'disconnected'}`}
             client={client}
             owner={supported ? account?.address : undefined}
+            marketId={marketId}
             side={side}
             amount={amount}
             refreshVersion={balanceVersion}
@@ -357,12 +387,16 @@ export function TradeDesk({
                   invalidate();
                 }}
               >
-                <option value="buy">DBUSDC → SUI</option>
-                <option value="sell">SUI → DBUSDC</option>
+                <option value="buy">
+                  {marketDefinition.quote.symbol} → {marketDefinition.base.symbol}
+                </option>
+                <option value="sell">
+                  {marketDefinition.base.symbol} → {marketDefinition.quote.symbol}
+                </option>
               </select>
             </label>
             <label>
-              Số lượng {side === 'sell' ? 'SUI' : 'DBUSDC'}
+              Số lượng {inputCoin.symbol}
               <input
                 inputMode="decimal"
                 value={amount}
@@ -388,10 +422,10 @@ export function TradeDesk({
                 >
                   ⇅
                 </button>
-                <span>Nhận ước tính · {side === 'sell' ? 'DBUSDC' : 'SUI'}</span>
+                <span>Nhận ước tính · {outputCoin.symbol}</span>
                 <output>
                   {currentReview && fresh
-                    ? formatUnits(currentReview.quote.output, side === 'sell' ? 6 : 9)
+                    ? formatUnits(currentReview.quote.output, outputCoin.decimals)
                     : '—'}
                 </output>
               </div>
@@ -439,37 +473,53 @@ export function TradeDesk({
                 <div>
                   <dt>Coin trả phí</dt>
                   <dd>
-                    <strong>DEEP · Testnet</strong>
-                    <code>{MARKET.fee.type}</code>
+                    <strong>{marketDefinition.fee.symbol} · Testnet</strong>
+                    <code>{marketDefinition.fee.type}</code>
                   </dd>
                 </div>
               </dl>
               <p>
-                Gửi tối đa: {formatUnits(currentReview.quote.amount, side === 'sell' ? 9 : 6)}{' '}
-                {side === 'sell' ? 'SUI' : 'DBUSDC'}; phần dư được trả về ví.
+                Gửi tối đa: {formatUnits(currentReview.quote.amount, inputCoin.decimals)}{' '}
+                {inputCoin.symbol}. Hoàn lại:{' '}
+                {formatUnits(currentReview.quote.inputRemainder, inputCoin.decimals)}{' '}
+                {inputCoin.symbol}.
               </p>
               <p>
-                Ước tính nhận: {formatUnits(currentReview.quote.output, side === 'sell' ? 6 : 9)}{' '}
-                {side === 'sell' ? 'DBUSDC' : 'SUI'}
+                Ước tính nhận: {formatUnits(currentReview.quote.output, outputCoin.decimals)}{' '}
+                {outputCoin.symbol}
               </p>
               <p>
                 Nhận tối thiểu:{' '}
                 <strong>
-                  {formatUnits(currentReview.quote.minimum, side === 'sell' ? 6 : 9)}{' '}
-                  {side === 'sell' ? 'DBUSDC' : 'SUI'}
+                  {formatUnits(currentReview.quote.minimum, outputCoin.decimals)}{' '}
+                  {outputCoin.symbol}
                 </strong>
               </p>
               <p>
                 Tác động giá ước tính:{' '}
-                <strong>{formatBasisPoints(currentReview.priceImpact.basisPoints)}</strong>
+                <strong>
+                  {currentReview.priceImpact
+                    ? formatBasisPoints(currentReview.priceImpact.basisPoints)
+                    : 'Chưa đủ dữ liệu tham chiếu hai phía'}
+                </strong>
               </p>
               <p>
-                Giá tham chiếu: {currentReview.priceImpact.referencePrice} DBUSDC/SUI · mid-price từ
-                best bid/ask DeepBookV3, cập nhật{' '}
-                {Math.max(0, Math.floor((now - currentReview.priceImpact.sourceUpdatedAt) / 1000))}{' '}
-                giây trước.
+                {currentReview.priceImpact ? (
+                  <>
+                    Giá tham chiếu: {currentReview.priceImpact.referencePrice}{' '}
+                    {marketDefinition.quote.symbol}/{marketDefinition.base.symbol} · mid-price từ
+                    best bid/ask DeepBookV3, cập nhật{' '}
+                    {Math.max(
+                      0,
+                      Math.floor((now - currentReview.priceImpact.sourceUpdatedAt) / 1000),
+                    )}{' '}
+                    giây trước.
+                  </>
+                ) : (
+                  'Thiếu một phía của sổ lệnh; quote vẫn bị giới hạn theo mức trượt giá đã chọn.'
+                )}
               </p>
-              {impactRequiresConfirmation && (
+              {impactRequiresConfirmation && currentReview.priceImpact && (
                 <label className="impact-confirmation">
                   <input
                     type="checkbox"
@@ -679,6 +729,8 @@ export function TradeDesk({
                   {view === 'markets' && <MarketDepthChart market={market} />}
                   {view === 'terminal' ? (
                     <SpotOrderBook
+                      baseSymbol={marketDefinition.base.symbol}
+                      quoteSymbol={marketDefinition.quote.symbol}
                       bids={market.book.bid_prices.map((price, i) => ({
                         price,
                         size: market.book.bid_quantities[i]!,

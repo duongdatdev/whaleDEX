@@ -44,8 +44,8 @@ describe('SwapBalanceSummary', () => {
     );
 
     expect(await screen.findByText(/Số dư DBUSDC: 0\.05/)).toBeVisible();
-    expect(screen.getByText(/SUI khả dụng cho input và gas: 0\.05/)).toBeVisible();
-    expect(screen.getByText(/Phí DEEP: 0/)).toBeVisible();
+    expect(screen.getByText(/SUI cho gas: 0\.05/)).toBeVisible();
+    expect(screen.getByText(/DEEP: 0/)).toBeVisible();
     expect(screen.getByRole('link', { name: /Xem cách nhận token Testnet/ })).toHaveAttribute(
       'href',
       '/help#get-testnet-tokens',
@@ -54,9 +54,42 @@ describe('SwapBalanceSummary', () => {
       'href',
       'https://faucet.sui.io/?network=testnet',
     );
-    expect(screen.getByRole('link', { name: /Xem cách yêu cầu DEEP Testnet/ })).toHaveAttribute(
-      'href',
-      '/help#get-testnet-tokens',
+  });
+
+  it('counts the DEEP input and fee against one combined wallet balance', async () => {
+    const getBalance = vi.fn(({ coinType }: { coinType?: string }) =>
+      Promise.resolve({
+        balance: {
+          balance: coinType === MARKET.fee.type ? '150000' : '50000000',
+        },
+      }),
     );
+    const quote = {
+      marketId: 'DEEP_DBUSDC' as const,
+      owner: '0x1',
+      side: 'sell' as const,
+      amount: 100_000n,
+      output: 1n,
+      minimum: 1n,
+      deepFee: 100_000n,
+      inputRemainder: 0n,
+      expiresAt: Date.now() + 30_000,
+    };
+    render(
+      <SwapBalanceSummary
+        client={clientFor(getBalance)}
+        owner="0x1"
+        side="sell"
+        amount="0.1"
+        refreshVersion={0}
+        marketId="DEEP_DBUSDC"
+        review={{ quote }}
+      />,
+    );
+
+    expect(await screen.findByText(/Số dư DEEP: 0\.15/)).toBeVisible();
+    expect(
+      screen.getAllByRole('alert').find((alert) => alert.textContent?.includes('Thiếu DEEP')),
+    ).toHaveTextContent('Thiếu DEEP để trả phí');
   });
 });

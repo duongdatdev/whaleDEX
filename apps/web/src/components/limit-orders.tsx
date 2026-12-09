@@ -10,7 +10,7 @@ import {
   prepareAccountAction,
   readManagerIds,
   readTradingAccount,
-  TRADING_COINS,
+  getTradingCoins,
   type AccountAction,
   type TradingAccount,
   type TradingCoin,
@@ -101,7 +101,7 @@ function TradingAccountDesk({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [kind, setKind] = useState<'deposit' | 'withdraw'>('deposit');
-  const [coin, setCoin] = useState<TradingCoin>('SUI');
+  const [coin, setCoin] = useState<TradingCoin>();
   const [amount, setAmount] = useState('');
   const [orderDraft, setOrderDraft] = useState<{
     side: 'buy' | 'sell';
@@ -118,6 +118,10 @@ function TradingAccountDesk({
   const request = useRef(0);
   const lock = useRef(false);
   const busy = preparing || tracker.busy || tracker.unresolved;
+  const tradingCoins = getTradingCoins(marketId);
+  const selectedCoin = tradingCoins.some((item) => item.symbol === coin)
+    ? coin!
+    : (tradingCoins[0]!.symbol as TradingCoin);
 
   function invalidate() {
     request.current++;
@@ -273,7 +277,7 @@ function TradingAccountDesk({
                         </tr>
                       </thead>
                       <tbody>
-                        {TRADING_COINS.map(({ symbol, decimals }) => (
+                        {tradingCoins.map(({ symbol, decimals }) => (
                           <tr key={symbol}>
                             <th scope="row">{symbol}</th>
                             <td>{formatUnits(data.available[symbol], decimals)}</td>
@@ -296,7 +300,8 @@ function TradingAccountDesk({
                   <p>
                     Cập nhật {Math.max(0, Math.floor((now - data.updatedAt) / 1000))} giây trước
                     {now - data.updatedAt > 30000 ? ' · Dữ liệu cũ, hãy làm mới.' : ''}. Số dư khóa
-                    và quyết toán bên dưới thuộc SUI/DBUSDC.
+                    và quyết toán bên dưới thuộc {getMarket(marketId).base.symbol}/
+                    {getMarket(marketId).quote.symbol}.
                   </p>
                   <div
                     className="table-scroll"
@@ -316,7 +321,7 @@ function TradingAccountDesk({
                         </tr>
                       </thead>
                       <tbody>
-                        {TRADING_COINS.map((coin, index) => (
+                        {tradingCoins.map((coin, index) => (
                           <tr key={coin.symbol}>
                             <th scope="row">{coin.symbol}</th>
                             <td>{formatUnits(data.wallet[index]!, coin.decimals)}</td>
@@ -336,7 +341,7 @@ function TradingAccountDesk({
                     className="trade-form account-form"
                     onSubmit={(e) => {
                       e.preventDefault();
-                      preview({ kind, manager: data.manager, coin, amount });
+                      preview({ kind, manager: data.manager, coin: selectedCoin, amount });
                     }}
                   >
                     <label>
@@ -356,14 +361,14 @@ function TradingAccountDesk({
                     <label>
                       Token nạp/rút
                       <select
-                        value={coin}
+                        value={selectedCoin}
                         disabled={busy}
                         onChange={(e) => {
                           setCoin(e.target.value as TradingCoin);
                           invalidate();
                         }}
                       >
-                        {TRADING_COINS.map((coin) => (
+                        {tradingCoins.map((coin) => (
                           <option key={coin.symbol}>{coin.symbol}</option>
                         ))}
                       </select>
@@ -423,7 +428,7 @@ function TradingAccountDesk({
                 <p className="mono address">
                   Coin type:{' '}
                   {
-                    TRADING_COINS.find(
+                    tradingCoins.find(
                       (coin) =>
                         review.action.kind !== 'create' && coin.symbol === review.action.coin,
                     )?.type

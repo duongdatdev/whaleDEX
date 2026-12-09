@@ -1,45 +1,17 @@
-'use client';
-
-import { useState } from 'react';
-import Link from 'next/link';
-import { WalletLoader } from '../../components/wallet-loader';
-import { SiteLayout } from '../../components/site-layout';
 import { MARKETS, type MarketId } from '../../lib/deepbook';
-import styles from './trade-terminal.module.css';
+import { TradePageClient } from './trade-page-client';
 
-export default function TradePage() {
-  const [marketId, setMarketId] = useState<MarketId>('SUI_DBUSDC');
-  const market = MARKETS[marketId];
-  return (
-    <SiteLayout active="trade">
-      <main id="main-content" className={`container app-page trade-page ${styles.terminal}`}>
-        <div className="pair-header">
-          <div>
-            <h1>
-              {market.base.symbol} <span>/</span> {market.quote.symbol}
-            </h1>
-            <p>Spot trên DeepBookV3</p>
-          </div>
-          <nav className="section-nav" aria-label="Khu vực giao dịch">
-            <Link href="/trade" aria-current="page">
-              Trade
-            </Link>
-            <Link href="/swap">Swap</Link>
-          </nav>
-          <span className="pair-mode">Sui Testnet</span>
-        </div>
-        <div className={styles.layout}>
-          <nav className="spot-jumps" aria-label="Các vùng bàn Spot">
-            <a href="#account-heading">Đặt lệnh</a>
-            <a href="#markets">Sổ lệnh</a>
-            <a href="#depth">Biểu đồ</a>
-            <a href="#open-orders">Lệnh mở</a>
-          </nav>
-          <div className="trading-workspace terminal-workspace">
-            <WalletLoader view="terminal" marketId={marketId} onMarketChange={setMarketId} />
-          </div>
-        </div>
-      </main>
-    </SiteLayout>
-  );
+export default async function TradePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ market?: string | string[] }>;
+}) {
+  const marketParam = (await searchParams).market;
+  const requestedMarket = Array.isArray(marketParam) ? marketParam[0] : marketParam;
+  const marketId =
+    requestedMarket && Object.hasOwn(MARKETS, requestedMarket)
+      ? (requestedMarket as MarketId)
+      : 'SUI_DBUSDC';
+
+  return <TradePageClient initialMarketId={marketId} />;
 }
