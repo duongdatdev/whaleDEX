@@ -36,6 +36,7 @@ import { registerActivityLeaderboard } from './activity-leaderboard.js';
 import { registerReadControls } from './read-controls.js';
 import { createPortfolioPnlFillReader } from './portfolio-pnl.js';
 import { createPortfolioPnlMarkReader } from './portfolio-pnl-marks.js';
+import { pnlMarkets } from './portfolio-pnl.js';
 import { createPortfolioWalletActivityReader } from './portfolio-wallet-activity.js';
 
 export function buildApp(
@@ -113,10 +114,13 @@ export function buildApp(
       (accountReader.portfolio
         ? (owner, manager) => accountReader.portfolio!(owner, manager)
         : undefined),
-    loadDeepSuiPortfolio:
-      dependencies.loadDeepSuiPortfolio ??
+    loadPnlPoolPortfolios:
+      dependencies.loadPnlPoolPortfolios ??
       (!dependencies.loadManagerPortfolio && accountReader.portfolio
-        ? (owner, manager) => accountReader.portfolio!(owner, manager, 'DEEP_SUI')
+        ? (owner, manager) =>
+            Promise.all(
+              pnlMarkets.map((market) => accountReader.portfolio!(owner, manager, market)),
+            )
         : undefined),
     loadPnlMarks: dependencies.loadPnlMarks ?? createPortfolioPnlMarkReader(),
   });
