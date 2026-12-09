@@ -73,4 +73,14 @@ describe('Spot fill receipts by transaction', () => {
       }),
     ).toEqual({ base: '20', quote: '0.525', average: '0.02625', fee: '0.015', fillCount: 1 });
   });
+
+  it('scales DBTC/DBUSDC receipts using the selected market precisions', () => {
+    expect(
+      readSpotFillReceipt([event(MARKETS.DBTC_DBUSDC.pool, trader, 9, 3100000, 200000000)], {
+        manager: trader,
+        clientOrderId: '9',
+        market: 'DBTC_DBUSDC',
+      }),
+    ).toEqual({ base: '2', quote: '3.1', average: '1.55', fee: '0.015', fillCount: 1 });
+  });
 });

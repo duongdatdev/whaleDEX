@@ -24,6 +24,41 @@ export const MARKETS = {
     quote: { symbol: 'SUI', type: testnetCoins.SUI!.type, decimals: 9 },
     fee: { symbol: 'DEEP', type: testnetCoins.DEEP!.type, decimals: 6 },
   },
+  DEEP_DBUSDC: {
+    key: 'DEEP_DBUSDC',
+    pool: testnetPools.DEEP_DBUSDC!.address,
+    base: { symbol: 'DEEP', type: testnetCoins.DEEP!.type, decimals: 6 },
+    quote: { symbol: 'DBUSDC', type: testnetCoins.DBUSDC!.type, decimals: 6 },
+    fee: { symbol: 'DEEP', type: testnetCoins.DEEP!.type, decimals: 6 },
+  },
+  DBUSDT_DBUSDC: {
+    key: 'DBUSDT_DBUSDC',
+    pool: testnetPools.DBUSDT_DBUSDC!.address,
+    base: { symbol: 'DBUSDT', type: testnetCoins.DBUSDT!.type, decimals: 6 },
+    quote: { symbol: 'DBUSDC', type: testnetCoins.DBUSDC!.type, decimals: 6 },
+    fee: { symbol: 'DEEP', type: testnetCoins.DEEP!.type, decimals: 6 },
+  },
+  WAL_SUI: {
+    key: 'WAL_SUI',
+    pool: testnetPools.WAL_SUI!.address,
+    base: { symbol: 'WAL', type: testnetCoins.WAL!.type, decimals: 9 },
+    quote: { symbol: 'SUI', type: testnetCoins.SUI!.type, decimals: 9 },
+    fee: { symbol: 'DEEP', type: testnetCoins.DEEP!.type, decimals: 6 },
+  },
+  WAL_DBUSDC: {
+    key: 'WAL_DBUSDC',
+    pool: testnetPools.WAL_DBUSDC!.address,
+    base: { symbol: 'WAL', type: testnetCoins.WAL!.type, decimals: 9 },
+    quote: { symbol: 'DBUSDC', type: testnetCoins.DBUSDC!.type, decimals: 6 },
+    fee: { symbol: 'DEEP', type: testnetCoins.DEEP!.type, decimals: 6 },
+  },
+  DBTC_DBUSDC: {
+    key: 'DBTC_DBUSDC',
+    pool: testnetPools.DBTC_DBUSDC!.address,
+    base: { symbol: 'DBTC', type: testnetCoins.DBTC!.type, decimals: 8 },
+    quote: { symbol: 'DBUSDC', type: testnetCoins.DBUSDC!.type, decimals: 6 },
+    fee: { symbol: 'DEEP', type: testnetCoins.DEEP!.type, decimals: 6 },
+  },
 } as const;
 export const MARKET = MARKETS.SUI_DBUSDC;
 export type MarketDefinition = (typeof MARKETS)[MarketId];
@@ -63,6 +98,7 @@ export async function readMarket(client: SuiGrpcClient, market: MarketDefinition
 }
 export type MarketSnapshot = Awaited<ReturnType<typeof readMarket>>;
 export type SwapQuote = {
+  marketId: MarketId;
   owner: string;
   side: Side;
   amount: bigint;
@@ -79,8 +115,17 @@ export function minimumOutput(output: bigint, bps: number) {
   if (minimum <= 0n) throw new Error('Không đủ thanh khoản cho số lượng này.');
   return minimum;
 }
-export function assertFresh(quote: SwapQuote, owner: string, now = Date.now()) {
-  if (quote.owner !== owner || now >= quote.expiresAt)
+export function assertFresh(
+  quote: SwapQuote,
+  owner: string,
+  now = Date.now(),
+  marketId: MarketId = MARKET.key,
+) {
+  if (
+    quote.owner !== owner ||
+    (quote.marketId ?? MARKET.key) !== marketId ||
+    now >= quote.expiresAt
+  )
     throw new Error('Quote hết hạn hoặc tài khoản đã đổi. Lấy quote mới.');
 }
 
@@ -167,23 +212,39 @@ export async function quoteSwap(
   side: Side,
   value: string,
   bps: number,
+  marketId: MarketId = MARKET.key,
 ): Promise<SwapQuote> {
-  await verifyMarket(client);
+  const market = getMarket(marketId);
+  await verifyMarket(client, market);
   const db = adapter(client, owner);
-  const amount = parseUnits(value, side === 'sell' ? 9 : 6);
+  const inputCoin = side === 'sell' ? market.base : market.quote;
+  const amount = parseUnits(value, inputCoin.decimals);
   const tx = new Transaction();
   tx.setSender(owner);
   tx.add(
     side === 'sell'
-      ? db.deepBook.getQuoteQuantityOut(MARKET.key, amount)
-      : db.deepBook.getBaseQuantityOut(MARKET.key, amount),
+      ? db.deepBook.getQuoteQuantityOut(market.key, amount)
+      : db.deepBook.getBaseQuantityOut(market.key, amount),
   );
-  tx.add(db.deepBook.poolBookParams(MARKET.key));
+  tx.add(db.deepBook.poolBookParams(market.key));
   const result = await client.core.simulateTransaction({
     transaction: tx,
     include: { commandResults: true },
   });
-  if (result.FailedTransaction) throw new Error('Không thể lấy quote DeepBook.');
+  if (result.FailedTransaction) {
+    let missingOpposingLiquidity = false;
+    try {
+      const book = await db.getLevel2TicksFromMid(market.key, 8);
+      missingOpposingLiquidity =
+        side === 'sell' ? book.bid_prices.length === 0 : book.ask_prices.length === 0;
+    } catch {
+      // Keep the simulation error when the bounded book read is unavailable.
+    }
+    if (missingOpposingLiquidity) {
+      throw new Error('Pool chưa có thanh khoản phù hợp ở phía đối ứng.');
+    }
+    throw new Error('Không thể lấy quote DeepBook.');
+  }
   const values = result.commandResults[0]!.returnValues.map((value) =>
     BigInt(bcs.U64.parse(value.bcs)),
   );
@@ -196,13 +257,19 @@ export async function quoteSwap(
   const inputRemainder = values[side === 'sell' ? 0 : 1]!;
   if (inputRemainder > amount) throw new Error('Quote DeepBook trả về số dư đầu vào không hợp lệ.');
   const output = values[side === 'sell' ? 1 : 0]!;
-  if (side === 'sell' && (amount < minSize || amount % lotSize !== 0n)) {
-    throw new Error('Số lượng SUI không khớp lot size hoặc nhỏ hơn minimum size của pool.');
+  if (output === 0n || inputRemainder === amount) {
+    throw new Error('Pool chưa có thanh khoản phù hợp ở phía đối ứng.');
   }
-  if (side === 'buy' && (output < minSize || output % lotSize !== 0n)) {
-    throw new Error('Lượng SUI nhận không khớp lot size hoặc nhỏ hơn minimum size của pool.');
+  const baseAmount = side === 'sell' ? amount - inputRemainder : output;
+  if (baseAmount < minSize || baseAmount % lotSize !== 0n) {
+    throw new Error(
+      side === 'sell'
+        ? `Số lượng ${market.base.symbol} không khớp lot size hoặc nhỏ hơn minimum size của pool.`
+        : `Lượng ${market.base.symbol} nhận không khớp lot size hoặc nhỏ hơn minimum size của pool.`,
+    );
   }
   return {
+    marketId,
     owner,
     side,
     amount,
@@ -216,11 +283,12 @@ export async function quoteSwap(
 
 export function buildSwap(client: SuiGrpcClient, quote: SwapQuote) {
   const db = adapter(client, quote.owner);
+  const market = getMarket(quote.marketId ?? MARKET.key);
   const tx = new Transaction();
   tx.setSender(quote.owner);
   tx.setGasBudget(GAS_BUDGET);
   const args = {
-    poolKey: MARKET.key,
+    poolKey: market.key,
     amount: quote.amount,
     deepAmount: quote.deepFee,
     minOut: quote.minimum,
@@ -235,21 +303,25 @@ export function buildSwap(client: SuiGrpcClient, quote: SwapQuote) {
 }
 
 export async function prepareSwap(client: SuiGrpcClient, quote: SwapQuote) {
-  assertFresh(quote, quote.owner);
-  await verifyMarket(client);
-  const inputType = quote.side === 'sell' ? MARKET.base.type : MARKET.quote.type;
+  const market = getMarket(quote.marketId ?? MARKET.key);
+  assertFresh(quote, quote.owner, Date.now(), market.key);
+  await verifyMarket(client, market);
+  const inputCoin = quote.side === 'sell' ? market.base : market.quote;
+  const inputType = inputCoin.type;
   const [input, gas, fee] = await Promise.all([
     client.core.getBalance({ owner: quote.owner, coinType: inputType }),
     client.core.getBalance({ owner: quote.owner }),
-    client.core.getBalance({ owner: quote.owner, coinType: MARKET.fee.type }),
+    client.core.getBalance({ owner: quote.owner, coinType: market.fee.type }),
   ]);
-  if (
-    BigInt(input.balance.balance) < quote.amount + (quote.side === 'sell' ? GAS_BUDGET : 0n) ||
-    BigInt(gas.balance.balance) < GAS_BUDGET
-  ) {
+  const inputAndFee = inputType === market.fee.type ? quote.amount + quote.deepFee : quote.amount;
+  const inputShort = BigInt(input.balance.balance) < inputAndFee;
+  const gasShort =
+    BigInt(gas.balance.balance) <
+    GAS_BUDGET + (inputType === testnetCoins.SUI!.type ? quote.amount : 0n);
+  if (inputShort || gasShort) {
     throw new Error('Thiếu token đầu vào hoặc SUI dự phòng gas (0,1 SUI).');
   }
-  if (BigInt(fee.balance.balance) < quote.deepFee)
+  if (inputType !== market.fee.type && BigInt(fee.balance.balance) < quote.deepFee)
     throw new Error('Thiếu DEEP Testnet để trả phí giao dịch.');
   const tx = buildSwap(client, quote);
   const bytes = await tx.build({ client });
@@ -262,7 +334,7 @@ export async function prepareSwap(client: SuiGrpcClient, quote: SwapQuote) {
   const costs = result.Transaction.effects!.gasUsed;
   const gasEstimate =
     BigInt(costs.computationCost) + BigInt(costs.storageCost) - BigInt(costs.storageRebate);
-  assertFresh(quote, quote.owner);
+  assertFresh(quote, quote.owner, Date.now(), market.key);
   return {
     transaction: Transaction.from(bytes),
     digest: await Transaction.from(bytes).getDigest(),

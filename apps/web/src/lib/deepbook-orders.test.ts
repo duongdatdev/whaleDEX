@@ -3,7 +3,7 @@ import { Transaction } from '@mysten/sui/transactions';
 import { bcs } from '@mysten/sui/bcs';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { describe, expect, it, vi } from 'vitest';
-import { MARKET } from './deepbook';
+import { getMarket, MARKET, MARKETS, type MarketDefinition } from './deepbook';
 import {
   buildAccountAction,
   prepareAccountAction,
@@ -15,6 +15,8 @@ import {
   buildCancelOrder,
   prepareCancelOrder,
   protectedMarketPrice,
+  getTradingCoins,
+  priceDecimals,
 } from './deepbook-orders';
 
 const owner = `0x${'1'.repeat(64)}`;
@@ -149,6 +151,31 @@ describe('limit order constraints', () => {
         .quantity,
     ).toBe(9007199254740993n);
   });
+  it.each(Object.entries(MARKETS))(
+    'uses %s asset precision and trading balances',
+    (marketId, market) => {
+      const priceScale = priceDecimals(marketId as keyof typeof MARKETS);
+      const baseUnits = 10n ** BigInt(market.base.decimals);
+      const quoteUnits = 10n ** BigInt(market.quote.decimals);
+      const coins = getTradingCoins(marketId as keyof typeof MARKETS);
+
+      expect(priceScale).toBe(9 + market.quote.decimals - market.base.decimals);
+      expect(coins.map((coin) => coin.symbol)).toEqual([
+        ...new Set([market.base.symbol, market.quote.symbol, market.fee.symbol]),
+      ]);
+      expect(
+        validateLimitOrder(
+          { ...input, price: '1', quantity: '1' },
+          { tick: 1n, lot: 1n, minimum: 1n },
+          marketId as keyof typeof MARKETS,
+        ),
+      ).toEqual({
+        price: 10n ** BigInt(priceScale),
+        quantity: baseUnits,
+        quoteAmount: quoteUnits,
+      });
+    },
+  );
   it.each([
     { price: '1.0001' },
     { price: '0' },
@@ -267,7 +294,7 @@ describe('limit order constraints', () => {
 const u64 = (value: bigint) => ({ bcs: bcs.U64.serialize(value).toBytes() });
 const result = (values: { bcs: Uint8Array }[][]) =>
   ({ Transaction: {}, commandResults: values.map((returnValues) => ({ returnValues })) }) as never;
-function fixture() {
+function fixture(market: MarketDefinition = MARKET) {
   const client = new SuiGrpcClient({ network: 'testnet', baseUrl: 'https://example.com' });
   vi.spyOn(client.ledgerService, 'getServiceInfo').mockResolvedValue({
     response: { chain: 'testnet' },
@@ -280,7 +307,7 @@ function fixture() {
     object: { type: `${packageId}::balance_manager::BalanceManager`, owner: { $kind: 'Shared' } },
   } as never);
   const simulate = vi.spyOn(client.core, 'simulateTransaction');
-  const registry = result([[{ bcs: bcs.Address.serialize(MARKET.pool).toBytes() }]]);
+  const registry = result([[{ bcs: bcs.Address.serialize(market.pool).toBytes() }]]);
   const ownership = result([[{ bcs: bcs.Address.serialize(owner).toBytes() }]]);
   vi.spyOn(client.core, 'getBalance').mockResolvedValue({
     balance: { balance: '999999999999999999' },
@@ -375,6 +402,36 @@ describe('BalanceManager transactions', () => {
     expect(data.available.SUI).toBe(9007199254740993n);
     expect(data.settled.SUI).toBe(9007199254740993n);
     expect(data.locked).toEqual({ SUI: 4n, DBUSDC: 5n, DEEP: 6n });
+  });
+  it('deduplicates DEEP/SUI balance reads and combines DEEP base and fee settlement', async () => {
+    const { client, simulate, registry, ownership } = fixture(getMarket('DEEP_SUI'));
+    const account = Account.serialize({
+      epoch: 1,
+      open_orders: { contents: [] },
+      taker_volume: 0,
+      maker_volume: 0,
+      active_stake: 0,
+      inactive_stake: 0,
+      created_proposal: false,
+      voted_proposal: null,
+      unclaimed_rebates: { base: 0, quote: 0, deep: 0 },
+      settled_balances: { base: '6', quote: '7', deep: '8' },
+      owed_balances: { base: 0, quote: 0, deep: 0 },
+    }).toBytes();
+    simulate
+      .mockResolvedValueOnce(registry)
+      .mockResolvedValueOnce(ownership)
+      .mockResolvedValueOnce(result([[{ bcs: bcs.bool().serialize(true).toBytes() }]]))
+      .mockResolvedValueOnce(
+        result([[u64(1n)], [u64(2n)], [u64(3n), u64(4n), u64(5n)], [{ bcs: account }]]),
+      );
+
+    const data = await readTradingAccount(client, owner, manager, 'DEEP_SUI');
+
+    expect(data.available).toEqual({ DEEP: 1n, SUI: 2n });
+    expect(data.locked).toEqual({ DEEP: 8n, SUI: 4n });
+    expect(data.settled).toEqual({ DEEP: 14n, SUI: 7n });
+    expect(client.core.getBalance).toHaveBeenCalledTimes(2);
   });
   it('keeps the SUI gas reserve when depositing', async () => {
     const { client, simulate, registry, ownership } = fixture();
