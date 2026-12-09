@@ -77,7 +77,7 @@ it.each([
     } as never)
     .mockResolvedValueOnce({
       $kind: 'Transaction',
-      commandResults: [1n, 2n, 3n].map((n) => ({
+      commandResults: [1n, 2n, 3n, 4n, 5n, 6n].map((n) => ({
         returnValues: [{ bcs: bcs.U64.serialize(n).toBytes() }],
       })),
     } as never);
@@ -88,7 +88,14 @@ it.each([
   );
   expect(accountExists).toHaveBeenCalledWith(market, expect.any(String));
   expect(result.exists).toBe(false);
-  expect(result.available).toEqual({ SUI: 1n, DBUSDC: 2n, DEEP: 3n });
-  expect(result.locked).toEqual({ SUI: 0n, DBUSDC: 0n, DEEP: 0n });
-  expect(result.settled).toEqual({ SUI: 0n, DBUSDC: 0n, DEEP: 0n });
+  expect(result.available).toEqual({
+    SUI: 1n,
+    DBUSDC: 2n,
+    DEEP: 3n,
+    DBUSDT: 4n,
+    WAL: 5n,
+    DBTC: 6n,
+  });
+  expect(result.locked).toEqual({ SUI: 0n, DBUSDC: 0n, DEEP: 0n, DBUSDT: 0n, WAL: 0n, DBTC: 0n });
+  expect(result.settled).toEqual({ SUI: 0n, DBUSDC: 0n, DEEP: 0n, DBUSDT: 0n, WAL: 0n, DBTC: 0n });
 });

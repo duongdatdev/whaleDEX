@@ -133,22 +133,39 @@ it('uses raw OrderFilled event quantities and fees rather than indexer floats', 
     const url = new URL(String(input));
     calls.push(url.searchParams.has('maker_balance_manager_id') ? 'maker' : 'taker');
     return Response.json(
-      url.pathname.endsWith('SUI_DBUSDC') && url.searchParams.has('maker_balance_manager_id')
-        ? [
-            {
-              event_digest: 'event-1',
-              digest: transactionDigest,
-              timestamp: 1_999_999_998_790,
-              price: 1,
-              base_volume: 1,
-              quote_volume: 1,
-              taker_is_bid: true,
-              maker_balance_manager_id: manager,
-              taker_balance_manager_id: '0x' + 'c'.repeat(64),
-              maker_order_id: '12',
-              taker_order_id: '13',
-            },
-          ]
+      ['SUI_DBUSDC', 'WAL_DBUSDC'].some((market) => url.pathname.endsWith(market)) &&
+        url.searchParams.has('maker_balance_manager_id')
+        ? url.pathname.endsWith('WAL_DBUSDC')
+          ? [
+              {
+                event_digest: 'event-wal',
+                digest: transactionDigest,
+                timestamp: 1_999_999_998_790,
+                price: 1,
+                base_volume: 1,
+                quote_volume: 1,
+                taker_is_bid: true,
+                maker_balance_manager_id: manager,
+                taker_balance_manager_id: '0x' + 'c'.repeat(64),
+                maker_order_id: '12',
+                taker_order_id: '13',
+              },
+            ]
+          : [
+              {
+                event_digest: 'event-1',
+                digest: transactionDigest,
+                timestamp: 1_999_999_998_790,
+                price: 1,
+                base_volume: 1,
+                quote_volume: 1,
+                taker_is_bid: true,
+                maker_balance_manager_id: manager,
+                taker_balance_manager_id: '0x' + 'c'.repeat(64),
+                maker_order_id: '12',
+                taker_order_id: '13',
+              },
+            ]
         : [],
     );
   });
@@ -174,6 +191,24 @@ it('uses raw OrderFilled event quantities and fees rather than indexer floats', 
             taker_fee_is_deep: false,
           },
         },
+        {
+          eventType: '0x0::order_info::OrderFilled',
+          json: {
+            pool_id: testnetPools.WAL_DBUSDC!.address,
+            maker_order_id: '12',
+            taker_order_id: '13',
+            timestamp: '1999999999000',
+            base_quantity: '500000000',
+            quote_quantity: '900000000',
+            maker_balance_manager_id: manager,
+            taker_balance_manager_id: '0x' + 'c'.repeat(64),
+            taker_is_bid: true,
+            maker_fee: '1',
+            taker_fee: '1',
+            maker_fee_is_deep: false,
+            taker_fee_is_deep: false,
+          },
+        },
       ],
     },
   });
@@ -183,14 +218,19 @@ it('uses raw OrderFilled event quantities and fees rather than indexer floats', 
     loadTransaction,
   );
   const result = await reader(manager);
-  expect(result.fills[0]).toMatchObject({
+  expect(result.fills.find((fill) => fill.market === 'SUI_DBUSDC')).toMatchObject({
     baseRaw: '400000000',
     quoteRaw: '707048',
     feeRaw: '250000',
     feeAsset: 'DEEP',
     time: 1_999_999_999_000,
   });
-  expect(calls).toHaveLength(4);
+  expect(result.fills.find((fill) => fill.market === 'WAL_DBUSDC')).toMatchObject({
+    baseRaw: '500000000',
+    quoteRaw: '900000000',
+    feeAsset: 'WAL',
+  });
+  expect(calls).toHaveLength(14);
 });
 
 it('skips self-matches and marks the observed ledger partial', async () => {

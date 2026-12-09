@@ -1,15 +1,19 @@
 import type { PnlMark } from './portfolio-pnl-marks.js';
 import type { PnlFill, PnlMarket } from './portfolio-pnl.js';
+import {
+  accountAssetDecimals,
+  marketAssetSymbols,
+  type AccountAssetSymbol,
+} from '@whaledex/shared';
 
-type Asset = 'SUI' | 'DEEP' | 'DBUSDC';
+type Asset = AccountAssetSymbol;
 type PositionAsset = Exclude<Asset, 'DBUSDC'>;
 type Lot = { units: bigint; basis: bigint | null };
-const precision = { SUI: 1_000_000_000n, DEEP: 1_000_000n, DBUSDC: 1_000_000n };
-const pairs: Record<PnlMarket, readonly [PositionAsset, Asset]> = {
-  SUI_DBUSDC: ['SUI', 'DBUSDC'],
-  DEEP_SUI: ['DEEP', 'SUI'],
-};
-const positionAssets = ['SUI', 'DEEP'] as const;
+const precision = Object.fromEntries(
+  Object.entries(accountAssetDecimals).map(([asset, decimals]) => [asset, 10n ** BigInt(decimals)]),
+) as Record<Asset, bigint>;
+const pairs = marketAssetSymbols as Record<PnlMarket, readonly [PositionAsset, Asset]>;
+const positionAssets: readonly PositionAsset[] = ['SUI', 'DEEP', 'DBUSDT', 'WAL', 'DBTC'];
 type ManagerTransfer = {
   time: number;
   deltas: Partial<Record<Asset, string>>;
@@ -17,7 +21,9 @@ type ManagerTransfer = {
 
 function valueInQuote(asset: Asset, units: bigint, mark: PnlMark | undefined) {
   if (units === 0n || asset === 'DBUSDC') return units;
-  const value = asset === 'SUI' ? mark?.suiPriceE9 : mark?.deepPriceE9;
+  const value =
+    mark?.pricesE9?.[asset] ??
+    (asset === 'SUI' ? mark?.suiPriceE9 : asset === 'DEEP' ? mark?.deepPriceE9 : null);
   return value ? (units * BigInt(value)) / (precision[asset] * 1000n) : null;
 }
 
@@ -61,14 +67,14 @@ export function calculateCrossMarketPortfolioPnl({
   transfers = [],
 }: {
   fills: readonly PnlFill[];
-  balances: Record<Asset, bigint>;
+  balances: Partial<Record<Asset, bigint>>;
   marks: ReadonlyMap<number, PnlMark>;
   snapshotAt: number;
   mayBeTruncated: boolean;
   inventoryMovementUncertain?: boolean;
   transfers?: readonly ManagerTransfer[];
 }) {
-  const lots: Record<PositionAsset, Lot[]> = { SUI: [], DEEP: [] };
+  const lots: Record<PositionAsset, Lot[]> = { SUI: [], DEEP: [], DBUSDT: [], WAL: [], DBTC: [] };
   const unknownAssets = new Set<PositionAsset>();
   let realized = 0n;
   let realizedUnknown = mayBeTruncated;
@@ -151,21 +157,30 @@ export function calculateCrossMarketPortfolioPnl({
   applyTransfers(snapshotAt);
   let inventoryUnknown = mayBeTruncated || inventoryMovementUncertain || transferBasisUnknown;
   for (const asset of positionAssets) {
+    if (balances[asset] === undefined) {
+      inventoryUnknown = true;
+      unknownAssets.add(asset);
+    }
     const units = lots[asset].reduce((sum, lot) => sum + lot.units, 0n);
-    if (balances[asset] !== units || lots[asset].some((lot) => lot.basis === null)) {
+    if ((balances[asset] ?? 0n) !== units || lots[asset].some((lot) => lot.basis === null)) {
       inventoryUnknown = true;
       unknownAssets.add(asset);
     }
     totalBasis += lots[asset].reduce((sum, lot) => sum + (lot.basis ?? 0n), 0n);
   }
   const mark = marks.get(snapshotAt);
-  const suiValue = valueInQuote('SUI', balances.SUI, mark);
-  const deepValue = valueInQuote('DEEP', balances.DEEP, mark);
-  const riskyValue = suiValue === null || deepValue === null ? null : suiValue + deepValue;
+  const valuedAssets = positionAssets.map((asset) =>
+    balances[asset] === undefined ? null : valueInQuote(asset, balances[asset]!, mark),
+  );
+  const riskyValue = valuedAssets.some((value) => value === null)
+    ? null
+    : valuedAssets.reduce((sum, value) => sum! + value!, 0n);
   return {
     realized: display(realizedUnknown || inventoryUnknown ? null : realized),
     unrealized: display(inventoryUnknown || riskyValue === null ? null : riskyValue - totalBasis),
-    currentValue: display(riskyValue === null ? null : riskyValue + balances.DBUSDC),
+    currentValue: display(
+      riskyValue === null || balances.DBUSDC === undefined ? null : riskyValue + balances.DBUSDC,
+    ),
     realizedSeries: realizedUnknown || inventoryUnknown ? [] : realizedSeries,
     coverage: {
       observedFills: ordered.length,
