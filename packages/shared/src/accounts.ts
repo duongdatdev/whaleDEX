@@ -1,6 +1,33 @@
 import { z } from 'zod';
-export const accountHistoryMarketSchema = z.enum(['SUI_DBUSDC', 'DEEP_SUI']);
+export const accountHistoryMarketSchema = z.enum([
+  'SUI_DBUSDC',
+  'DEEP_SUI',
+  'DEEP_DBUSDC',
+  'DBUSDT_DBUSDC',
+  'WAL_SUI',
+  'WAL_DBUSDC',
+  'DBTC_DBUSDC',
+]);
 export type AccountHistoryMarket = z.infer<typeof accountHistoryMarketSchema>;
+export const marketAssetSymbols = {
+  SUI_DBUSDC: ['SUI', 'DBUSDC'],
+  DEEP_SUI: ['DEEP', 'SUI'],
+  DEEP_DBUSDC: ['DEEP', 'DBUSDC'],
+  DBUSDT_DBUSDC: ['DBUSDT', 'DBUSDC'],
+  WAL_SUI: ['WAL', 'SUI'],
+  WAL_DBUSDC: ['WAL', 'DBUSDC'],
+  DBTC_DBUSDC: ['DBTC', 'DBUSDC'],
+} as const satisfies Record<AccountHistoryMarket, readonly [string, string]>;
+export const accountAssetSymbols = ['SUI', 'DBUSDC', 'DEEP', 'DBUSDT', 'WAL', 'DBTC'] as const;
+export type AccountAssetSymbol = (typeof accountAssetSymbols)[number];
+export const accountAssetDecimals = {
+  SUI: 9,
+  DBUSDC: 6,
+  DEEP: 6,
+  DBUSDT: 6,
+  WAL: 9,
+  DBTC: 8,
+} as const satisfies Record<AccountAssetSymbol, number>;
 export const accountAddressSchema = z.string().regex(/^0x[0-9a-f]{64}$/);
 export const rawAmountSchema = z
   .string()
@@ -26,23 +53,28 @@ export const accountWalletSchema = z.object({
   balances: z
     .array(
       z.object({
-        symbol: z.enum(['SUI', 'DBUSDC', 'DEEP']),
+        symbol: z.enum(accountAssetSymbols),
         coinType: z.string().min(1),
-        decimals: z.union([z.literal(6), z.literal(9)]),
+        decimals: z.union([z.literal(6), z.literal(8), z.literal(9)]),
         raw: rawAmountSchema,
       }),
     )
-    .length(3)
+    .min(3)
+    .max(accountAssetSymbols.length)
     .refine(
       (rows) =>
-        new Set(rows.map((row) => row.symbol)).size === 3 &&
-        rows.every((row) => row.decimals === (row.symbol === 'SUI' ? 9 : 6)),
+        new Set(rows.map((row) => row.symbol)).size === rows.length &&
+        ['SUI', 'DBUSDC', 'DEEP'].every((symbol) => rows.some((row) => row.symbol === symbol)) &&
+        rows.every((row) => row.decimals === accountAssetDecimals[row.symbol]),
     ),
 });
 export const accountAmountsSchema = z.object({
   SUI: rawAmountSchema,
   DBUSDC: rawAmountSchema,
   DEEP: rawAmountSchema,
+  DBUSDT: rawAmountSchema.optional(),
+  WAL: rawAmountSchema.optional(),
+  DBTC: rawAmountSchema.optional(),
 });
 export const accountPortfolioSchema = z.object({
   owner: accountAddressSchema,

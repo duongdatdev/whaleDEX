@@ -3,12 +3,14 @@ import {
   marketIdSchema,
   parseSpotTrades,
   type MarketReferenceResponse,
+  type MarketId,
+  marketAssetSymbols,
 } from '@whaledex/shared';
 
 export function createReferenceReader(
   read: typeof fetch = fetch,
   now: () => number = Date.now,
-): (market?: 'SUI_DBUSDC' | 'DEEP_SUI') => Promise<MarketReferenceResponse> {
+): (market?: MarketId) => Promise<MarketReferenceResponse> {
   return async (requestedMarket = 'SUI_DBUSDC') => {
     const market = marketIdSchema.parse(requestedMarket);
     const fetchedAt = now();
@@ -29,11 +31,26 @@ export function createReferenceReader(
         sourceUpdatedAt: trade?.time ?? null,
         status: live ? 'live' : 'stale',
         data: {
-          quoteSymbol: market === 'SUI_DBUSDC' ? 'DBUSDC' : 'SUI',
-          prices:
-            market === 'SUI_DBUSDC'
-              ? { SUI: live ? (trade?.price ?? null) : null, DBUSDC: 1, DEEP: null }
-              : { SUI: 1, DBUSDC: null, DEEP: live ? (trade?.price ?? null) : null },
+          baseSymbol: marketAssetSymbols[market][0],
+          quoteSymbol: marketAssetSymbols[market][1],
+          lastPrice: live ? (trade?.price ?? null) : null,
+          prices: {
+            SUI:
+              marketAssetSymbols[market][0] === 'SUI'
+                ? live
+                  ? (trade?.price ?? null)
+                  : null
+                : marketAssetSymbols[market][1] === 'SUI'
+                  ? 1
+                  : null,
+            DBUSDC: marketAssetSymbols[market][1] === 'DBUSDC' ? 1 : null,
+            DEEP:
+              marketAssetSymbols[market][0] === 'DEEP'
+                ? live
+                  ? (trade?.price ?? null)
+                  : null
+                : null,
+          },
           basis: 'last-trade',
           tradeId: trade?.id ?? null,
         },
