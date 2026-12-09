@@ -47,7 +47,9 @@ it('keeps unsupported valuation distinct from zero and forbids USD denomination'
     marketReferenceResponseSchema.parse({
       ...envelope,
       data: {
+        baseSymbol: 'SUI',
         quoteSymbol: 'DBUSDC',
+        lastPrice: null,
         prices: { SUI: null, DBUSDC: 1, DEEP: null },
         basis: 'last-trade',
         tradeId: null,
@@ -58,7 +60,9 @@ it('keeps unsupported valuation distinct from zero and forbids USD denomination'
     marketReferenceResponseSchema.parse({
       ...envelope,
       data: {
+        baseSymbol: 'SUI',
         quoteSymbol: 'USD',
+        lastPrice: null,
         prices: { SUI: 0, DBUSDC: 1, DEEP: 0 },
         basis: 'last-trade',
         tradeId: null,

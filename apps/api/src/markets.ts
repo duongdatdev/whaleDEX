@@ -15,10 +15,12 @@ import {
   marketCatalogResponseSchema,
   marketBookResponseSchema,
   marketIdSchema,
+  marketAssetSymbols,
+  type MarketId,
 } from '@whaledex/shared';
 
 export const INDEXER = 'https://deepbook-indexer.testnet.mystenlabs.com';
-const MARKET_IDS = ['SUI_DBUSDC', 'DEEP_SUI'] as const;
+const MARKET_IDS = Object.keys(marketAssetSymbols) as MarketId[];
 const candleQuery = z
   .object({
     interval: z.enum(spotIntervals).default('1m'),
