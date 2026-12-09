@@ -1,6 +1,11 @@
 import { testnetCoins, testnetPackageIds, testnetPools } from '@mysten/deepbook-v3';
 import { normalizeSuiAddress, normalizeStructTag } from '@mysten/sui/utils';
 import { z } from 'zod';
+import {
+  marketAssetSymbols,
+  type AccountAssetSymbol,
+  type AccountHistoryMarket,
+} from '@whaledex/shared';
 
 const account = z.string().regex(/^0x[a-f0-9]{64}$/);
 const safeAmount = z
@@ -63,15 +68,17 @@ const graphqlResponse = z.object({
   }),
 });
 
-const symbols = ['SUI', 'DBUSDC', 'DEEP'] as const;
-type WalletAsset = (typeof symbols)[number];
+const symbols: readonly AccountAssetSymbol[] = ['SUI', 'DBUSDC', 'DEEP', 'DBUSDT', 'WAL', 'DBTC'];
+type WalletAsset = AccountAssetSymbol;
 const coinSymbols = new Map(
   symbols.map((symbol) => [normalizeStructTag(testnetCoins[symbol]!.type), symbol]),
 );
-const supportedPools = new Map<string, readonly [WalletAsset, WalletAsset]>([
-  [normalizeSuiAddress(testnetPools.SUI_DBUSDC!.address), ['SUI', 'DBUSDC']],
-  [normalizeSuiAddress(testnetPools.DEEP_SUI!.address), ['DEEP', 'SUI']],
-]);
+const supportedPools = new Map<string, readonly [WalletAsset, WalletAsset]>(
+  (Object.keys(marketAssetSymbols) as AccountHistoryMarket[]).map((market) => [
+    normalizeSuiAddress(testnetPools[market]!.address),
+    marketAssetSymbols[market],
+  ]),
+);
 const deepBook = normalizeSuiAddress(testnetPackageIds.DEEPBOOK_PACKAGE_ID);
 const framework = normalizeSuiAddress('0x2');
 

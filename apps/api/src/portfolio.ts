@@ -23,9 +23,30 @@ export type PortfolioPrice = { symbol: string; price: number; asOf: number };
 type ManagerPortfolio = {
   owner: string;
   managerId: string;
-  available: { SUI: bigint; DBUSDC: bigint; DEEP: bigint };
-  locked: { SUI: bigint; DBUSDC: bigint; DEEP: bigint };
-  settled: { SUI: bigint; DBUSDC: bigint; DEEP: bigint };
+  available: {
+    SUI: bigint;
+    DBUSDC: bigint;
+    DEEP: bigint;
+    DBUSDT?: bigint;
+    WAL?: bigint;
+    DBTC?: bigint;
+  };
+  locked: {
+    SUI: bigint;
+    DBUSDC: bigint;
+    DEEP: bigint;
+    DBUSDT?: bigint;
+    WAL?: bigint;
+    DBTC?: bigint;
+  };
+  settled: {
+    SUI: bigint;
+    DBUSDC: bigint;
+    DEEP: bigint;
+    DBUSDT?: bigint;
+    WAL?: bigint;
+    DBTC?: bigint;
+  };
 };
 export type PortfolioDependencies = {
   loadPortfolio?: (owner: string) => Promise<PortfolioWallet>;
@@ -36,7 +57,7 @@ export type PortfolioDependencies = {
     managerIds: readonly string[],
   ) => Promise<{ transactions: WalletActivity[]; mayBeTruncated: boolean }>;
   loadManagerPortfolio?: (owner: string, manager: string) => Promise<ManagerPortfolio>;
-  loadDeepSuiPortfolio?: (owner: string, manager: string) => Promise<ManagerPortfolio>;
+  loadPnlPoolPortfolios?: (owner: string, manager: string) => Promise<ManagerPortfolio[]>;
   loadPnlMarks?: ReturnType<typeof createPortfolioPnlMarkReader>;
 };
 async function hasMatchingWalletSession(
@@ -69,7 +90,7 @@ export function registerPortfolio(
     loadPnlFills,
     loadWalletActivity,
     loadManagerPortfolio,
-    loadDeepSuiPortfolio,
+    loadPnlPoolPortfolios,
     loadPnlMarks,
     store,
     now = Date.now,
@@ -181,25 +202,43 @@ export function registerPortfolio(
       throw serviceError(401, 'Matching wallet session required');
     const loadFills = loadPnlFills ?? createPortfolioPnlFillReader();
     try {
-      const [portfolio, observed, prices, observedActivity, deepPortfolio] = await Promise.all([
+      const [portfolio, observed, prices, observedActivity, poolPortfolios] = await Promise.all([
         loadManagerPortfolio(query.address, query.manager),
         loadFills(query.manager),
         loadPortfolioPrices?.().catch(() => []) ?? Promise.resolve([]),
         loadWalletActivity?.(query.address, [query.manager]).catch(() => null) ??
           Promise.resolve(null),
-        loadDeepSuiPortfolio?.(query.address, query.manager).catch(() => null) ??
+        loadPnlPoolPortfolios?.(query.address, query.manager).catch(() => null) ??
           Promise.resolve(null),
       ]);
       if (portfolio.owner !== query.address || portfolio.managerId !== query.manager)
         throw new Error('Mismatched balance manager');
-      const assets = ['SUI', 'DBUSDC', 'DEEP'] as const;
-      const consistentDeepPortfolio =
-        deepPortfolio &&
-        deepPortfolio.owner === query.address &&
-        deepPortfolio.managerId === query.manager &&
-        assets.every((asset) => deepPortfolio.available[asset] === portfolio.available[asset])
-          ? deepPortfolio
+      const assets = ['SUI', 'DBUSDC', 'DEEP', 'DBUSDT', 'WAL', 'DBTC'] as const;
+      const pooledPortfolio =
+        poolPortfolios?.length === 7 &&
+        poolPortfolios.every(
+          (item) =>
+            item.owner === query.address &&
+            item.managerId === query.manager &&
+            assets.every((asset) => item.available[asset] === poolPortfolios[0]!.available[asset]),
+        )
+          ? {
+              ...poolPortfolios[0]!,
+              locked: Object.fromEntries(
+                assets.map((asset) => [
+                  asset,
+                  poolPortfolios.reduce((sum, item) => sum + (item.locked[asset] ?? 0n), 0n),
+                ]),
+              ) as ManagerPortfolio['locked'],
+              settled: Object.fromEntries(
+                assets.map((asset) => [
+                  asset,
+                  poolPortfolios.reduce((sum, item) => sum + (item.settled[asset] ?? 0n), 0n),
+                ]),
+              ) as ManagerPortfolio['settled'],
+            }
           : null;
+      const completePoolPortfolio = pooledPortfolio;
       const stored = await store.update(
         'portfolio_pnl_ledger',
         query.address + ':' + query.manager,
@@ -238,11 +277,15 @@ export function registerPortfolio(
             price.asOf <= now() &&
             price.asOf >= now() - 300000,
         )?.price ?? null;
-      const balances = {
-        SUI: portfolio.available.SUI + portfolio.locked.SUI + portfolio.settled.SUI,
-        DBUSDC: portfolio.available.DBUSDC + portfolio.locked.DBUSDC + portfolio.settled.DBUSDC,
-        DEEP: portfolio.available.DEEP + portfolio.locked.DEEP + portfolio.settled.DEEP,
-      };
+      const balanceSource = completePoolPortfolio ?? portfolio;
+      const balances = Object.fromEntries(
+        assets.map((asset) => [
+          asset,
+          (balanceSource.available[asset] ?? 0n) +
+            (balanceSource.locked[asset] ?? 0n) +
+            (balanceSource.settled[asset] ?? 0n),
+        ]),
+      ) as Record<(typeof assets)[number], bigint>;
       const pnl = calculatePortfolioPnl({
         fills: stored.fills,
         balances,
@@ -279,13 +322,15 @@ export function registerPortfolio(
       let scope = 'balance-manager:SUI_DBUSDC';
       let result: typeof pnl & { realizedSeries?: { time: number; value: number }[] } = pnl;
       let estimate: ReturnType<typeof portfolioPnlSchema.parse>['estimate'];
-      if (consistentDeepPortfolio && loadPnlMarks) {
+      if (completePoolPortfolio && loadPnlMarks) {
         const transfers = stored.activities.filter(
           (activity) =>
             activity.kind === 'manager-transfer' &&
             activity.managerId === query.manager &&
-            (BigInt(activity.deltas.SUI ?? '0') !== 0n ||
-              BigInt(activity.deltas.DEEP ?? '0') !== 0n),
+            ['SUI', 'DEEP', 'DBUSDT', 'WAL', 'DBTC'].some(
+              (asset) =>
+                BigInt(activity.deltas[asset as keyof typeof activity.deltas] ?? '0') !== 0n,
+            ),
         );
         const { marks } = await loadPnlMarks([
           ...new Set([...stored.fills, ...transfers].map(({ time }) => time)),
@@ -304,21 +349,16 @@ export function registerPortfolio(
                 mark.deepAsOf !== null && at - mark.deepAsOf <= freshPnlMarkMs
                   ? mark.deepPriceE9
                   : null,
+              pricesE9: Object.fromEntries(
+                Object.entries(mark.pricesE9 ?? {}).filter(([asset]) => {
+                  const seenAt = mark.pricesAsOf?.[asset as keyof typeof mark.pricesAsOf];
+                  return seenAt !== undefined && at - seenAt <= freshPnlMarkMs;
+                }),
+              ),
             },
           ]),
         );
-        const netBalances = {
-          SUI:
-            balances.SUI + consistentDeepPortfolio.locked.SUI + consistentDeepPortfolio.settled.SUI,
-          DBUSDC:
-            balances.DBUSDC +
-            consistentDeepPortfolio.locked.DBUSDC +
-            consistentDeepPortfolio.settled.DBUSDC,
-          DEEP:
-            balances.DEEP +
-            consistentDeepPortfolio.locked.DEEP +
-            consistentDeepPortfolio.settled.DEEP,
-        };
+        const netBalances = balances;
         const inputs = {
           fills: stored.fills,
           balances: netBalances,
