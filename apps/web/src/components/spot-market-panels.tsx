@@ -137,7 +137,9 @@ export function SpotMarketPanels({
               </p>
             )}
             <p className="spot-feed-note" role="status">
-              {candleStatus?.freshness?.some((feed) => feed.status === 'stale')
+              {candleStatus?.freshness?.some(
+                (feed) => feed.status === 'stale' && feed.sourceUpdatedAt !== null,
+              )
                 ? 'Dữ liệu nguồn đã cũ · Đang làm mới'
                 : candleStatus && (!candleStatus.candles || !candleStatus.trades)
                   ? 'Mất kết nối nguồn nến · Đang thử lại'
