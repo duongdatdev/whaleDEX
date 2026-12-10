@@ -92,11 +92,49 @@
   border-bottom: 1px solid var(--color-border);
 }
 
+.views {
+  display: flex;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.views button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.views button[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 9%, var(--color-surface));
+  color: var(--color-primary);
+}
+
+.views button span {
+  color: var(--color-text-muted);
+  font: 12px var(--font-family-mono);
+}
+
+.views button:focus-visible,
+.sortControl select:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
 .activeFilter,
 .assetTag,
 .filterButton {
   display: inline-flex;
-  min-height: 36px;
+  min-height: 44px;
   align-items: center;
   padding: 0 12px;
   border-radius: var(--radius-control);
@@ -142,6 +180,25 @@
   width: 100%;
   min-height: 40px;
   padding: 7px 10px;
+  border: 1px solid var(--color-border-strong, var(--color-control-border));
+  border-radius: var(--radius-control);
+  background: var(--color-background);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.sortControl {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.sortControl select {
+  min-height: 40px;
+  padding: 0 28px 0 9px;
   border: 1px solid var(--color-border-strong, var(--color-control-border));
   border-radius: var(--radius-control);
   background: var(--color-background);
@@ -383,8 +440,29 @@
   font-size: 11px;
 }
 
-.more {
+.more,
+.catalog {
   padding: clamp(14px, 2vw, 20px);
+}
+
+.catalog {
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+.cardMeta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--color-text-muted);
+  font: 11px var(--font-family-mono);
+}
+
+.cardMeta > span:first-child {
+  color: var(--color-primary);
 }
 
 .cards {
@@ -454,8 +532,8 @@
   }
 
   .filters {
+    flex-wrap: wrap;
     gap: 6px;
-    overflow-x: auto;
   }
 
   .activeFilter,
@@ -465,7 +543,18 @@
   }
 
   .search {
-    flex: 1 0 160px;
+    flex: 1 1 160px;
+    min-width: 0;
+  }
+
+  .sortControl {
+    flex: 1 1 100%;
+    justify-content: flex-end;
+  }
+
+  .sortControl select {
+    flex: 1;
+    max-width: 220px;
   }
 
   .filterCount {
