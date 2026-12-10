@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Account, testnetPackageIds } from '@mysten/deepbook-v3';
+import { Account, testnetCoins, testnetPackageIds } from '@mysten/deepbook-v3';
 import { bcs } from '@mysten/sui/bcs';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { GAS_BUDGET, MARKET } from './deepbook';
@@ -15,6 +15,7 @@ import {
   verifyBalanceManagerCapability,
   type BalanceManagerCoinKey,
 } from './balance-manager';
+import { prepareSubaccountTransfer } from './subaccounts';
 
 const owner = `0x${'1'.repeat(64)}`;
 const otherOwner = `0x${'2'.repeat(64)}`;
@@ -271,14 +272,14 @@ describe('DeepBook BalanceManager safeguards', () => {
         $kind: 'Transaction',
         Transaction: {},
         commandResults: [
-          ...[11n, 22n, 33n].map((amount) => ({
+          ...[11n, 22n, 33n, 44n, 55n, 66n].map((amount) => ({
             returnValues: [{ bcs: bcs.U64.serialize(amount).toBytes() }],
           })),
           {
             returnValues: [
-              { bcs: bcs.U64.serialize(44n).toBytes() },
-              { bcs: bcs.U64.serialize(55n).toBytes() },
-              { bcs: bcs.U64.serialize(66n).toBytes() },
+              { bcs: bcs.U64.serialize(70n).toBytes() },
+              { bcs: bcs.U64.serialize(80n).toBytes() },
+              { bcs: bcs.U64.serialize(90n).toBytes() },
             ],
           },
           { returnValues: [{ bcs: settled }] },
@@ -288,10 +289,110 @@ describe('DeepBook BalanceManager safeguards', () => {
     await expect(readBalanceManagerPortfolio(client, owner, managerId)).resolves.toMatchObject({
       owner,
       managerId,
-      available: { SUI: 11n, DBUSDC: 22n, DEEP: 33n },
-      locked: { SUI: 44n, DBUSDC: 55n, DEEP: 66n },
+      available: { SUI: 11n, DBUSDC: 22n, DEEP: 33n, DBUSDT: 44n, WAL: 55n, DBTC: 66n },
+      locked: { SUI: 70n, DBUSDC: 80n, DEEP: 90n },
       settled: { SUI: 700n, DBUSDC: 800n, DEEP: 900n },
     });
+  });
+
+  it('uses the SDK Testnet coin types for all six supported deposits and withdrawals', async () => {
+    for (const coinKey of ['DBUSDT', 'WAL', 'DBTC'] as const) {
+      const client = fixture();
+      const amount = 123n;
+      vi.spyOn(client.core, 'getObject').mockResolvedValue(managerObject() as never);
+      vi.spyOn(client.core, 'simulateTransaction')
+        .mockResolvedValueOnce(simulatedAddress(owner) as never)
+        .mockResolvedValueOnce(simulatedEffects() as never);
+      mockTransactionResolution(client);
+      vi.spyOn(client.core, 'getBalance').mockImplementation(
+        async ({ coinType }) =>
+          (coinType === testnetCoins.SUI!.type
+            ? balanceSnapshot(1_000_000_000n, coinType)
+            : balanceSnapshot(amount, coinType)) as never,
+      );
+      mockDepositCoinSelection(client, amount, testnetCoins[coinKey]!.type);
+
+      const prepared = await prepareBalanceManagerDeposit(
+        client,
+        owner,
+        managerId,
+        coinKey,
+        amount,
+      );
+      expect(prepared.coinKey).toBe(coinKey);
+      expect(JSON.stringify(prepared.transaction.getData())).toContain(testnetCoins[coinKey]!.type);
+
+      const withdrawalClient = fixture();
+      vi.spyOn(withdrawalClient.core, 'getObject').mockResolvedValue(managerObject() as never);
+      vi.spyOn(withdrawalClient.core, 'simulateTransaction')
+        .mockResolvedValueOnce(simulatedAddress(owner) as never)
+        .mockResolvedValueOnce(simulatedBalance(amount) as never)
+        .mockResolvedValueOnce(simulatedEffects() as never);
+      vi.spyOn(withdrawalClient.core, 'getBalance').mockResolvedValue(
+        balanceSnapshot(1_000_000_000n) as never,
+      );
+      mockTransactionResolution(withdrawalClient);
+
+      const withdrawn = await prepareBalanceManagerWithdrawal(
+        withdrawalClient,
+        owner,
+        managerId,
+        coinKey,
+        amount,
+      );
+      expect(withdrawn.coinKey).toBe(coinKey);
+      expect(JSON.stringify(withdrawn.transaction.getData())).toContain(
+        testnetCoins[coinKey]!.type,
+      );
+    }
+  });
+
+  it('uses the canonical DBUSDT Testnet type in a subaccount transfer', async () => {
+    const client = fixture();
+    const destinationId = `0x${'7'.repeat(64)}`;
+    vi.spyOn(client.core, 'getObject').mockResolvedValue(managerObject() as never);
+    vi.spyOn(client.core, 'simulateTransaction')
+      .mockResolvedValueOnce(simulatedAddress(owner) as never)
+      .mockResolvedValueOnce(simulatedAddress(owner) as never)
+      .mockResolvedValueOnce(simulatedEffects() as never);
+    vi.spyOn(client, 'getBalance').mockResolvedValue(balanceSnapshot(1_000_000_000n) as never);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            owner,
+            managerId,
+            updatedAt: Date.now(),
+            exists: true,
+            available: {
+              SUI: '1',
+              DBUSDC: '2',
+              DEEP: '3',
+              DBUSDT: '1000',
+              WAL: '5',
+              DBTC: '6',
+            },
+            locked: { SUI: '0', DBUSDC: '0', DEEP: '0' },
+            settled: { SUI: '0', DBUSDC: '0', DEEP: '0' },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
+    mockTransactionResolution(client);
+
+    const prepared = await prepareSubaccountTransfer(
+      client,
+      owner,
+      managerId,
+      destinationId,
+      'DBUSDT',
+      123n,
+    );
+
+    expect(prepared.coinKey).toBe('DBUSDT');
+    expect(JSON.stringify(prepared.transaction.getData())).toContain(testnetCoins.DBUSDT!.type);
   });
 
   it('rejects a manager owned by another wallet even if its object type is valid', async () => {
