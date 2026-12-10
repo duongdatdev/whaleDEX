@@ -22,7 +22,7 @@ const tradeTime = new Intl.DateTimeFormat('vi-VN', {
 
 export function SpotMarketPanels({
   depth,
-  market,
+  book,
   live = false,
   liveFills = [],
   liveVersion = 0,
@@ -31,7 +31,7 @@ export function SpotMarketPanels({
   quoteSymbol = 'DBUSDC',
 }: {
   depth: ReactNode;
-  market: ReactNode;
+  book?: ReactNode;
   live?: boolean;
   liveFills?: SpotTrade[];
   liveVersion?: number;
@@ -41,6 +41,7 @@ export function SpotMarketPanels({
 }) {
   const [interval, setInterval] = useState<SpotInterval>('1d');
   const [showDepth, setShowDepth] = useState(false);
+  const [tab, setTab] = useState<'book' | 'trades'>('book');
   const [snapshot, setSnapshot] = useState<
     SpotMarketData & { interval: SpotInterval; marketId: MarketId }
   >();
@@ -177,66 +178,76 @@ export function SpotMarketPanels({
           </>
         )}
       </section>
-      <aside className="terminal-market-rail" aria-label="Thông tin thị trường">
-        {market}
-        <section className="panel">
-          <h2>Khớp gần đây</h2>
-          {trades?.length ? (
-            <table className="spot-trades">
-              <thead>
-                <tr>
-                  <th scope="col">Giá</th>
-                  <th scope="col">SL ({baseSymbol})</th>
-                  <th scope="col">Giờ</th>
-                </tr>
-              </thead>
-              <tbody>
-                {trades.map((trade) => (
-                  <tr
-                    key={trade.id}
-                    className={
-                      pendingFills.some((fill) => fill.id === trade.id)
-                        ? 'spot-new-fill'
-                        : undefined
-                    }
-                  >
-                    <td
-                      className={trade.side === 'buy' ? 'spot-bid' : 'spot-ask'}
-                      aria-label={`${trade.side === 'buy' ? 'Mua' : 'Bán'} ${spotNumber.format(trade.price)} ${quoteSymbol}`}
-                    >
-                      {spotNumber.format(trade.price)}
-                    </td>
-                    <td>{spotNumber.format(trade.size)}</td>
-                    <td>
-                      <time
-                        dateTime={new Date(trade.time).toISOString()}
-                        title={new Date(trade.time).toLocaleString('vi-VN', {
-                          timeZone: 'Asia/Ho_Chi_Minh',
-                        })}
-                      >
-                        {tradeTime.format(trade.time)}
-                      </time>
-                    </td>
+      <section id="markets" className="panel terminal-book" aria-label="Sổ lệnh và khớp gần đây">
+        <div className="book-switch" role="group" aria-label="Dữ liệu thị trường">
+          <button type="button" aria-pressed={tab === 'book'} onClick={() => setTab('book')}>
+            Sổ lệnh
+          </button>
+          <button type="button" aria-pressed={tab === 'trades'} onClick={() => setTab('trades')}>
+            Khớp gần
+          </button>
+        </div>
+        {tab === 'book' ? (
+          <div className="terminal-book-body">{book}</div>
+        ) : (
+          <div className="terminal-book-body">
+            {trades?.length ? (
+              <table className="spot-trades">
+                <thead>
+                  <tr>
+                    <th scope="col">Giá</th>
+                    <th scope="col">SL ({baseSymbol})</th>
+                    <th scope="col">Giờ</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <p className="data-empty">
-              {!status
-                ? 'Đang tải lượt khớp…'
-                : trades
-                  ? 'Chưa có lượt khớp.'
-                  : 'Chưa tải được lượt khớp.'}
-            </p>
-          )}
-          {status && !status.trades && (
-            <p className="spot-feed-note" role="status">
-              Mất kết nối nguồn khớp · Đang thử lại
-            </p>
-          )}
-        </section>
-      </aside>
+                </thead>
+                <tbody>
+                  {trades.map((trade) => (
+                    <tr
+                      key={trade.id}
+                      className={
+                        pendingFills.some((fill) => fill.id === trade.id)
+                          ? 'spot-new-fill'
+                          : undefined
+                      }
+                    >
+                      <td
+                        className={trade.side === 'buy' ? 'spot-bid' : 'spot-ask'}
+                        aria-label={`${trade.side === 'buy' ? 'Mua' : 'Bán'} ${spotNumber.format(trade.price)} ${quoteSymbol}`}
+                      >
+                        {spotNumber.format(trade.price)}
+                      </td>
+                      <td>{spotNumber.format(trade.size)}</td>
+                      <td>
+                        <time
+                          dateTime={new Date(trade.time).toISOString()}
+                          title={new Date(trade.time).toLocaleString('vi-VN', {
+                            timeZone: 'Asia/Ho_Chi_Minh',
+                          })}
+                        >
+                          {tradeTime.format(trade.time)}
+                        </time>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p className="data-empty">
+                {!status
+                  ? 'Đang tải lượt khớp…'
+                  : trades
+                    ? 'Chưa có lượt khớp.'
+                    : 'Chưa tải được lượt khớp.'}
+              </p>
+            )}
+            {status && !status.trades && (
+              <p className="spot-feed-note" role="status">
+                Mất kết nối nguồn khớp · Đang thử lại
+              </p>
+            )}
+          </div>
+        )}
+      </section>
     </>
   );
 }

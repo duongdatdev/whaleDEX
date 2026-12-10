@@ -13,7 +13,6 @@
   border: 1px solid var(--color-border);
   border-radius: 6px;
   background: var(--color-surface);
-  padding: 0;
   overflow: hidden;
 }
 
@@ -31,14 +30,14 @@
     'header header header'
     'depth book form'
     'orders book form'
-    'orders rail status';
+    'status status status';
 }
 
 .terminal :global(.spot-demo) {
   grid-template-areas: 'depth book form' 'orders book form' 'orders rail status';
 }
 
-.layout :global(.trading-workspace.terminal-workspace > .terminal-market),
+.layout :global(.trading-workspace.terminal-workspace > .terminal-book),
 .terminal :global(.demo-book) {
   grid-area: book;
 }
@@ -56,35 +55,18 @@
 .layout :global(.trading-workspace.terminal-workspace > .spot-open-orders) {
   grid-area: orders;
 }
-.layout :global(.trading-workspace.terminal-workspace > .terminal-market-rail),
 .terminal :global(.demo-rail) {
   grid-area: rail;
 }
 
 .terminal :global(.terminal-workspace .panel),
-.terminal :global(.spot-demo > section),
-.terminal :global(.terminal-market-rail .panel) {
+.terminal :global(.spot-demo > section) {
   padding: 12px 14px;
   border-radius: 6px;
   min-width: 0;
 }
-.terminal :global(.terminal-market-rail) {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-.terminal :global(.terminal-market-rail .panel) {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-}
-.terminal :global(.terminal-workspace h2),
-.terminal :global(.terminal-market-rail h2) {
+.terminal :global(.terminal-workspace h2) {
   font-size: 14px;
-}
-.terminal :global(.terminal-market-rail p),
-.terminal :global(.terminal-market-rail a),
-.terminal :global(.terminal-market-content > p) {
-  font-size: 12px;
 }
 .terminal :global(.spot-market-row),
 .terminal :global(.spot-panel-header) {
@@ -111,43 +93,64 @@
   color: var(--color-sell);
 }
 
-.layout :global(.terminal-market > summary) {
-  min-height: 32px;
-  cursor: pointer;
-  font-weight: 600;
-}
 @media (min-width: 821px) {
-  .layout :global(.terminal-market[open] > summary) {
-    display: none;
-  }
   .layout :global(.spot-jumps) {
     display: none;
   }
 }
 
-.layout :global(.terminal-market .book-grid) {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+.layout :global(.terminal-book) {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  align-self: stretch;
 }
-.layout :global(.terminal-market th),
-.layout :global(.terminal-market td) {
-  padding-block: 4px;
+.terminal :global(.book-switch) {
+  display: flex;
+  gap: 0 2px;
+  border-bottom: 1px solid var(--color-border);
+  padding: 0 8px;
 }
-.layout :global(.terminal-market th:first-child),
-.layout :global(.terminal-market td:first-child) {
-  text-align: start;
-}
-.layout :global(.terminal-market .row button) {
-  background: var(--color-surface-raised);
-  color: var(--color-text);
-  font-size: 11px;
-  min-height: 30px;
-  padding: 4px 8px;
-}
-.layout :global(.terminal-market details) {
+.terminal :global(.book-switch button) {
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  min-height: 40px;
+  padding: 4px 10px;
+  font: inherit;
   font-size: 12px;
-  margin-top: 8px;
 }
+.terminal :global(.book-switch button:hover:not(:disabled)),
+.terminal :global(.book-switch button[aria-pressed='true']) {
+  color: var(--color-primary);
+  background: var(--color-surface-raised);
+}
+.terminal :global(.book-switch button[aria-pressed='true']) {
+  border-bottom-color: var(--color-primary);
+}
+.terminal :global(.terminal-book-body) {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 10px 12px;
+  min-height: 0;
+  overflow: auto;
+}
+.terminal :global(.book-params),
+.terminal :global(.book-coin-types) {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.terminal :global(.book-coin-types summary) {
+  cursor: pointer;
+  color: var(--color-text-muted);
+}
+.terminal :global(.book-coin-types p) {
+  margin-top: 6px;
+}
+
 .layout :global(.terminal-depth) {
   min-height: clamp(280px, 38vw, 475px);
 }
@@ -275,7 +278,6 @@
 }
 .terminal :global(.spot-trades) {
   width: 100%;
-  margin-top: 6px;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
@@ -346,10 +348,6 @@
 .terminal :global(.depth-gridline) {
   stroke: var(--color-border);
   stroke-width: 0.5;
-}
-
-.terminal :global(.trading-workspace.terminal-workspace > .terminal-market) {
-  margin-top: 0;
 }
 
 .terminal :global(.spot-demo .spot-panel-header h2) {
@@ -434,14 +432,10 @@
       'book depth'
       'book form'
       'orders orders'
-      'status status'
-      'rail rail';
+      'status status';
   }
   .terminal :global(.spot-demo) {
     grid-template-areas: 'book depth' 'book form' 'orders orders' 'status status' 'rail rail';
-  }
-  .terminal :global(.terminal-market-rail) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -457,8 +451,7 @@
       'book'
       'depth'
       'orders'
-      'status'
-      'rail';
+      'status';
   }
   .terminal :global(.spot-demo) {
     grid-template-areas: 'depth' 'book' 'rail' 'form';
@@ -469,83 +462,17 @@
   .layout :global(.terminal-depth) {
     min-height: 0;
   }
-  .terminal :global(.terminal-market-rail) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .terminal :global(.pair-header .section-nav) {
-    order: 1;
-    width: 100%;
-  }
   .layout :global(.spot-account .account-form),
   .terminal :global(.demo-ticket .trade-form) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-@media (min-width: 1021px) {
-  .layout :global(.trading-workspace.terminal-workspace) {
-    grid-template-areas:
-      'header header header'
-      'summary summary form'
-      'depth book form'
-      'orders rail form'
-      'status status status';
-    grid-template-columns: minmax(0, 2.35fr) minmax(220px, 1fr) minmax(280px, 1.12fr);
-  }
-  .terminal :global(.spot-demo) {
-    grid-template-areas:
-      'summary summary form'
-      'depth book form'
-      'orders rail form'
-      'status status status';
-    grid-template-columns: minmax(0, 2.35fr) minmax(220px, 1fr) minmax(280px, 1.12fr);
-  }
-  .terminal :global(.terminal-market-rail) {
-    display: contents;
-  }
-  .terminal :global(.terminal-market-rail > section:first-child) {
-    grid-area: summary;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 18px;
-    align-items: center;
-  }
-  .terminal :global(.terminal-market-rail > section:first-child h2) {
-    margin: 0;
-  }
-  .terminal :global(.terminal-market-rail .spot-market-row) {
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-  .terminal :global(.terminal-market-rail .ticket-summary) {
-    display: flex;
-    gap: 18px;
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-  .terminal :global(.terminal-market-rail .ticket-summary div) {
-    display: grid;
-    gap: 2px;
-  }
-  .terminal :global(.terminal-market-rail .ticket-summary dd) {
-    margin: 0;
-    font-variant-numeric: tabular-nums;
-  }
-  .terminal :global(.terminal-market-rail > section:last-child) {
-    grid-area: rail;
-  }
-}
-
-.terminal :global(.pair-header) {
-  border-radius: 7px;
-}
 .terminal :global(.terminal-workspace .panel),
-.terminal :global(.spot-demo > section),
-.terminal :global(.terminal-market-rail .panel) {
+.terminal :global(.spot-demo > section) {
   border-radius: 8px;
 }
+.terminal :global(.terminal-header),
 .terminal :global(.spot-account :is(input, select, button)),
 .terminal :global(.demo-ticket :is(input, select, button)) {
   border-radius: 8px;
@@ -553,26 +480,31 @@
 @media (min-width: 1021px) {
   .layout :global(.trading-workspace.terminal-workspace),
   .terminal :global(.spot-demo) {
-    grid-template-areas:
-      'summary summary form'
-      'depth book form'
-      'orders orders rail'
-      'status status status';
+    grid-template-columns: minmax(0, 2.35fr) minmax(220px, 1fr) minmax(280px, 1.12fr);
     gap: 4px;
   }
   .layout :global(.trading-workspace.terminal-workspace) {
     grid-template-areas:
       'header header header'
+      'depth book form'
+      'orders book form'
+      'status status status';
+  }
+  .terminal :global(.spot-demo) {
+    grid-template-areas:
       'summary summary form'
       'depth book form'
       'orders orders rail'
       'status status status';
   }
   .layout :global(.terminal-depth),
-  .layout :global(.terminal-market) {
+  .layout :global(.terminal-book) {
     align-self: stretch;
   }
   .terminal :global(.terminal-workspace .panel) {
     padding: 10px 12px;
+  }
+  .terminal :global(.terminal-book) {
+    padding: 0;
   }
 }

@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { SpotMarketPanels } from './spot-market-panels';
 
@@ -36,7 +36,7 @@ it('keeps the empty-history message for stale feeds without source data and warn
       ),
   );
 
-  render(<SpotMarketPanels depth={null} market={null} />);
+  render(<SpotMarketPanels depth={null} book={null} />);
   await act(async () => {
     await vi.advanceTimersByTimeAsync(0);
   });
@@ -60,11 +60,12 @@ it('draws a streamed fill immediately and counts its volume once after the index
       Response.json({ candles: [{ ...candle, close: 3, high: 3, volume: 6 }], trades: [fill] }),
     );
   vi.stubGlobal('fetch', fetchMarket);
-  const { rerender } = render(<SpotMarketPanels live depth={null} market={null} />);
+  const { rerender } = render(<SpotMarketPanels live depth={null} book={null} />);
   await act(async () => {
     await vi.advanceTimersByTimeAsync(0);
   });
-  rerender(<SpotMarketPanels live liveFills={[fill]} depth={null} market={null} />);
+  rerender(<SpotMarketPanels live liveFills={[fill]} depth={null} book={null} />);
+  fireEvent.click(screen.getByText('Khớp gần'));
   expect(fetchMarket).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('cell', { name: 'Mua 3 DBUSDC' })).toBeInTheDocument();
   expect(screen.getByText('Vol').parentElement).toHaveTextContent('Vol 6');
@@ -88,11 +89,12 @@ it('refreshes candles and fills in place, retaining the last snapshot during an 
     .mockResolvedValueOnce(Response.json({ candles: null, trades: null }));
   vi.stubGlobal('fetch', fetchMarket);
 
-  render(<SpotMarketPanels depth={null} market={null} />);
+  render(<SpotMarketPanels depth={null} book={null} />);
   await act(async () => {
     await vi.advanceTimersByTimeAsync(0);
   });
   expect(screen.getByRole('img', { name: /Giá OHLC/ })).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Khớp gần'));
   expect(screen.getByRole('cell', { name: 'Mua 2 DBUSDC' })).toBeInTheDocument();
 
   await act(async () => {
