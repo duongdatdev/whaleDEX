@@ -200,8 +200,8 @@ afterEach(() => {
 });
 
 async function openTicket() {
-  const [market] = await screen.findAllByRole('button', { name: /(?:chi tiết.*)?BTC trên/i });
-  fireEvent.click(market!);
+  const featured = await screen.findByRole('region', { name: 'Thị trường nổi bật' });
+  fireEvent.click(within(featured).getByRole('button', { name: /Có · trên mốc/ }));
   return screen.findByRole('dialog', { name: 'Phiếu dự đoán' });
 }
 
@@ -221,15 +221,23 @@ describe('PredictLive', () => {
       '/outcomes?view=crypto',
     );
     expect(screen.getByRole('heading', { name: 'Vị thế và lệnh của ví' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Open' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Settling' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Settled' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Đang mở' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chờ quyết toán' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Đã quyết toán' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Xem thị trường' })).toHaveAttribute(
+      'href',
+      '/outcomes',
+    );
     expect(screen.queryByRole('heading', { name: 'Thị trường kết quả' })).not.toBeInTheDocument();
   });
 
   it('reviews and submits a live queued order through the connected wallet', async () => {
     render(<PredictLive description="Live Testnet data" />);
 
+    expect(await screen.findByRole('link', { name: 'Xem thị trường' })).toHaveAttribute(
+      'href',
+      '#predict-markets',
+    );
     await openTicket();
     fireEvent.change(screen.getByLabelText('Số lượng hợp đồng'), { target: { value: '10' } });
     fireEvent.click(screen.getByRole('button', { name: 'Xem lại lệnh' }));
@@ -262,10 +270,8 @@ describe('PredictLive', () => {
     fireEvent.change(await screen.findByRole('searchbox', { name: 'Tìm thị trường' }), {
       target: { value: '51250' },
     });
-    expect(
-      screen.getAllByRole('button', { name: /(?:chi tiết.*)?BTC trên/i }).length,
-    ).toBeGreaterThan(0);
-    expect(screen.queryByRole('button', { name: /BTC trên.*50\.000/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /BTC trên.*51\.250/i })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /BTC trên.*50\.000/i })).not.toBeInTheDocument();
     await openTicket();
     fireEvent.click(screen.getByRole('button', { name: 'Không 40.00¢' }));
     fireEvent.click(screen.getByRole('button', { name: 'Ngân sách' }));
@@ -473,8 +479,8 @@ describe('PredictLive', () => {
       tickSizeRaw: 10_000_000n,
     });
     render(<PredictLive />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Settled' }));
-    expect(await screen.findByText('Settled', { selector: 'strong' })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Đã quyết toán' }));
+    expect(await screen.findByText('Đã quyết toán', { selector: 'strong' })).toBeInTheDocument();
     expect(screen.getByText('Không có snapshot orderId để xác minh payout.')).toBeInTheDocument();
     expect(mocks.predictClient.read.order).toHaveBeenCalledWith(
       expect.objectContaining({ marketId: mocks.board.id, strike: 50000 }),

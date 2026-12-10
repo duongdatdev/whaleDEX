@@ -121,6 +121,23 @@ describe('OutcomesDiscovery', () => {
     expect(screen.getByRole('button', { name: /^ETH/ })).toHaveTextContent('3');
   });
 
+  it('shows the remaining expiries in time order when markets are sorted by strike', async () => {
+    window.history.replaceState({}, '', '/outcomes?sort=strike');
+    renderDiscovery();
+
+    const featured = await screen.findByRole('region', { name: 'Thị trường nổi bật' });
+    const upcoming = screen.getByRole('complementary', { name: 'Các kỳ hạn kế tiếp' });
+    const marketIds = within(upcoming)
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('href')?.match(/market-(\d)/)?.[1]);
+
+    expect(within(featured).getByRole('link')).toHaveAttribute(
+      'href',
+      expect.stringContaining('/outcomes/market/market-1?'),
+    );
+    expect(marketIds).toEqual(['0', '2', '3', '4', '5']);
+  });
+
   it('links to the wallet outcomes portfolio', async () => {
     renderDiscovery();
     expect(await screen.findByRole('link', { name: 'Kết quả của tôi' })).toHaveAttribute(

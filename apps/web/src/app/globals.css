@@ -1523,6 +1523,10 @@ a.btn {
   padding-block: 34px 64px;
 }
 
+.app-page.outcomes-page {
+  padding-block-end: 32px;
+}
+
 .page-heading {
   max-width: 720px;
   margin-bottom: 26px;
