@@ -198,38 +198,63 @@ export function LimitOrderForm({
           preview();
         }}
       >
-        <label>
-          Chiều lệnh
-          <select
-            value={input.side}
+        <div className="side-toggle" role="group" aria-label="Chiều lệnh">
+          <button
+            type="button"
+            data-side="buy"
+            aria-pressed={input.side === 'buy'}
             disabled={busy}
-            onChange={(e) => change({ side: e.target.value as 'buy' | 'sell' })}
+            onClick={() => change({ side: 'buy' })}
           >
-            <option value="buy">
-              Mua {marketInfo.base.symbol} bằng {marketInfo.quote.symbol}
-            </option>
-            <option value="sell">
-              Bán {marketInfo.base.symbol} lấy {marketInfo.quote.symbol}
-            </option>
-          </select>
-        </label>
-        <label>
-          Loại lệnh
-          <select
-            value={market ? 'market' : input.postOnly ? 'post-only' : 'limit'}
+            Mua {marketInfo.base.symbol}
+          </button>
+          <button
+            type="button"
+            data-side="sell"
+            aria-pressed={input.side === 'sell'}
             disabled={busy}
-            onChange={(e) => {
-              setMarket(e.target.value === 'market');
-              change(
-                e.target.value === 'market' ? {} : { postOnly: e.target.value === 'post-only' },
-              );
+            onClick={() => change({ side: 'sell' })}
+          >
+            Bán {marketInfo.base.symbol}
+          </button>
+        </div>
+        <div className="type-tabs" role="group" aria-label="Loại lệnh">
+          {spot && (
+            <button
+              type="button"
+              aria-pressed={market}
+              disabled={busy}
+              onClick={() => {
+                setMarket(true);
+                change({});
+              }}
+            >
+              Market
+            </button>
+          )}
+          <button
+            type="button"
+            aria-pressed={!market && !input.postOnly}
+            disabled={busy}
+            onClick={() => {
+              setMarket(false);
+              change({ postOnly: false });
             }}
           >
-            <option value="limit">Limit</option>
-            {spot && <option value="market">IOC · Giá bảo vệ</option>}
-            <option value="post-only">Post-only · Chỉ Maker</option>
-          </select>
-        </label>
+            Limit
+          </button>
+          <button
+            type="button"
+            aria-pressed={!market && input.postOnly}
+            disabled={busy}
+            onClick={() => {
+              setMarket(false);
+              change({ postOnly: true });
+            }}
+          >
+            Post-only
+          </button>
+        </div>
         {market ? (
           <label>
             Trượt giá tối đa
