@@ -110,7 +110,12 @@ export function SpotMarketPanels({
 
   return (
     <>
-      <section id="depth" className="panel terminal-depth" aria-label="Biểu đồ thị trường">
+      <section
+        id="depth"
+        className="panel terminal-depth"
+        aria-label="Biểu đồ thị trường"
+        tabIndex={-1}
+      >
         <div className="spot-panel-header">
           <h2>
             Biểu đồ {baseSymbol} / {quoteSymbol}
@@ -178,7 +183,12 @@ export function SpotMarketPanels({
           </>
         )}
       </section>
-      <section id="markets" className="panel terminal-book" aria-label="Sổ lệnh và khớp gần đây">
+      <section
+        id="markets"
+        className="panel terminal-book"
+        aria-label="Sổ lệnh và khớp gần đây"
+        tabIndex={-1}
+      >
         <div className="book-switch" role="group" aria-label="Dữ liệu thị trường">
           <button type="button" aria-pressed={tab === 'book'} onClick={() => setTab('book')}>
             Sổ lệnh

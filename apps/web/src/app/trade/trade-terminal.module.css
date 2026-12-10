@@ -441,6 +441,26 @@
   scroll-margin-top: 115px;
 }
 
+@media (max-width: 820px), (pointer: coarse) {
+  .terminal :global(.spot-account :is(input, select, button)),
+  .terminal :global(.spot-open-orders .activity-switch button),
+  .terminal :global(.spot-account :is(.side-toggle, .type-tabs) button),
+  .terminal :global(.book-switch button),
+  .terminal :global(.spot-chart-controls button) {
+    min-height: 44px;
+  }
+
+  .terminal :global(.spot-chart-controls button) {
+    min-width: 44px;
+  }
+}
+
+@media (max-width: 380px) {
+  .layout :global([id]) {
+    scroll-margin-top: 170px;
+  }
+}
+
 @media (max-width: 1020px) {
   .layout :global(.trading-workspace.terminal-workspace),
   .terminal :global(.spot-demo) {

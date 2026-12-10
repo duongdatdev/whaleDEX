@@ -31,7 +31,12 @@ export function SpotActivity({
   const [active, setActive] = useState<(typeof tabs)[number]>(tabs[0]);
   const historyOpen = active !== 'Lệnh mở' && active !== 'Số dư';
   return (
-    <section id={id} className="panel spot-open-orders" aria-label="Giao dịch của tôi">
+    <section
+      id={id}
+      className="panel spot-open-orders"
+      aria-label="Giao dịch của tôi"
+      tabIndex={-1}
+    >
       <div className="activity-switch" role="group" aria-label="Giao dịch của tôi">
         {tabs.map((view) => (
           <button

@@ -62,6 +62,7 @@ export function LimitOrders({
           id="account-heading"
           className={`panel ${spot ? 'spot-account' : 'full-width'}`}
           aria-labelledby="limit-heading"
+          tabIndex={spot ? -1 : undefined}
         >
           {!spot && (
             <h2 id="limit-heading">{fundingOnly ? 'Tài khoản giao dịch' : 'Lệnh giới hạn'}</h2>
@@ -374,7 +375,12 @@ function TradingAccountDesk({
   return (
     <>
       {spot ? (
-        <section id="account-heading" className="panel spot-account" aria-label="Đặt lệnh Spot">
+        <section
+          id="account-heading"
+          className="panel spot-account"
+          aria-label="Đặt lệnh Spot"
+          tabIndex={-1}
+        >
           {data ? (
             <LimitOrderForm
               key={`limit:${data.manager}:${marketId}`}
