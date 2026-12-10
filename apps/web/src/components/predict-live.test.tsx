@@ -174,7 +174,10 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  window.history.replaceState({}, '', '/');
+});
 
 async function openTicket() {
   const [market] = await screen.findAllByRole('button', { name: /(?:chi tiết.*)?BTC trên/i });
