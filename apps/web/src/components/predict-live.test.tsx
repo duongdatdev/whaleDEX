@@ -289,7 +289,7 @@ describe('PredictLive', () => {
     };
     mocks.boards = [mocks.board, ethBoard];
     render(<PredictLive />);
-    fireEvent.click(await screen.findByRole('button', { name: 'ETH' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^ETH/ }));
     const featured = screen.getByRole('region', { name: 'Thị trường nổi bật' });
     await within(featured).findByRole('link', { name: /^Chi tiết: ETH/ });
     fireEvent.click(within(featured).getByRole('button', { name: /^Không/ }));

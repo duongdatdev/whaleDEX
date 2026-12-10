@@ -53,6 +53,7 @@ function detailHref(board: PredictBoard, search: string) {
 
 const fmt = (value: number) =>
   value.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const payoutX = (value: number) => (value > 0 ? fmt(1 / value) + 'x' : '—');
 const quoteKey = (board: PredictBoard) => `${board.id}:${board.strike}`;
 const observationTime = new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh',
@@ -130,6 +131,79 @@ function OddsCanvas({ points }: { points: Point[] }) {
         </>
       )}
     </div>
+  );
+}
+
+function OutcomeRow({
+  board,
+  side,
+  onTrade,
+}: {
+  board: Board;
+  side: 'up' | 'down';
+  onTrade: (id: string, side: 'up' | 'down') => void;
+}) {
+  const symbol = board.underlying ?? 'BTC';
+  const value = side === 'up' ? board.up : board.down;
+  const pct = Math.max(0, Math.min(100, value * 100));
+  return (
+    <button
+      type="button"
+      className={`${styles.oddsRow} ${side === 'up' ? styles.oddsRowUp : styles.oddsRowDown}`}
+      onClick={() => onTrade(board.id, side)}
+      aria-label={
+        side === 'up'
+          ? 'Có · ' + symbol + ' trên ' + fmt(board.strike)
+          : 'Không · ' + symbol + ' trên ' + fmt(board.strike)
+      }
+    >
+      <span className={styles.oddsSide}>{side === 'up' ? 'Có' : 'Không'}</span>
+      <span className={styles.oddsBar} aria-hidden="true">
+        <span style={{ width: pct + '%' }} />
+      </span>
+      <span className={styles.oddsX}>{payoutX(value)}</span>
+      <strong>{fmt(value * 100)}¢</strong>
+    </button>
+  );
+}
+
+function OutcomeCard({
+  board,
+  search,
+  now,
+  onTrade,
+}: {
+  board: Board;
+  search: string;
+  now: number;
+  onTrade: (id: string, side: 'up' | 'down') => void;
+}) {
+  const symbol = board.underlying ?? 'BTC';
+  return (
+    <article className={styles.card}>
+      <div className={styles.cardMeta}>
+        <span className={styles.coinChip} aria-hidden="true">
+          {symbol.slice(0, 1)}
+        </span>
+        <span>
+          {symbol} · Kết thúc {expiryLabel(board.expiryMs)}
+        </span>
+      </div>
+      <a href={detailHref(board, search)} className={styles.marketTitle}>
+        <strong>
+          {symbol} trên {fmt(board.strike)} USD?
+        </strong>
+        <span>Còn {expiresIn(board.expiryMs, now)}</span>
+      </a>
+      <div className={styles.cardChoices}>
+        <OutcomeRow board={board} side="up" onTrade={onTrade} />
+        <OutcomeRow board={board} side="down" onTrade={onTrade} />
+      </div>
+      <p className={styles.cardFoot}>Mốc tham chiếu {fmt(board.referencePrice)} USD</p>
+      <a href={detailHref(board, search)} className={styles.cardDetail}>
+        Chi tiết thị trường →
+      </a>
+    </article>
   );
 }
 
@@ -243,7 +317,7 @@ export function OutcomesDiscovery({
                 aria-pressed={view === 'crypto'}
                 onClick={() => updateUrlParam('view', 'crypto')}
               >
-                Crypto <span>{boards.length}</span>
+                Crypto
               </button>
             </nav>
             <div className={styles.headerActions}>
@@ -270,19 +344,24 @@ export function OutcomesDiscovery({
               aria-pressed={assetFilter === 'all'}
               onClick={() => updateUrlParam('asset', '')}
             >
-              Tất cả
+              Tất cả <span className={styles.chipCount}>{boards.length}</span>
             </button>
-            {filterChoices.map((symbol) => (
-              <button
-                type="button"
-                key={symbol}
-                className={assetFilter === symbol ? styles.activeFilter : styles.filterButton}
-                aria-pressed={assetFilter === symbol}
-                onClick={() => updateUrlParam('asset', symbol)}
-              >
-                {symbol}
-              </button>
-            ))}
+            {filterChoices.map((symbol) => {
+              const count = assetList.filter(
+                (board) => board.underlying === symbol || (symbol === 'BTC' && !board.underlying),
+              ).length;
+              return (
+                <button
+                  type="button"
+                  key={symbol}
+                  className={assetFilter === symbol ? styles.activeFilter : styles.filterButton}
+                  aria-pressed={assetFilter === symbol}
+                  onClick={() => updateUrlParam('asset', symbol)}
+                >
+                  {symbol} <span className={styles.chipCount}>{count}</span>
+                </button>
+              );
+            })}
             <label className={styles.search}>
               <span className={styles.visuallyHidden}>Tìm thị trường</span>
               <input
@@ -417,30 +496,15 @@ export function OutcomesDiscovery({
                         <span>{rest.length} thị trường</span>
                       </div>
                       <div className={styles.cards}>
-                        {rest.map((board) => {
-                          const symbol = (board as Board).underlying ?? 'BTC';
-                          return (
-                            <article className={styles.card} key={board.id}>
-                              <a href={detailHref(board, search)} className={styles.marketTitle}>
-                                <span>
-                                  {symbol} · {expiryLabel(board.expiryMs)}
-                                </span>
-                                <strong>
-                                  {symbol} trên {fmt(board.strike)} USD?
-                                </strong>
-                              </a>
-                              <p>Còn {expiresIn(board.expiryMs, now)}</p>
-                              <div className={styles.cardChoices}>
-                                <button type="button" onClick={() => onTrade(board.id, 'up')}>
-                                  Có <b>{fmt(board.up * 100)}¢</b>
-                                </button>
-                                <button type="button" onClick={() => onTrade(board.id, 'down')}>
-                                  Không <b>{fmt(board.down * 100)}¢</b>
-                                </button>
-                              </div>
-                            </article>
-                          );
-                        })}
+                        {rest.map((board) => (
+                          <OutcomeCard
+                            key={board.id}
+                            board={board as Board}
+                            search={search}
+                            now={now}
+                            onTrade={onTrade}
+                          />
+                        ))}
                       </div>
                     </section>
                   )}
@@ -453,32 +517,15 @@ export function OutcomesDiscovery({
                     </div>
                   </div>
                   <div className={styles.cards}>
-                    {visible.map((board) => {
-                      const symbol = (board as Board).underlying ?? 'BTC';
-                      return (
-                        <article className={styles.card} key={board.id}>
-                          <div className={styles.cardMeta}>
-                            <span>{symbol}</span>
-                            <span>Kết thúc {expiryLabel(board.expiryMs)}</span>
-                          </div>
-                          <a href={detailHref(board, search)} className={styles.marketTitle}>
-                            <strong>
-                              {symbol} trên {fmt(board.strike)} USD?
-                            </strong>
-                            <span>Mốc tham chiếu {fmt(board.referencePrice)} USD</span>
-                          </a>
-                          <p>Còn {expiresIn(board.expiryMs, now)}</p>
-                          <div className={styles.cardChoices}>
-                            <button type="button" onClick={() => onTrade(board.id, 'up')}>
-                              Có <b>{fmt(board.up * 100)}¢</b>
-                            </button>
-                            <button type="button" onClick={() => onTrade(board.id, 'down')}>
-                              Không <b>{fmt(board.down * 100)}¢</b>
-                            </button>
-                          </div>
-                        </article>
-                      );
-                    })}
+                    {visible.map((board) => (
+                      <OutcomeCard
+                        key={board.id}
+                        board={board as Board}
+                        search={search}
+                        now={now}
+                        onTrade={onTrade}
+                      />
+                    ))}
                   </div>
                 </section>
               )}
