@@ -829,3 +829,14 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.detailActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.detailActions button[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}

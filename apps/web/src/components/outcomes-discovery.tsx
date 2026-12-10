@@ -205,6 +205,9 @@ export function OutcomesDiscovery({
           </p>
         </div>
         <div className={styles.headerActions}>
+          <Link className={styles.secondary} href="/outcomes/watchlist">
+            Theo dõi
+          </Link>
           <Link className={styles.secondary} href="/outcomes/portfolio">
             Kết quả của tôi
           </Link>
