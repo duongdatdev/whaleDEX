@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => {
   };
   return {
     account,
+    network: 'testnet' as string,
     kit: { stores: { $connection: connection } },
     ids: vi.fn(),
     read: vi.fn(),
@@ -26,6 +27,7 @@ const mocks = vi.hoisted(() => {
 vi.mock('@mysten/dapp-kit-react', () => ({
   useCurrentAccount: () => mocks.account,
   useCurrentClient: () => client,
+  useCurrentNetwork: () => mocks.network,
   useDAppKit: () => mocks.kit,
 }));
 vi.mock('../lib/deepbook-orders', async (original) => ({
@@ -42,6 +44,7 @@ const manager = `0x${'2'.repeat(64)}`;
 let tracker: TradingTransaction;
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.network = 'testnet';
   tracker = {
     busy: false,
     checking: false,
@@ -262,4 +265,20 @@ it('does not represent a failed order read as an empty account', async () => {
   mount();
   expect(await screen.findByRole('alert')).toHaveTextContent('Không đọc được lệnh mở');
   expect(screen.queryByText(/Chưa có lệnh mở cho tài khoản/)).not.toBeInTheDocument();
+});
+
+it('tells a connected wallet on another network to switch before trading', () => {
+  mocks.network = 'mainnet';
+  render(<LimitOrders tracker={tracker} now={Date.now()} version={0} spot marketId="SUI_DBUSDC" />);
+  expect(screen.getAllByText(/Ví đã kết nối nhưng không ở Sui Testnet/).length).toBeGreaterThan(0);
+  expect(screen.getByRole('button', { name: 'Chuyển ví sang Sui Testnet' })).toBeDisabled();
+});
+
+it('keeps the spot form honest while the trading account is still loading', async () => {
+  render(<LimitOrders tracker={tracker} now={Date.now()} version={0} spot marketId="SUI_DBUSDC" />);
+  expect(screen.getByRole('button', { name: 'Cần tài khoản giao dịch' })).toBeDisabled();
+  await screen.findByLabelText('Giá giới hạn (DBUSDC/SUI)');
+  fireEvent.change(screen.getByLabelText('Giá giới hạn (DBUSDC/SUI)'), { target: { value: '1' } });
+  fireEvent.change(screen.getByLabelText('Số lượng lệnh (SUI)'), { target: { value: '1' } });
+  expect(screen.getByRole('button', { name: 'Xem lại lệnh giới hạn' })).toBeEnabled();
 });
