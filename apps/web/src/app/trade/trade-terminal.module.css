@@ -29,7 +29,7 @@
   grid-template-areas:
     'header header header'
     'depth book form'
-    'orders orders form'
+    'orders orders orders'
     'status status status';
 }
 
@@ -522,13 +522,6 @@
     grid-template-columns: minmax(0, 1fr) minmax(230px, 300px) minmax(300px, 340px);
     gap: 4px;
   }
-  .layout :global(.trading-workspace.terminal-workspace) {
-    grid-template-areas:
-      'header header header'
-      'depth book form'
-      'orders orders form'
-      'status status status';
-  }
   .terminal :global(.spot-demo) {
     grid-template-areas:
       'summary summary form'
@@ -537,7 +530,8 @@
       'status status status';
   }
   .layout :global(.terminal-depth),
-  .layout :global(.terminal-book) {
+  .layout :global(.terminal-book),
+  .layout :global(.spot-account) {
     align-self: stretch;
   }
   .terminal :global(.terminal-workspace .panel) {
