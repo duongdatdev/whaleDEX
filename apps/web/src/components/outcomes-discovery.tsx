@@ -214,32 +214,6 @@ export function OutcomesDiscovery({
 
   return (
     <section className={styles.page} aria-label="Khám phá thị trường">
-      <header className={styles.header}>
-        <div>
-          <p className={styles.kicker}>PREDICT · SUI TESTNET</p>
-          <h1>Thị trường kết quả</h1>
-          <p className={styles.subtitle}>
-            Theo dõi mốc giá và chọn hướng trước thời điểm quyết toán.
-          </p>
-        </div>
-        <div className={styles.headerActions}>
-          <Link className={styles.secondary} href="/outcomes/watchlist">
-            Theo dõi
-          </Link>
-          <Link className={styles.secondary} href="/outcomes/portfolio">
-            Kết quả của tôi
-          </Link>
-          <button
-            type="button"
-            className={styles.secondary}
-            onClick={onRefresh}
-            disabled={refreshing}
-          >
-            {refreshing ? 'Đang cập nhật…' : 'Làm mới'}
-          </button>
-        </div>
-      </header>
-
       {boards.length === 0 ? (
         <section className={styles.empty} aria-live="polite">
           <h2>Chưa có thị trường đang mở</h2>
@@ -255,22 +229,40 @@ export function OutcomesDiscovery({
         </section>
       ) : featured ? (
         <>
-          <nav className={styles.views} aria-label="Chế độ khám phá">
-            <button
-              type="button"
-              aria-pressed={view === 'overview'}
-              onClick={() => updateUrlParam('view', '')}
-            >
-              Tổng quan
-            </button>
-            <button
-              type="button"
-              aria-pressed={view === 'crypto'}
-              onClick={() => updateUrlParam('view', 'crypto')}
-            >
-              Crypto <span>{boards.length}</span>
-            </button>
-          </nav>
+          <div className={styles.toolbar}>
+            <nav className={styles.views} aria-label="Chế độ khám phá">
+              <button
+                type="button"
+                aria-pressed={view === 'overview'}
+                onClick={() => updateUrlParam('view', '')}
+              >
+                Tổng quan
+              </button>
+              <button
+                type="button"
+                aria-pressed={view === 'crypto'}
+                onClick={() => updateUrlParam('view', 'crypto')}
+              >
+                Crypto <span>{boards.length}</span>
+              </button>
+            </nav>
+            <div className={styles.headerActions}>
+              <Link className={styles.secondary} href="/outcomes/watchlist">
+                Theo dõi
+              </Link>
+              <Link className={styles.secondary} href="/outcomes/portfolio">
+                Kết quả của tôi
+              </Link>
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={onRefresh}
+                disabled={refreshing}
+              >
+                {refreshing ? 'Đang cập nhật…' : 'Làm mới'}
+              </button>
+            </div>
+          </div>
           <nav className={styles.filters} aria-label="Danh mục thị trường">
             <button
               type="button"
