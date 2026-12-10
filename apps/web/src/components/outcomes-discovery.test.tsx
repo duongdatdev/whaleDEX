@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PredictBoard } from '../lib/predict-live';
 import { OutcomesDiscovery } from './outcomes-discovery';
@@ -33,10 +33,44 @@ function renderDiscovery() {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
   window.history.replaceState({}, '', '/markets');
 });
 
 describe('OutcomesDiscovery', () => {
+  it('groups observed chart prices by market and strike', () => {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      scale: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      stroke: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    const board = boards[0];
+    if (!board) throw new Error('Expected a BTC market');
+    const view = (current: PredictBoard) => (
+      <OutcomesDiscovery
+        boards={[current]}
+        selectedId={undefined}
+        onTrade={vi.fn()}
+        onRefresh={vi.fn()}
+        refreshing={false}
+      />
+    );
+    const { rerender } = render(view(board));
+    act(() => vi.advanceTimersByTime(1_000));
+    rerender(view({ ...board, up: 0.65 }));
+    act(() => vi.advanceTimersByTime(1_000));
+    expect(screen.getByRole('img', { name: /2 mốc trong phiên/ })).toBeInTheDocument();
+
+    rerender(view({ ...board, strike: board.strike + 1, up: 0.55 }));
+    act(() => vi.advanceTimersByTime(1_000));
+    expect(screen.queryByRole('img', { name: /mốc trong phiên/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Đang chờ thêm dữ liệu/)).toBeVisible();
+  });
+
   it('restores catalog filters from the URL and shows all matching boards', async () => {
     window.history.replaceState({}, '', '/markets?tab=all&view=crypto&asset=ETH&sort=strike');
     const { onTrade } = renderDiscovery();
