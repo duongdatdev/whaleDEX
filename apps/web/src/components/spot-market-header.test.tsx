@@ -65,12 +65,33 @@ it('picks another allowlisted market from the searchable pair menu', () => {
   expect(screen.getByText('DEEP / SUI')).toBeInTheDocument();
   expect(screen.queryByText('WAL / SUI')).not.toBeInTheDocument();
 
+  fireEvent.change(screen.getByLabelText('Tìm cặp giao dịch'), { target: { value: 'deep/sui' } });
   fireEvent.click(screen.getByText('DEEP / SUI'));
   expect(onMarketChange).toHaveBeenCalledWith('DEEP_SUI');
   expect(screen.queryByRole('dialog', { name: 'Chọn cặp giao dịch' })).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: 'Làm mới thị trường' }));
   expect(onRefresh).toHaveBeenCalledOnce();
+});
+
+it('returns focus to the pair button when Escape closes the picker', () => {
+  render(
+    <SpotMarketHeader
+      marketId="SUI_DBUSDC"
+      now={Date.now()}
+      onRefresh={() => {}}
+      onMarketChange={() => {}}
+    />,
+  );
+  const trigger = screen.getByRole('button', { name: 'SUI / DBUSDC' });
+  fireEvent.click(trigger);
+  const search = screen.getByLabelText('Tìm cặp giao dịch');
+  expect(search).toHaveFocus();
+
+  fireEvent.keyDown(search, { key: 'Escape' });
+  expect(trigger).toHaveFocus();
+  expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
 it('shows a guided empty state when the search matches nothing', () => {

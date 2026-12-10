@@ -243,3 +243,13 @@
     margin-inline-start: 0;
   }
 }
+
+@media (max-width: 820px), (pointer: coarse) {
+  .header :is(.pairButton, .item, .refresh) {
+    min-block-size: 44px;
+  }
+
+  .header .refresh {
+    min-inline-size: 44px;
+  }
+}

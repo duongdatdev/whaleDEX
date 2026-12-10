@@ -38,21 +38,15 @@ export function SpotMarketHeader({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
     function onPointerDown(event: PointerEvent) {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     }
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setOpen(false);
-    }
     document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
+    return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [open]);
 
   const bid = market?.book.bid_prices[0];
@@ -65,7 +59,10 @@ export function SpotMarketHeader({
   const readable = !marketError && !!market;
 
   const results = useMemo(() => {
-    const needle = query.trim().toLowerCase();
+    const needle = query
+      .replace(/\s*\/\s*/g, ' ')
+      .trim()
+      .toLowerCase();
     return Object.values(MARKETS).filter(
       (pair) =>
         !needle || `${pair.base.symbol} ${pair.quote.symbol}`.toLowerCase().includes(needle),
@@ -75,23 +72,39 @@ export function SpotMarketHeader({
   function pick(next: MarketId) {
     setOpen(false);
     setQuery('');
+    trigger.current?.focus();
     if (next !== marketId) onMarketChange?.(next);
   }
 
   return (
     <header className={styles.header} aria-label="Thông tin thị trường">
-      <div className={styles.pairGroup} ref={root}>
+      <div
+        className={styles.pairGroup}
+        ref={root}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+        }}
+        onKeyDown={(event) => {
+          if (open && event.key === 'Escape') {
+            event.preventDefault();
+            setOpen(false);
+            trigger.current?.focus();
+          }
+        }}
+      >
         <span className={styles.coin} aria-hidden="true">
           {definition.base.symbol.slice(0, 1)}
         </span>
         {onMarketChange ? (
           <h1 className={styles.pairHeading}>
             <button
+              id="trade-market-picker"
+              ref={trigger}
               type="button"
               className={styles.pairButton}
               onClick={() => setOpen((value) => !value)}
               aria-expanded={open}
-              aria-haspopup="true"
+              aria-haspopup="dialog"
             >
               <span className={styles.pair}>
                 {definition.base.symbol} / {definition.quote.symbol}
