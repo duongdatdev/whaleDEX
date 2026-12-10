@@ -144,6 +144,7 @@ export function TradeDesk({
     let active = true;
     let reconnect: ReturnType<typeof setTimeout>;
     let controller: AbortController;
+    let attempts = 0;
     function connect() {
       controller = new AbortController();
       void subscribeSpot(
@@ -152,6 +153,7 @@ export function TradeDesk({
         () => {
           if (!active) return;
           setLive(true);
+          attempts = 0;
           setLiveVersion((version) => version + 1);
         },
         (fills) => {
@@ -171,7 +173,7 @@ export function TradeDesk({
           controller.abort();
           if (!active) return;
           setLive(false);
-          reconnect = setTimeout(connect, 2000);
+          reconnect = setTimeout(connect, Math.min(30_000, 2000 * 2 ** Math.min(attempts++, 4)));
         });
     }
     connect();

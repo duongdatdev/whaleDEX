@@ -35,7 +35,7 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   if (!product) notFound();
   const Content = content[product.slug];
   return (
-    <SiteLayout active={section} demo>
+    <SiteLayout active={section} demo={section !== 'explorer'}>
       <main id="main-content" className="container app-page">
         {section !== 'earn' && section !== 'referrals' && (
           <PageHeading title={product.title} description={product.description} />
