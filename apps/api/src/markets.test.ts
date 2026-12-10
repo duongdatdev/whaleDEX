@@ -169,8 +169,25 @@ it('bounds candle windows before querying and treats a successful empty series a
       (
         await app.inject('/v1/markets/SUI_DBUSDC/candles?interval=1h&limit=3&start=1000&end=2000')
       ).json(),
-    ).toMatchObject({ status: 'live', data: [], sourceUpdatedAt: null });
+    ).toMatchObject({ status: 'stale', data: [], sourceUpdatedAt: null });
     expect(String(read.mock.calls[0]?.[0])).toContain('start_time=1000');
+  } finally {
+    await app.close();
+  }
+});
+
+it('treats a successful empty trade history as stale source data', async () => {
+  const read = vi.fn<typeof fetch>().mockResolvedValue(Response.json([]));
+  const app = Fastify();
+  registerMarketRoutes(app, { fetch: read, now: () => 2000000 });
+  try {
+    const result = await app.inject('/v1/markets/SUI_DBUSDC/trades');
+    expect(result.statusCode).toBe(200);
+    expect(result.json()).toMatchObject({
+      status: 'stale',
+      data: [],
+      sourceUpdatedAt: null,
+    });
   } finally {
     await app.close();
   }

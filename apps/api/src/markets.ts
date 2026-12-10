@@ -191,12 +191,12 @@ export function registerMarketRoutes(app: FastifyInstance, dependencies: MarketD
             fetchedAt,
             sourceUpdatedAt,
             status:
-              sourceUpdatedAt === null ||
-              (sourceUpdatedAt <= fetchedAt &&
+              sourceUpdatedAt !== null &&
+              sourceUpdatedAt <= fetchedAt &&
                 fetchedAt - sourceUpdatedAt <
                   (resource === 'candles'
                     ? intervalSeconds[interval as SpotInterval] * 1000 + 60_000
-                    : 60_000))
+                    : 60_000)
                 ? 'live'
                 : 'stale',
             data,

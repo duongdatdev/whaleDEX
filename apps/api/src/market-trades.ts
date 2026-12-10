@@ -47,7 +47,8 @@ export function createMarketTradesReader(read: typeof fetch = fetch, now: () => 
       return marketTradesResponseSchema.parse({
         ...base,
         sourceUpdatedAt,
-        status: sourceUpdatedAt === null || fetchedAt - sourceUpdatedAt < 60000 ? 'live' : 'stale',
+        status:
+          sourceUpdatedAt !== null && fetchedAt - sourceUpdatedAt < 60000 ? 'live' : 'stale',
         data,
       });
     } catch {
