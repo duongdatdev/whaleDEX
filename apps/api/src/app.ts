@@ -25,17 +25,25 @@ import {
 } from '@whaledex/shared';
 import { createSuiReadinessCheck } from './sui.js';
 import { registerMarketRoutes } from './markets.js';
+import {
+  registerApplicationServices,
+  type ApplicationDependencies,
+} from './application-services.js';
 import { registerExplorerRoutes, createExplorerReader } from './explorer.js';
 import { registerDemoContentRoutes } from './demo-content.js';
 import { registerLeaderboardRoutes } from './leaderboard.js';
 import { registerReadControls } from './read-controls.js';
+import { createPortfolioPnlFillReader } from './portfolio-pnl.js';
+import { createPortfolioPnlMarkReader } from './portfolio-pnl-marks.js';
+import { pnlMarkets } from './portfolio-pnl.js';
+import { createPortfolioWalletActivityReader } from './portfolio-wallet-activity.js';
 
 export function buildApp(
   options: FastifyServerOptions = {},
   network: { defaultNetwork: SuiNetworkName; grpcUrl?: string; timeoutMs?: number } = {
     defaultNetwork: DEFAULT_SUI_NETWORK,
   },
-  dependencies: {
+  dependencies: ApplicationDependencies & {
     demoAccounts?: DemoDependencies;
     transactionReader?: TransactionReader;
     accountReader?: AccountReader;
@@ -76,34 +84,49 @@ export function buildApp(
     grpcUrl: network.grpcUrl,
     timeoutMs: network.timeoutMs,
   });
-  registerDemoAccountRoutes(app, dependencies.demoAccounts);
-  registerTransactionRoutes(
-    app,
-    dependencies.transactionReader ??
-      createTransactionReader(
-        new SuiGrpcClient({
-          network: connection.network,
-          baseUrl: connection.grpcUrl,
-          timeout: connection.timeoutMs,
-        }),
-      ),
-  );
-  registerAccountRoutes(
-    app,
-    dependencies.accountReader ??
-      createAccountReader(
-        new SuiGrpcClient({
-          network: connection.network,
-          baseUrl: connection.grpcUrl,
-          timeout: connection.timeoutMs,
-        }),
-      ),
-  );
+  const client = new SuiGrpcClient({
+    network: connection.network,
+    baseUrl: connection.grpcUrl,
+    timeout: connection.timeoutMs,
+  });
+  registerTransactionRoutes(app, dependencies.transactionReader ?? createTransactionReader(client));
+  const accountReader = dependencies.accountReader ?? createAccountReader(client);
+  registerAccountRoutes(app, accountReader);
 
   app.get<{ Reply: SuiNetworksResponse }>('/v1/networks', async () => ({
     defaultNetwork,
     networks: [...supportedSuiNetworks],
   }));
+
+  const sessions = registerApplicationServices(app, {
+    ...dependencies,
+    loadPortfolio: dependencies.loadPortfolio ?? accountReader.wallet?.bind(accountReader),
+    loadPnlFills:
+      dependencies.loadPnlFills ??
+      createPortfolioPnlFillReader(fetch, dependencies.now ?? Date.now, async (digest) =>
+        client.core.getTransaction({ digest, include: { events: true, effects: true } }),
+      ),
+    loadWalletActivity: dependencies.loadWalletActivity ?? createPortfolioWalletActivityReader(),
+    loadManagerPortfolio:
+      dependencies.loadManagerPortfolio ??
+      (accountReader.portfolio
+        ? (owner, manager) => accountReader.portfolio!(owner, manager)
+        : undefined),
+    loadPnlPoolPortfolios:
+      dependencies.loadPnlPoolPortfolios ??
+      (!dependencies.loadManagerPortfolio && accountReader.portfolio
+        ? (owner, manager) =>
+            Promise.all(
+              pnlMarkets.map((market) => accountReader.portfolio!(owner, manager, market)),
+            )
+        : undefined),
+    loadPnlMarks: dependencies.loadPnlMarks ?? createPortfolioPnlMarkReader(),
+  });
+  const { store } = dependencies;
+  registerDemoAccountRoutes(
+    app,
+    dependencies.demoAccounts ?? (store && sessions ? { store, sessions } : undefined),
+  );
 
   return app;
 }
