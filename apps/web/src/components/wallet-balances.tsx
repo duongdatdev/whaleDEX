@@ -1,13 +1,21 @@
 'use client';
-import { accountWalletSchema } from '@whaledex/shared';
+import {
+  accountAssetDecimals,
+  accountAssetSymbols,
+  accountWalletSchema,
+  type AccountAssetSymbol,
+} from '@whaledex/shared';
+import { testnetCoins } from '@mysten/deepbook-v3';
 import { readAccountApi } from '../lib/account-read-client';
 
 import { useEffect, useState } from 'react';
 import { formatUnits } from '../lib/amounts';
-import { MARKET } from '../lib/deepbook';
-
-const ALLOWED_COINS = [MARKET.base, MARKET.quote, MARKET.fee] as const;
-type CoinSymbol = (typeof ALLOWED_COINS)[number]['symbol'];
+const ALLOWED_COINS = accountAssetSymbols.map((symbol) => ({
+  symbol,
+  type: testnetCoins[symbol]!.type,
+  decimals: accountAssetDecimals[symbol],
+}));
+type CoinSymbol = AccountAssetSymbol;
 type BalanceSnapshot = Partial<Record<CoinSymbol, { amount: string; updatedAt: number }>>;
 
 const STALE_AFTER_MS = 30_000;
@@ -163,7 +171,7 @@ export function WalletBalances({
       </ul>
       {!hasBalances && loading && (
         <p className="wallet-balance-loading" role="status" aria-live="polite">
-          Đang tải số dư SUI, DBUSDC và DEEP…
+          Đang tải số dư các tài sản Testnet được hỗ trợ…
         </p>
       )}
     </section>

@@ -1,4 +1,5 @@
 import type { SuiGrpcClient } from '@mysten/sui/grpc';
+import { accountAssetSymbols } from '@whaledex/shared';
 import { Transaction } from '@mysten/sui/transactions';
 import { isValidSuiAddress, normalizeSuiAddress } from '@mysten/sui/utils';
 import { assertTestnet, GAS_BUDGET } from './deepbook';
@@ -13,8 +14,7 @@ import {
   type PreparedBalanceManagerOperation,
   type VerifiedBalanceManager,
 } from './balance-manager';
-import { MARKET } from './deepbook';
-import { testnetPackageIds } from '@mysten/deepbook-v3';
+import { testnetCoins, testnetPackageIds } from '@mysten/deepbook-v3';
 
 export type Subaccount = VerifiedBalanceManager & {
   name: string;
@@ -27,10 +27,8 @@ export type PreparedSubaccountTransfer = Omit<PreparedBalanceManagerOperation, '
 };
 
 const coinTypes: Record<BalanceManagerCoinKey, string> = {
-  SUI: MARKET.base.type,
-  DBUSDC: MARKET.quote.type,
-  DEEP: MARKET.fee.type,
-};
+  ...Object.fromEntries(accountAssetSymbols.map((symbol) => [symbol, testnetCoins[symbol]!.type])),
+} as Record<BalanceManagerCoinKey, string>;
 
 function normalizeOwner(owner: string) {
   if (!isValidSuiAddress(owner)) throw new Error('Địa chỉ ví Sui không hợp lệ.');
@@ -99,7 +97,7 @@ export async function prepareSubaccountTransfer(
   const [source, destination, gas] = await Promise.all([
     verifyBalanceManager(client, account, sourceId),
     verifyBalanceManager(client, account, destinationId),
-    client.getBalance({ owner: account, coinType: MARKET.base.type }),
+    client.getBalance({ owner: account, coinType: testnetCoins.SUI!.type }),
   ]);
   if (source.id === destination.id) throw new Error('Chọn hai tài khoản khác nhau để chuyển.');
   if (BigInt(gas.balance.balance) < GAS_BUDGET) throw new Error('Thiếu SUI dự phòng gas 0,1 SUI.');

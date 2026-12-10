@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest';
 import { WalletPanel } from './wallet-panel';
 import { MARKET } from '../lib/deepbook';
+import { testnetCoins } from '@mysten/deepbook-v3';
 
 const state = vi.hoisted(() => ({
   account: null as null | { address: string; chains: string[] },
@@ -172,6 +173,9 @@ it('loads every allowlisted coin with its own exact decimals', async () => {
     [MARKET.base.type]: '1234567890',
     [MARKET.quote.type]: '123456789',
     [MARKET.fee.type]: '20000001',
+    [testnetCoins.DBUSDT!.type]: '1234567',
+    [testnetCoins.WAL!.type]: '1234567890',
+    [testnetCoins.DBTC!.type]: '123456789',
   };
   state.getBalance.mockImplementation(({ coinType }: { coinType: string }) =>
     Promise.resolve({ balance: { balance: values[coinType]! } }),
@@ -181,9 +185,21 @@ it('loads every allowlisted coin with its own exact decimals', async () => {
   expect(await screen.findByText('1.23456789 SUI')).toBeInTheDocument();
   expect(screen.getByText('123.456789 DBUSDC')).toBeInTheDocument();
   expect(screen.getByText('20.000001 DEEP')).toBeInTheDocument();
+  expect(screen.getByText('1.234567 DBUSDT')).toBeInTheDocument();
+  expect(screen.getByText('1.23456789 WAL')).toBeInTheDocument();
+  expect(screen.getByText('1.23456789 DBTC')).toBeInTheDocument();
   expect(state.getBalance).toHaveBeenCalledWith({ owner: '0x1', coinType: MARKET.base.type });
   expect(state.getBalance).toHaveBeenCalledWith({ owner: '0x1', coinType: MARKET.quote.type });
   expect(state.getBalance).toHaveBeenCalledWith({ owner: '0x1', coinType: MARKET.fee.type });
+  expect(state.getBalance).toHaveBeenCalledWith({
+    owner: '0x1',
+    coinType: testnetCoins.DBUSDT!.type,
+  });
+  expect(state.getBalance).toHaveBeenCalledWith({ owner: '0x1', coinType: testnetCoins.WAL!.type });
+  expect(state.getBalance).toHaveBeenCalledWith({
+    owner: '0x1',
+    coinType: testnetCoins.DBTC!.type,
+  });
   expect(screen.getByText(/Không gồm tài sản trong BalanceManager/)).toBeInTheDocument();
 });
 
@@ -199,13 +215,16 @@ it('shows loading and keeps a failed coin balance marked stale after refresh', a
     [MARKET.base.type]: '1000000000',
     [MARKET.quote.type]: '10000000',
     [MARKET.fee.type]: '3000000',
+    [testnetCoins.DBUSDT!.type]: '4000000',
+    [testnetCoins.WAL!.type]: '5000000000',
+    [testnetCoins.DBTC!.type]: '600000000',
   };
   state.getBalance.mockImplementation(({ coinType }: { coinType: string }) => {
     if (state.failedCoins.includes(coinType)) return Promise.reject(new Error('RPC failure'));
     return Promise.resolve({ balance: { balance: values[coinType]! } });
   });
   const view = render(<WalletPanel />);
-  expect(screen.getAllByText('Đang tải…')).toHaveLength(3);
+  expect(screen.getAllByText('Đang tải…')).toHaveLength(6);
   expect(await screen.findByText('10 DBUSDC')).toBeInTheDocument();
 
   state.failedCoins = [MARKET.quote.type];
