@@ -50,3 +50,14 @@ it('exposes a direct validated reader with stale trade source timestamps for wor
     data: [{ id: 'a', time: 1000000, price: 2 }],
   });
 });
+
+it('keeps a successful empty worker trade history stale with no source timestamp', async () => {
+  const read = vi.fn<typeof fetch>().mockResolvedValue(Response.json([]));
+  const result = await createMarketTradesReader(read, () => 2000000)();
+  expect(result).toMatchObject({
+    status: 'stale',
+    sourceUpdatedAt: null,
+    fetchedAt: 2000000,
+    data: [],
+  });
+});
