@@ -212,6 +212,21 @@ async function openFunding() {
 }
 
 describe('PredictLive', () => {
+  it('renders the account queue as a dedicated portfolio with a catalog return link', async () => {
+    render(<PredictLive view="portfolio" />);
+
+    expect(await screen.findByRole('heading', { name: 'Kết quả của tôi' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Quay lại thị trường Crypto' })).toHaveAttribute(
+      'href',
+      '/outcomes?view=crypto',
+    );
+    expect(screen.getByRole('heading', { name: 'Vị thế và lệnh của ví' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Settling' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Settled' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Thị trường kết quả' })).not.toBeInTheDocument();
+  });
+
   it('reviews and submits a live queued order through the connected wallet', async () => {
     render(<PredictLive description="Live Testnet data" />);
 

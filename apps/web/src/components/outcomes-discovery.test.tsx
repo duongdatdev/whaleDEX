@@ -24,7 +24,6 @@ function renderDiscovery() {
       boards={boards}
       selectedId={undefined}
       onTrade={onTrade}
-      onPositions={vi.fn()}
       onRefresh={vi.fn()}
       refreshing={false}
     />,
@@ -79,5 +78,13 @@ describe('OutcomesDiscovery', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(/khớp với tìm kiếm/);
     expect(onTrade).not.toHaveBeenCalled();
     expect(window.location.search).toContain('asset=BTC');
+  });
+
+  it('links to the wallet outcomes portfolio', async () => {
+    renderDiscovery();
+    expect(await screen.findByRole('link', { name: 'Kết quả của tôi' })).toHaveAttribute(
+      'href',
+      '/outcomes/portfolio',
+    );
   });
 });
