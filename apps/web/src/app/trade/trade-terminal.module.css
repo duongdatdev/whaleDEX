@@ -1,7 +1,7 @@
 .terminal:global(.trade-page) {
-  width: min(calc(100% - 20px), 1920px);
+  width: 100%;
   max-width: none;
-  padding-block: 8px 32px;
+  padding-block: 0 24px;
   --color-surface: #142128;
   --color-surface-raised: #1b2b33;
   --color-border: #30434d;
@@ -10,10 +10,10 @@
 .terminal :global(.terminal-header) {
   grid-area: header;
   min-width: 0;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-surface);
-  overflow: hidden;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  background: transparent;
+  overflow: visible;
 }
 
 .layout :global(.trading-workspace.terminal-workspace),
@@ -29,7 +29,7 @@
   grid-template-areas:
     'header header header'
     'depth book form'
-    'orders book form'
+    'orders orders form'
     'status status status';
 }
 
@@ -303,12 +303,33 @@
   margin-top: 0;
 }
 .layout :global(.spot-funds) {
-  font-size: 13px;
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
 .layout :global(.spot-account .trade-form > button),
 .terminal :global(.demo-ticket .trade-form > button) {
   grid-column: 1 / -1;
+}
+
+.terminal :global(.spot-account :is(input, select, button)),
+.terminal :global(.spot-open-orders .activity-switch button) {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.terminal :global(.spot-account .side-toggle button),
+.terminal :global(.spot-account .type-tabs button) {
+  min-height: 34px;
+}
+.terminal :global(.spot-account :is(label, p, summary)) {
+  font-size: 12px;
+}
+.terminal :global(.spot-account .limit-ticket) {
+  padding-top: 8px;
+}
+.terminal :global(.spot-open-orders :is(p, table, dt, dd)),
+.terminal :global(.trading-workspace .review :is(p, dt, dd, h3)) {
+  font-size: 12px;
 }
 
 .terminal :global(.demo-ticket .trade-form) {
@@ -472,22 +493,21 @@
 .terminal :global(.spot-demo > section) {
   border-radius: 8px;
 }
-.terminal :global(.terminal-header),
 .terminal :global(.spot-account :is(input, select, button)),
 .terminal :global(.demo-ticket :is(input, select, button)) {
-  border-radius: 8px;
+  border-radius: 6px;
 }
 @media (min-width: 1021px) {
   .layout :global(.trading-workspace.terminal-workspace),
   .terminal :global(.spot-demo) {
-    grid-template-columns: minmax(0, 2.35fr) minmax(220px, 1fr) minmax(280px, 1.12fr);
+    grid-template-columns: minmax(0, 1fr) minmax(230px, 300px) minmax(300px, 340px);
     gap: 4px;
   }
   .layout :global(.trading-workspace.terminal-workspace) {
     grid-template-areas:
       'header header header'
       'depth book form'
-      'orders book form'
+      'orders orders form'
       'status status status';
   }
   .terminal :global(.spot-demo) {

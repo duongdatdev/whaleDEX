@@ -17,7 +17,7 @@ export function TradePageClient({ initialMarketId }: { initialMarketId: MarketId
   }
 
   return (
-    <SiteLayout active="trade">
+    <SiteLayout active="trade" bleed>
       <main id="main-content" className={`app-page trade-page ${styles.terminal}`}>
         <div className={styles.layout}>
           <nav className="spot-jumps" aria-label="Các vùng bàn Spot">
