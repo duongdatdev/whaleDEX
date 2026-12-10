@@ -28,12 +28,28 @@ function updateUrlParam(key: string, value: string) {
 type OutcomesDiscoveryProps = {
   boards: PredictBoard[];
   selectedId: string | undefined;
-  onSelect: (id: string) => void;
   onTrade: (id: string, side: 'up' | 'down') => void;
   onPositions: () => void;
   onRefresh: () => void;
   refreshing: boolean;
 };
+
+function detailHref(board: PredictBoard, search: string) {
+  const current = new URLSearchParams(search);
+  const params = new URLSearchParams({
+    underlying: board.underlying ?? 'BTC',
+    expiry: board.expiryMs.toString(),
+    strike: String(board.strike),
+    view: current.get('view') === 'crypto' ? 'crypto' : 'overview',
+  });
+  const asset = current.get('asset');
+  const sort = current.get('sort');
+  const query = current.get('q');
+  if (asset === 'BTC' || asset === 'ETH') params.set('asset', asset);
+  if (sort === 'strike') params.set('sort', sort);
+  if (query) params.set('q', query.slice(0, 120));
+  return `/outcomes/market/${encodeURIComponent(board.id)}?${params}`;
+}
 
 const fmt = (value: number) =>
   value.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -104,7 +120,6 @@ function OddsCanvas({ points }: { points: Point[] }) {
 export function OutcomesDiscovery({
   boards,
   selectedId,
-  onSelect,
   onTrade,
   onPositions,
   onRefresh,
@@ -295,14 +310,13 @@ export function OutcomesDiscovery({
                         ĐANG MỞ / {asset} / KẾT THÚC {expiryLabel(featured.expiryMs)}
                         <span>Còn {expiresIn(featured.expiryMs, now)}</span>
                       </div>
-                      <button
-                        type="button"
+                      <a
+                        href={detailHref(featured, search)}
                         className={styles.question}
-                        onClick={() => onSelect(featured.id)}
                         aria-label={'Chi tiết: ' + asset + ' trên ' + fmt(featured.strike)}
                       >
                         {asset} trên {fmt(featured.strike)} USD vào lúc quyết toán?
-                      </button>
+                      </a>
                       <p className={styles.reference}>
                         Mốc tham chiếu hiện tại: {fmt(featured.referencePrice)} USD
                       </p>
@@ -347,18 +361,14 @@ export function OutcomesDiscovery({
                         const symbol = (board as Board).underlying ?? 'BTC';
                         return (
                           <article className={styles.row} key={board.id}>
-                            <button
-                              type="button"
-                              className={styles.marketTitle}
-                              onClick={() => onSelect(board.id)}
-                            >
+                            <a href={detailHref(board, search)} className={styles.marketTitle}>
                               <span>
                                 {symbol} · {index ? expiryLabel(board.expiryMs) : 'Đang xem'}
                               </span>
                               <strong>
                                 {symbol} trên {fmt(board.strike)} USD?
                               </strong>
-                            </button>
+                            </a>
                             <small>Còn {expiresIn(board.expiryMs, now)}</small>
                             <div className={styles.rowChoices}>
                               <button
@@ -399,18 +409,14 @@ export function OutcomesDiscovery({
                           const symbol = (board as Board).underlying ?? 'BTC';
                           return (
                             <article className={styles.card} key={board.id}>
-                              <button
-                                type="button"
-                                className={styles.marketTitle}
-                                onClick={() => onSelect(board.id)}
-                              >
+                              <a href={detailHref(board, search)} className={styles.marketTitle}>
                                 <span>
                                   {symbol} · {expiryLabel(board.expiryMs)}
                                 </span>
                                 <strong>
                                   {symbol} trên {fmt(board.strike)} USD?
                                 </strong>
-                              </button>
+                              </a>
                               <p>Còn {expiresIn(board.expiryMs, now)}</p>
                               <div className={styles.cardChoices}>
                                 <button type="button" onClick={() => onTrade(board.id, 'up')}>
@@ -443,16 +449,12 @@ export function OutcomesDiscovery({
                             <span>{symbol}</span>
                             <span>Kết thúc {expiryLabel(board.expiryMs)}</span>
                           </div>
-                          <button
-                            type="button"
-                            className={styles.marketTitle}
-                            onClick={() => onSelect(board.id)}
-                          >
+                          <a href={detailHref(board, search)} className={styles.marketTitle}>
                             <strong>
                               {symbol} trên {fmt(board.strike)} USD?
                             </strong>
                             <span>Mốc tham chiếu {fmt(board.referencePrice)} USD</span>
-                          </button>
+                          </a>
                           <p>Còn {expiresIn(board.expiryMs, now)}</p>
                           <div className={styles.cardChoices}>
                             <button type="button" onClick={() => onTrade(board.id, 'up')}>

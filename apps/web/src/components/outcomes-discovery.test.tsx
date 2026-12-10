@@ -18,20 +18,18 @@ const boards: PredictBoard[] = Array.from({ length: 6 }, (_, index) => ({
 }));
 
 function renderDiscovery() {
-  const onSelect = vi.fn();
   const onTrade = vi.fn();
   render(
     <OutcomesDiscovery
       boards={boards}
       selectedId={undefined}
-      onSelect={onSelect}
       onTrade={onTrade}
       onPositions={vi.fn()}
       onRefresh={vi.fn()}
       refreshing={false}
     />,
   );
-  return { onSelect, onTrade };
+  return { onTrade };
 }
 
 afterEach(() => {
@@ -42,7 +40,7 @@ afterEach(() => {
 describe('OutcomesDiscovery', () => {
   it('restores catalog filters from the URL and shows all matching boards', async () => {
     window.history.replaceState({}, '', '/markets?tab=all&view=crypto&asset=ETH&sort=strike');
-    const { onSelect, onTrade } = renderDiscovery();
+    const { onTrade } = renderDiscovery();
 
     expect(await screen.findByRole('heading', { name: 'Thị trường Crypto đang mở' })).toBeTruthy();
     const catalog = screen.getByRole('region', { name: 'Thị trường Crypto đang mở' });
@@ -52,9 +50,14 @@ describe('OutcomesDiscovery', () => {
 
     const firstCard = within(catalog).getAllByRole('article')[0];
     if (!firstCard) throw new Error('Expected at least one ETH card');
-    fireEvent.click(within(firstCard).getByRole('button', { name: /ETH trên 4\.001,00 USD/ }));
+    const detailLink = within(firstCard).getByRole('link', { name: /ETH trên 4\.001,00 USD/ });
+    expect(detailLink).toHaveAttribute(
+      'href',
+      expect.stringContaining('/outcomes/market/market-1?'),
+    );
+    expect(detailLink).toHaveAttribute('href', expect.stringContaining('strike=4001'));
+    expect(detailLink).toHaveAttribute('href', expect.stringContaining('asset=ETH'));
     fireEvent.click(within(firstCard).getByRole('button', { name: /^Có/ }));
-    expect(onSelect).toHaveBeenCalledWith('market-1');
     expect(onTrade).toHaveBeenCalledWith('market-1', 'up');
   });
 

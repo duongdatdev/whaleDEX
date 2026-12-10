@@ -280,6 +280,7 @@
   color: var(--color-text);
   font: 600 clamp(22px, 3vw, 34px)/1.25 var(--font-family-sans);
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -399,6 +400,7 @@
   background: transparent;
   color: var(--color-text);
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 

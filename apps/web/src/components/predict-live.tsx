@@ -4,20 +4,26 @@ import type { MintPlan, QueuedOrderView, SellPlan } from '@mysten/deepbook-v3/pr
 import { cost } from '@mysten/deepbook-v3/predict';
 import { useCurrentAccount, useCurrentClient, useCurrentNetwork } from '@mysten/dapp-kit-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { PredictBoard } from '../lib/predict-live';
+import type { PredictBoard, PredictMarketDetail } from '../lib/predict-live';
 import {
   createPredictClient,
+  loadPredictMarketDetail,
   loadPredictBoards,
   MIN_MARKET_LIFETIME_MS,
   parsePredictAmount,
 } from '../lib/predict-live';
 import { dAppKit } from '../lib/dapp-kit';
+import type { PredictMarketRoute } from '../lib/predict-market-route';
 import { OutcomesDiscovery } from './outcomes-discovery';
 import { WalletControlLoader } from './wallet-control-loader';
 import styles from './predict-live.module.css';
 
 const money = (value: number) =>
   value.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+
+function oddsLabel(value: number | null | undefined) {
+  return value === null || value === undefined ? '—' : `${(value * 100).toFixed(2)}¢`;
+}
 
 function expiry(value: bigint) {
   return new Date(Number(value)).toLocaleString('vi-VN', {
@@ -43,7 +49,7 @@ type PredictClientInstance = ReturnType<typeof createPredictClient>;
 type PurchaseMode = 'quantity' | 'budget';
 type Plan = {
   owner: string;
-  market: PredictBoard;
+  market: PredictBoard | PredictMarketDetail;
   side: 'up' | 'down';
   strike: number;
   amount: string;
@@ -130,7 +136,151 @@ function writeSavedOrders(owner: string, orders: SavedQueueOrder[]) {
   window.localStorage.setItem(orderStorageKey(owner), JSON.stringify(orders));
 }
 
-export function PredictLive({ description }: { description?: string }) {
+function PredictMarketDetailView({
+  detail,
+  market,
+  loading,
+  error,
+  onRefresh,
+  refreshing,
+  now,
+  onTrade,
+}: {
+  detail: PredictMarketRoute;
+  market: PredictMarketDetail | undefined;
+  loading: boolean;
+  error: string | undefined;
+  onRefresh: () => void;
+  refreshing: boolean;
+  now: number;
+  onTrade: (side: 'up' | 'down') => void;
+}) {
+  const accepting = !!market?.accepting && Number(market.expiryMs) - now >= MIN_MARKET_LIFETIME_MS;
+  const hasPrice =
+    market?.up !== null &&
+    market?.up !== undefined &&
+    market?.down !== null &&
+    market?.down !== undefined;
+
+  return (
+    <section className={styles.detail} aria-labelledby="predict-detail-title">
+      <a className={styles.detailBack} href={detail.backHref}>
+        Quay lại danh mục
+      </a>
+      <header className={styles.detailHeader}>
+        <div>
+          <p className={styles.detailKicker}>PREDICT · SUI TESTNET</p>
+          <h1 id="predict-detail-title">
+            {detail.underlying} trên {money(detail.strike)} USD?
+          </h1>
+          <p>Hợp đồng dự đoán theo mốc giá oracle tại thời điểm quyết toán.</p>
+        </div>
+        <button type="button" onClick={onRefresh} disabled={refreshing}>
+          {refreshing ? 'Đang cập nhật…' : 'Làm mới giá'}
+        </button>
+      </header>
+
+      <dl className={styles.detailFacts}>
+        <div>
+          <dt>Tài sản</dt>
+          <dd>{detail.underlying}</dd>
+        </div>
+        <div>
+          <dt>Mốc cố định</dt>
+          <dd>{money(detail.strike)} USD</dd>
+        </div>
+        <div>
+          <dt>Quyết toán</dt>
+          <dd>{expiry(detail.expiryMs)} · UTC+7</dd>
+        </div>
+        <div>
+          <dt>Mốc tham chiếu</dt>
+          <dd>
+            {market?.referencePrice === null || market?.referencePrice === undefined
+              ? 'Chưa có dữ liệu'
+              : `${money(market.referencePrice)} USD`}
+          </dd>
+        </div>
+      </dl>
+
+      {loading ? (
+        <p className={styles.detailStatus} role="status">
+          Đang xác minh thị trường và báo giá tại mốc này…
+        </p>
+      ) : error ? (
+        <p className={styles.detailStatus} role="status">
+          {error}
+        </p>
+      ) : null}
+
+      <section className={styles.detailTrade} aria-labelledby="predict-detail-prices">
+        <div className={styles.detailTradeHeading}>
+          <div>
+            <h2 id="predict-detail-prices">Chọn kết quả</h2>
+            <p>Giá mỗi hợp đồng · DUSDC</p>
+          </div>
+          <span className={accepting ? styles.detailOpen : styles.detailClosed}>
+            {loading
+              ? 'Đang kiểm tra'
+              : !market
+                ? 'Chưa xác minh'
+                : !market.accepting
+                  ? 'Đã đóng'
+                  : !hasPrice
+                    ? 'Chưa có báo giá'
+                    : 'Đang nhận lệnh'}
+          </span>
+        </div>
+        <div className={styles.detailChoices}>
+          <button
+            type="button"
+            disabled={!accepting || !hasPrice || loading}
+            onClick={() => onTrade('up')}
+          >
+            <span>Mua Có · trên mốc</span>
+            <strong>{hasPrice ? oddsLabel(market?.up) : '—'}</strong>
+          </button>
+          <button
+            type="button"
+            disabled={!accepting || !hasPrice || loading}
+            onClick={() => onTrade('down')}
+          >
+            <span>Mua Không · dưới hoặc bằng</span>
+            <strong>{hasPrice ? oddsLabel(market?.down) : '—'}</strong>
+          </button>
+        </div>
+      </section>
+
+      <details className={styles.detailRules}>
+        <summary>Quy tắc quyết toán</summary>
+        <p>
+          Có thắng nếu giá {detail.underlying} do oracle ghi nhận khi quyết toán cao hơn{' '}
+          {money(detail.strike)} USD. Không thắng nếu giá bằng hoặc thấp hơn. Mỗi hợp đồng thắng
+          nhận 1 DUSDC.
+        </p>
+        <p>
+          Thời điểm quyết toán: {expiry(detail.expiryMs)} · UTC+7. DUSDC trên Sui Testnet không có
+          giá trị thật.
+        </p>
+        <a
+          href={`https://suiscan.xyz/testnet/object/${detail.marketId}`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Xem thị trường trên Sui Explorer
+        </a>
+      </details>
+    </section>
+  );
+}
+
+export function PredictLive({
+  description,
+  detail,
+}: {
+  description?: string;
+  detail?: PredictMarketRoute;
+}) {
   const account = useCurrentAccount({ dAppKit });
   const network = useCurrentNetwork({ dAppKit });
   const suiClient = useCurrentClient({ dAppKit });
@@ -141,7 +291,10 @@ export function PredictLive({ description }: { description?: string }) {
 
   const [boards, setBoards] = useState<PredictBoard[]>([]);
   const [selectedId, setSelectedId] = useState('');
-  const [ticket, setTicket] = useState<{ board: PredictBoard; details: boolean }>();
+  const [ticket, setTicket] = useState<{
+    board: PredictBoard | PredictMarketDetail;
+    details: boolean;
+  }>();
   const ticketRef = useRef<HTMLDialogElement>(null);
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const positionsRef = useRef<HTMLElement>(null);
@@ -171,13 +324,32 @@ export function PredictLive({ description }: { description?: string }) {
   const [actionError, setActionError] = useState('');
   const [digest, setDigest] = useState('');
   const [refreshTick, setRefreshTick] = useState(0);
+  const detailKey = detail
+    ? `${detail.marketId}:${detail.underlying}:${detail.expiryMs}:${detail.strike}:${refreshTick}`
+    : '';
+  const [detailResult, setDetailResult] = useState<{
+    key: string;
+    market: PredictMarketDetail | null;
+    error?: string;
+  }>();
+  const currentDetail = detailResult?.key === detailKey ? detailResult : undefined;
+  const detailMarket = currentDetail?.market;
+  const detailQuoteAvailable =
+    detailMarket?.up !== null &&
+    detailMarket?.up !== undefined &&
+    detailMarket?.down !== null &&
+    detailMarket?.down !== undefined;
+  const detailAccepting =
+    !!detailMarket?.accepting && Number(detailMarket.expiryMs) - now >= MIN_MARKET_LIFETIME_MS;
+  const detailBoard = detailMarket && detailQuoteAvailable ? detailMarket : undefined;
 
   const currentBoard = ticket && boards.find((board) => board.id === ticket.board.id);
-  const selected = currentBoard ?? ticket?.board;
-  const selectedIsOpen =
-    !!currentBoard &&
-    !currentBoard.mintPaused &&
-    Number(currentBoard.expiryMs) - now >= MIN_MARKET_LIFETIME_MS;
+  const selected = detail ? ticket?.board : (currentBoard ?? ticket?.board);
+  const selectedIsOpen = detail
+    ? detailAccepting && detailQuoteAvailable
+    : !!currentBoard &&
+      !currentBoard.mintPaused &&
+      Number(currentBoard.expiryMs) - now >= MIN_MARKET_LIFETIME_MS;
   const activePlan =
     plan &&
     plan.owner === owner &&
@@ -212,13 +384,53 @@ export function PredictLive({ description }: { description?: string }) {
   });
 
   useEffect(() => {
+    if (!detail) return;
+    let active = true;
+    void loadPredictMarketDetail(client, {
+      id: detail.marketId,
+      underlying: detail.underlying,
+      expiryMs: detail.expiryMs,
+      strike: detail.strike,
+    })
+      .then((market) => {
+        if (active)
+          setDetailResult({
+            key: detailKey,
+            market,
+            ...(market === null
+              ? { error: 'Không tìm thấy thị trường khớp với liên kết này.' }
+              : !market.accepting
+                ? { error: 'Thị trường đã đóng, không nhận lệnh mới.' }
+                : market.up === null || market.down === null
+                  ? { error: 'Không có báo giá hợp lệ cho mốc giá đã chọn.' }
+                  : {}),
+          });
+      })
+      .catch(() => {
+        if (active)
+          setDetailResult({
+            key: detailKey,
+            market: null,
+            error: 'Không thể xác minh thị trường trên Sui Testnet.',
+          });
+      });
+    return () => {
+      active = false;
+    };
+  }, [client, detail, detailKey]);
+
+  useEffect(() => {
     const dialog = ticketRef.current;
     if (ticket && dialog && !dialog.open) dialog.showModal();
     if (detailsRef.current) detailsRef.current.open = ticket?.details ?? false;
   }, [ticket]);
 
   function openTicket(id: string, outcome?: 'up' | 'down', mode: 'buy' | 'sell' = 'buy') {
-    const board = boards.find((item) => item.id === id);
+    const board = detail
+      ? detailBoard?.id === id
+        ? detailBoard
+        : undefined
+      : boards.find((item) => item.id === id);
     if (!board || busy) return;
     setSelectedId(id);
     setActionMode(mode);
@@ -677,11 +889,34 @@ export function PredictLive({ description }: { description?: string }) {
     setPlan(undefined);
     setDigest('');
     try {
-      const strike = selected.strike;
+      let marketForOrder: PredictBoard | PredictMarketDetail = selected;
+      if (detail) {
+        const fresh = await loadPredictMarketDetail(client, {
+          id: detail.marketId,
+          underlying: detail.underlying,
+          expiryMs: detail.expiryMs,
+          strike: detail.strike,
+        }).catch(() => null);
+        if (!fresh || !fresh.accepting || fresh.up === null || fresh.down === null) {
+          setDetailResult({
+            key: detailKey,
+            market: fresh,
+            error: !fresh
+              ? 'Không xác minh được mốc giá này trên thị trường.'
+              : !fresh.accepting
+                ? 'Thị trường đã đóng, không nhận lệnh mới.'
+                : 'Báo giá tại mốc giá đã chọn không còn khả dụng. Hãy tải lại.',
+          });
+          throw new Error('Không có báo giá hợp lệ tại mốc giá đã chọn. Lệnh chưa được gửi.');
+        }
+        marketForOrder = fresh;
+        setDetailResult({ key: detailKey, market: fresh });
+      }
+      const strike = detail?.strike ?? marketForOrder.strike;
       const market = {
-        underlying: selected.underlying ?? 'BTC',
-        expiryMs: selected.expiryMs,
-        marketId: selected.id,
+        underlying: detail?.underlying ?? marketForOrder.underlying ?? 'BTC',
+        expiryMs: detail?.expiryMs ?? marketForOrder.expiryMs,
+        marketId: detail?.marketId ?? marketForOrder.id,
         side,
         strike,
       };
@@ -689,7 +924,15 @@ export function PredictLive({ description }: { description?: string }) {
         ...(purchaseMode === 'quantity' ? { quantity: parsedSpend } : { amount: parsedSpend }),
         slippageCents,
       });
-      setPlan({ owner, market: selected, side, strike, amount: spend, mode: purchaseMode, value });
+      setPlan({
+        owner,
+        market: marketForOrder,
+        side,
+        strike,
+        amount: spend,
+        mode: purchaseMode,
+        value,
+      });
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Không tạo được bản xem lại lệnh.');
     } finally {
@@ -952,15 +1195,27 @@ export function PredictLive({ description }: { description?: string }) {
         <p role="status">Đang đọc thị trường, giá và trạng thái on-chain…</p>
       ) : (
         <div className={styles.layout}>
-          <OutcomesDiscovery
-            boards={boards}
-            selectedId={selectedId || undefined}
-            onSelect={openTicket}
-            onTrade={openTicket}
-            onPositions={() => positionsRef.current?.focus()}
-            onRefresh={refresh}
-            refreshing={refreshing}
-          />
+          {detail ? (
+            <PredictMarketDetailView
+              detail={detail}
+              market={detailMarket ?? undefined}
+              loading={!currentDetail}
+              error={currentDetail?.error}
+              onRefresh={refresh}
+              refreshing={refreshing}
+              now={now}
+              onTrade={(outcome) => openTicket(detail.marketId, outcome)}
+            />
+          ) : (
+            <OutcomesDiscovery
+              boards={boards}
+              selectedId={selectedId || undefined}
+              onTrade={openTicket}
+              onPositions={() => positionsRef.current?.focus()}
+              onRefresh={refresh}
+              refreshing={refreshing}
+            />
+          )}
 
           {selected && (
             <dialog
@@ -1037,11 +1292,11 @@ export function PredictLive({ description }: { description?: string }) {
                       key={outcome}
                       type="button"
                       aria-pressed={side === outcome}
-                      aria-label={`${outcome === 'up' ? 'Có' : 'Không'} ${(selected[outcome] * 100).toFixed(2)}¢`}
+                      aria-label={`${outcome === 'up' ? 'Có' : 'Không'} ${oddsLabel(selected[outcome])}`}
                       onClick={() => setSide(outcome)}
                     >
                       <span>{outcome === 'up' ? 'Có' : 'Không'}</span>
-                      <strong>{(selected[outcome] * 100).toFixed(2)}¢</strong>
+                      <strong>{oddsLabel(selected[outcome])}</strong>
                     </button>
                   ))}
                 </div>

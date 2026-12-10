@@ -520,6 +520,202 @@
   line-height: 1.55;
 }
 
+.detail {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  padding: clamp(16px, 3vw, 30px);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+.detailBack {
+  width: fit-content;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+.detailBack:focus-visible,
+.detailHeader button:focus-visible,
+.detailChoices button:focus-visible,
+.detailRules a:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.detailHeader,
+.detailTradeHeading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.detailHeader h1 {
+  margin: 0;
+  font-size: clamp(25px, 4vw, 38px);
+  overflow-wrap: anywhere;
+}
+
+.detailHeader p {
+  margin: 8px 0 0;
+  color: var(--color-text-muted);
+}
+
+.detailKicker {
+  margin-bottom: 8px !important;
+  color: var(--color-primary) !important;
+  font: 11px var(--font-mono);
+  letter-spacing: 0.07em;
+}
+
+.detailHeader button,
+.detailChoices button {
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.detailHeader button:disabled,
+.detailChoices button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.detailFacts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  border-block: 1px solid var(--color-border);
+}
+
+.detailFacts div {
+  min-width: 0;
+  padding: 14px 12px;
+  border-right: 1px solid var(--color-border);
+}
+
+.detailFacts div:first-child {
+  padding-left: 0;
+}
+
+.detailFacts div:last-child {
+  border-right: 0;
+}
+
+.detailFacts dt {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.detailFacts dd {
+  margin: 5px 0 0;
+  font: 14px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.detailStatus {
+  margin: 0;
+  padding: 12px 14px;
+  border-inline-start: 3px solid var(--color-warning);
+  background: var(--color-background);
+  color: var(--color-text);
+}
+
+.detailTrade {
+  display: grid;
+  gap: 14px;
+}
+
+.detailTradeHeading {
+  align-items: center;
+}
+
+.detailTradeHeading h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.detailTradeHeading p {
+  margin: 4px 0 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.detailOpen,
+.detailClosed {
+  color: var(--color-positive);
+  font: 12px var(--font-mono);
+}
+
+.detailClosed {
+  color: var(--color-warning);
+}
+
+.detailChoices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.detailChoices button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+
+.detailChoices button:first-child {
+  border-color: color-mix(in srgb, var(--color-positive) 55%, var(--color-border));
+}
+
+.detailChoices button:last-child {
+  border-color: color-mix(in srgb, var(--color-negative) 55%, var(--color-border));
+}
+
+.detailChoices strong {
+  font: 600 17px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.detailChoices button:first-child strong {
+  color: var(--color-positive);
+}
+
+.detailChoices button:last-child strong {
+  color: var(--color-negative);
+}
+
+.detailRules {
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.detailRules summary {
+  min-height: 44px;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.detailRules a {
+  color: var(--color-primary);
+}
+
 @media (max-width: 820px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
@@ -566,5 +762,33 @@
   .queueRow button {
     grid-column: 1 / -1;
     width: 100%;
+  }
+
+  .detailHeader {
+    flex-direction: column;
+  }
+
+  .detailHeader button {
+    width: 100%;
+  }
+
+  .detailFacts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .detailFacts div:nth-child(2) {
+    border-right: 0;
+  }
+
+  .detailFacts div:nth-child(n + 3) {
+    border-top: 1px solid var(--color-border);
+  }
+
+  .detailFacts div:nth-child(odd) {
+    padding-left: 0;
+  }
+
+  .detailChoices {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
