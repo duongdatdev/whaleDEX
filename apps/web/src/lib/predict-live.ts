@@ -34,6 +34,13 @@ export type PredictBoard = {
   mintPaused: boolean;
 };
 
+export type PredictMarketDetail = Omit<PredictBoard, 'referencePrice' | 'up' | 'down'> & {
+  referencePrice: number | null;
+  up: number | null;
+  down: number | null;
+  accepting: boolean;
+};
+
 type ResolvedPredictBoard = PredictBoard & { underlying: PredictUnderlying };
 
 export function createPredictClient(client: ClientWithCoreApi) {
@@ -127,6 +134,61 @@ export async function loadPredictBoards(
   return boards
     .filter((board): board is ResolvedPredictBoard => board !== null)
     .sort((a, b) => (a.expiryMs < b.expiryMs ? -1 : a.expiryMs > b.expiryMs ? 1 : 0));
+}
+
+export async function loadPredictMarketDetail(
+  client: PredictClient,
+  descriptor: {
+    id: string;
+    underlying: PredictUnderlying;
+    expiryMs: bigint;
+    strike: number;
+  },
+  now = Date.now(),
+): Promise<PredictMarketDetail | null> {
+  const { id, underlying, expiryMs, strike } = descriptor;
+  if (!Number.isFinite(strike) || strike <= 0) return null;
+  const market = await client.read.market({ underlying, expiryMs });
+  if (!market || market.id !== id || market.expiryMs !== expiryMs) return null;
+  try {
+    if (snapStrike(strike, market.admissionTickSize) !== strike) return null;
+  } catch {
+    return null;
+  }
+
+  const accepting = !market.mintPaused && Number(market.expiryMs) - now >= MIN_MARKET_LIFETIME_MS;
+  const detail: PredictMarketDetail = {
+    id: market.id,
+    underlying,
+    expiryMs: market.expiryMs,
+    tickSize: market.tickSize,
+    admissionTickSize: market.admissionTickSize,
+    referencePrice: market.referencePrice,
+    strike,
+    nav: market.nav,
+    mintPaused: market.mintPaused,
+    up: null,
+    down: null,
+    accepting,
+  };
+  if (!accepting) return detail;
+
+  try {
+    const price = await client.read.price({ underlying, expiryMs, marketId: id, strike });
+    if (
+      Number.isFinite(price.up) &&
+      price.up >= 0 &&
+      price.up <= 1 &&
+      Number.isFinite(price.down) &&
+      price.down >= 0 &&
+      price.down <= 1
+    ) {
+      return { ...detail, up: price.up, down: price.down };
+    }
+  } catch {
+    return detail;
+  }
+  return detail;
 }
 
 export function parsePredictAmount(value: string): number | null {

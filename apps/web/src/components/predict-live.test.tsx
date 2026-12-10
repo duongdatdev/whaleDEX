@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => {
@@ -75,6 +75,7 @@ const mocks = vi.hoisted(() => {
     predictClient,
     board,
     boards: [board],
+    detailLoader: vi.fn(),
     plan,
     suiClient,
     dAppKit,
@@ -89,6 +90,7 @@ vi.mock('@mysten/dapp-kit-react', () => ({
 vi.mock('../lib/dapp-kit', () => ({ dAppKit: mocks.dAppKit }));
 vi.mock('../lib/predict-live', () => ({
   createPredictClient: () => mocks.predictClient,
+  loadPredictMarketDetail: (...args: unknown[]) => mocks.detailLoader(...args),
   loadPredictBoards: () => Promise.resolve(mocks.boards),
   MIN_MARKET_LIFETIME_MS: 30_000,
   parsePredictAmount: (value: string) => {
@@ -105,13 +107,13 @@ beforeAll(() => {
     showModal: {
       configurable: true,
       value(this: HTMLDialogElement) {
-        this.open = true;
+        this.setAttribute('open', '');
       },
     },
     close: {
       configurable: true,
       value(this: HTMLDialogElement) {
-        this.open = false;
+        this.removeAttribute('open');
         this.dispatchEvent(new Event('close'));
       },
     },
@@ -128,6 +130,24 @@ beforeEach(() => {
   mocks.account = { address: '0xwallet', chains: ['sui:testnet'] };
   mocks.network = 'testnet';
   mocks.boards = [mocks.board];
+  mocks.detailLoader
+    .mockReset()
+    .mockImplementation(
+      async (
+        _client: unknown,
+        detail: { id: string; underlying: 'BTC' | 'ETH'; expiryMs: bigint; strike: number },
+      ) => ({
+        ...mocks.board,
+        id: detail.id,
+        underlying: detail.underlying,
+        expiryMs: detail.expiryMs,
+        strike: detail.strike,
+        referencePrice: 52_500,
+        up: 0.61,
+        down: 0.39,
+        accepting: true,
+      }),
+    );
   mocks.predictClient.read.balance.mockReset().mockResolvedValue(20);
   mocks.predictClient.read.positions.mockReset().mockResolvedValue([]);
   mocks.predictClient.read.planMint.mockReset().mockResolvedValue(mocks.plan);
@@ -280,6 +300,69 @@ describe('PredictLive', () => {
     );
     fireEvent.click(within(ticket).getByRole('button', { name: 'Đóng' }));
     expect(screen.queryByRole('dialog', { name: 'Phiếu dự đoán' })).not.toBeInTheDocument();
+  });
+
+  it('keeps a deep-linked strike fixed when the refreshed board has moved', async () => {
+    mocks.boards = [{ ...mocks.board, referencePrice: 52_500, strike: 52_500 }];
+    const detail = {
+      marketId: mocks.board.id,
+      underlying: 'BTC' as const,
+      expiryMs: mocks.board.expiryMs,
+      strike: 50_000,
+      backHref: '/outcomes?view=crypto&asset=BTC',
+    };
+    render(<PredictLive detail={detail} />);
+
+    expect(await screen.findByRole('heading', { name: 'BTC trên 50.000,00 USD?' })).toBeTruthy();
+    expect(screen.getByText('52.500,00 USD')).toBeInTheDocument();
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, 'showModal');
+    fireEvent.click(screen.getByRole('button', { name: /Mua Không/ }));
+    await waitFor(() => expect(showModal).toHaveBeenCalled());
+    const ticket = await screen.findByRole('dialog', { name: 'Phiếu dự đoán' });
+    expect(within(ticket).getByRole('button', { name: 'Không 39.00¢' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    fireEvent.change(within(ticket).getByLabelText('Số lượng hợp đồng'), {
+      target: { value: '10' },
+    });
+    fireEvent.click(within(ticket).getByRole('button', { name: 'Xem lại lệnh' }));
+    await screen.findByRole('heading', { name: 'Xem lại lệnh Không' });
+
+    expect(mocks.detailLoader).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ strike: 50_000 }),
+    );
+    expect(mocks.predictClient.read.planMint).toHaveBeenCalledWith(
+      '0xwallet',
+      expect.objectContaining({ marketId: mocks.board.id, strike: 50_000, side: 'down' }),
+      { quantity: 10, slippageCents: 5 },
+    );
+  });
+
+  it('disables trading when the fixed strike has no valid price', async () => {
+    mocks.detailLoader.mockImplementation(async () => ({
+      ...mocks.board,
+      up: null,
+      down: null,
+      accepting: true,
+    }));
+    render(
+      <PredictLive
+        detail={{
+          marketId: mocks.board.id,
+          underlying: 'BTC',
+          expiryMs: mocks.board.expiryMs,
+          strike: 50_000,
+          backHref: '/outcomes?view=overview',
+        }}
+      />,
+    );
+
+    expect(await screen.findByText('Không có báo giá hợp lệ cho mốc giá đã chọn.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Mua Có/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Mua Không/ })).toBeDisabled();
+    expect(mocks.predictClient.read.planMint).not.toHaveBeenCalled();
   });
 
   it('creates an account and deposits wallet DUSDC in one signed transaction', async () => {
