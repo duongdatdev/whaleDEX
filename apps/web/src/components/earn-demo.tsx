@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   actions,
   available,
@@ -15,6 +15,7 @@ import {
   type EarnAction,
 } from '../lib/earn-demo';
 import styles from './earn-demo.module.css';
+import { accountDemoRequest } from '../lib/account-demo-client';
 
 function MarketRow({
   asset,
@@ -50,6 +51,14 @@ function MarketRow({
 
 type Entry = { action: EarnAction; asset: Asset; amount: number; time: string };
 export function EarnDemo({ description }: { description: string }) {
+  const [loaded, setLoaded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const pending = useRef<{ fingerprint: string; id: string } | null>(null);
+  const [markets, setMarkets] = useState<
+    Array<{ asset: Asset; supplyApy: number; borrowApy?: number }>
+  >([]);
   const [position, setPosition] = useState(initialPosition);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [tab, setTab] = useState('Cung cấp và vay');
@@ -58,6 +67,27 @@ export function EarnDemo({ description }: { description: string }) {
   const [quantity, setQuantity] = useState('');
   const [notice, setNotice] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      accountDemoRequest('earn/markets').then((r) => r.json()),
+      accountDemoRequest('earn/positions').then((r) => r.json()),
+    ])
+      .then(([catalog, data]) => {
+        if (active) {
+          setMarkets(catalog.markets);
+          setPosition(data.position);
+          setEntries(data.entries);
+          setLoaded(true);
+        }
+      })
+      .catch(() => {
+        if (active) setError('Không tải được Earn demo.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [retry]);
   const limit = available(position, action, asset);
   const amount = /^\d+(?:[.,]\d{1,2})?$/.test(quantity)
     ? Math.round(Number(quantity.replace(',', '.')) * 100)
@@ -82,7 +112,7 @@ export function EarnDemo({ description }: { description: string }) {
   }
   const supplyFields = (coin: Asset): [string, string][] => [
     ['LTV', coin === 'SUI' ? display(loanToValue * 100) + '%' : '—'],
-    ['APY', coin === 'SUI' ? '0%' : '3,2%'],
+    ['APY', display(markets.find((m) => m.asset === coin)?.supplyApy ?? 0) + '%'],
     ['Giá mẫu', coin === 'SUI' ? display(suiPrice) : '1'],
     [
       'Giá thanh lý',
@@ -94,7 +124,7 @@ export function EarnDemo({ description }: { description: string }) {
     ['Tổng cung cấp', tokens(position.supplied[coin] + (coin === 'SUI' ? 7000000 : 12000000))],
   ];
   const borrowFields: [string, string][] = [
-    ['APY', '5%'],
+    ['APY', display(markets.find((m) => m.asset === 'DBUSDC')?.borrowApy ?? 0) + '%'],
     ['Giá mẫu', '1'],
     ['Bạn đã vay', tokens(position.debt)],
     ['Tổng đã vay', tokens(4200000 + position.debt)],
@@ -112,8 +142,16 @@ export function EarnDemo({ description }: { description: string }) {
       </thead>
     );
   }
+  if (!loaded)
+    return (
+      <p role={error ? 'alert' : 'status'}>
+        {error || 'Đang tải Earn demo…'}
+        {error && <button onClick={() => setRetry((n) => n + 1)}>Thử lại</button>}
+      </p>
+    );
   return (
     <div className={styles.earn}>
+      {error && <p role="alert">{error}</p>}
       <header className={styles.heading}>
         <div>
           <h1>Earn</h1>
@@ -217,7 +255,9 @@ export function EarnDemo({ description }: { description: string }) {
                 <tbody>
                   {entries.map((e, i) => (
                     <tr key={entries.length - i}>
-                      <td>{e.time}</td>
+                      <td>
+                        {new Date(e.time).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
+                      </td>
                       <td>{e.action}</td>
                       <td>
                         {tokens(e.amount)} {e.asset}
@@ -235,16 +275,36 @@ export function EarnDemo({ description }: { description: string }) {
       <p role="status">{notice}</p>
       <dialog ref={dialog} className={styles.dialog} aria-labelledby="earn-action-title">
         <form
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
-            if (!valid) return;
-            setPosition(projected);
-            setEntries((prev) => [
-              { action, asset, amount, time: new Date().toLocaleTimeString('vi-VN') },
-              ...prev,
-            ]);
-            setNotice(`Đã mô phỏng: ${action} ${tokens(amount)} ${asset}.`);
-            dialog.current?.close();
+            if (!valid || busy) return;
+            setBusy(true);
+            setError('');
+            const operation = (
+              { 'Cung cấp': 'supply', Rút: 'withdraw', Vay: 'borrow', 'Trả nợ': 'repay' } as const
+            )[action];
+            const body = { action: operation, asset, amount };
+            const fingerprint = JSON.stringify(body);
+            if (pending.current?.fingerprint !== fingerprint)
+              pending.current = { fingerprint, id: crypto.randomUUID() };
+            try {
+              await accountDemoRequest('earn/operations', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...body, requestId: pending.current.id }),
+              });
+              const response = await accountDemoRequest('earn/positions');
+              const data = await response.json();
+              setPosition(data.position);
+              setEntries(data.entries);
+              pending.current = null;
+              setNotice('Đã mô phỏng: ' + action + ' ' + tokens(amount) + ' ' + asset + '.');
+              dialog.current?.close();
+            } catch {
+              setError('Chưa xác nhận được Earn demo. Thử lại cùng yêu cầu.');
+            } finally {
+              setBusy(false);
+            }
           }}
         >
           <header>
@@ -291,7 +351,7 @@ export function EarnDemo({ description }: { description: string }) {
           <p>
             Hệ số an toàn sau thao tác: <strong>{health(projected)}</strong>
           </p>
-          <button className={styles.confirm} disabled={!valid}>
+          <button className={styles.confirm} disabled={!valid || busy}>
             Xác nhận mô phỏng
           </button>
         </form>

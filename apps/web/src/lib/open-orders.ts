@@ -1,3 +1,5 @@
+import { accountOrdersSchema } from '@whaledex/shared';
+import { readAccountApi } from './account-read-client';
 import { deepbook } from '@mysten/deepbook-v3';
 import type { SuiGrpcClient } from '@mysten/sui/grpc';
 import { Transaction } from '@mysten/sui/transactions';
@@ -57,6 +59,27 @@ export async function readOpenOrders(
   managerIdInput: string,
 ): Promise<OpenOrderSnapshot[]> {
   const owner = normalizeOwner(ownerInput);
+  if (client.network !== 'testnet') throw new Error('Testnet required');
+  try {
+    const manager = normalizeSuiAddress(managerIdInput);
+    const data = await readAccountApi(
+      owner + '/managers/' + manager + '/orders',
+      accountOrdersSchema,
+    );
+    if (data.orders.some((order) => order.managerId !== manager))
+      throw new Error('Manager mismatch');
+    return data.orders.map((order) => ({
+      ...order,
+      clientOrderId: BigInt(order.clientOrderId),
+      price: BigInt(order.price),
+      quantity: BigInt(order.quantity),
+      filledQuantity: BigInt(order.filledQuantity),
+      remainingQuantity: BigInt(order.remainingQuantity),
+      expiration: BigInt(order.expiration),
+    }));
+  } catch {
+    /* Read-only RPC fallback when the API is unavailable. */
+  }
   const [, manager] = await Promise.all([
     verifyMarket(client),
     verifyBalanceManager(client, owner, managerIdInput),

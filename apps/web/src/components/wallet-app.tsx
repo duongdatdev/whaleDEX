@@ -4,11 +4,21 @@ import { DAppKitProvider } from '@mysten/dapp-kit-react';
 import { dAppKit } from '../lib/dapp-kit';
 import { env } from '../env';
 import { WalletPanel } from './wallet-panel';
+import { ConnectedPortfolio } from './connected-portfolio';
 import { TradeDesk } from './trade-desk';
 import { useState } from 'react';
 import type { WalletAppView } from './wallet-loader';
+import type { MarketId } from '../lib/deepbook';
 
-export default function WalletApp({ view }: { view: WalletAppView }) {
+export default function WalletApp({
+  view,
+  marketId,
+  onMarketChange,
+}: {
+  view: WalletAppView;
+  marketId?: MarketId;
+  onMarketChange?: (marketId: MarketId) => void;
+}) {
   const [balanceVersion, setBalanceVersion] = useState(0);
   if (env.NEXT_PUBLIC_DEFAULT_SUI_NETWORK !== 'testnet') {
     return (
@@ -20,10 +30,13 @@ export default function WalletApp({ view }: { view: WalletAppView }) {
   return (
     <DAppKitProvider dAppKit={dAppKit}>
       {view !== 'terminal' && <WalletPanel balanceRefreshVersion={balanceVersion} />}
+      {view === 'funding' && <ConnectedPortfolio />}
       {view !== 'assets' && (
         <TradeDesk
           view={view}
           balanceVersion={balanceVersion}
+          marketId={marketId}
+          onMarketChange={onMarketChange}
           onConfirmed={() => setBalanceVersion((value) => value + 1)}
         />
       )}

@@ -14,8 +14,8 @@
   },
   "dependencies": {
     "@mysten/dapp-kit-react": "2.1.38",
-    "@mysten/deepbook-v3": "2.6.4",
-    "@mysten/sui": "2.34.0",
+    "@mysten/deepbook-v3": "2.13.0",
+    "@mysten/sui": "2.39.1",
     "@whaledex/shared": "workspace:*",
     "next": "16.3.4",
     "react": "19.2.8",

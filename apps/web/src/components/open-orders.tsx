@@ -3,8 +3,14 @@
 import { useCurrentClient, useDAppKit } from '@mysten/dapp-kit-react';
 import { useEffect, useRef, useState } from 'react';
 import { formatUnits } from '../lib/amounts';
-import { GAS_BUDGET } from '../lib/deepbook';
-import { prepareCancelOrder, PRICE_DECIMALS, readOpenOrders } from '../lib/deepbook-orders';
+import { GAS_BUDGET, getMarket, type MarketId } from '../lib/deepbook';
+import {
+  prepareBulkCancelOrders,
+  prepareCancelOrder,
+  priceDecimals,
+  readOpenOrders,
+  type OpenOrder,
+} from '../lib/deepbook-orders';
 import type { TradingTransaction } from './use-trading-transaction';
 
 export function OpenOrders({
@@ -14,6 +20,8 @@ export function OpenOrders({
   now,
   tracker,
   disabled = false,
+  marketId = 'SUI_DBUSDC',
+  onReplace,
 }: {
   owner: string;
   manager: string;
@@ -21,29 +29,42 @@ export function OpenOrders({
   now: number;
   tracker: TradingTransaction;
   disabled?: boolean;
+  marketId?: MarketId;
+  onReplace?: (order: OpenOrder) => void;
 }) {
   const client = useCurrentClient();
   const kit = useDAppKit();
+  const market = getMarket(marketId);
   const [snapshot, setSnapshot] = useState<Awaited<ReturnType<typeof readOpenOrders>>>();
   const [error, setError] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
   const [review, setReview] = useState<Awaited<ReturnType<typeof prepareCancelOrder>>>();
+  const [bulkReview, setBulkReview] =
+    useState<Awaited<ReturnType<typeof prepareBulkCancelOrders>>>();
+  const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [message, setMessage] = useState('');
   const [preparing, setPreparing] = useState(false);
   const request = useRef(0);
   const lock = useRef(false);
   const busy = disabled || preparing || tracker.busy || tracker.unresolved;
+  const snapshotFresh = Boolean(snapshot && now - snapshot.updatedAt < 30_000 && !error);
   useEffect(() => {
     let active = true;
     (async () => {
       setLoading(true);
       setReview(undefined);
+      setBulkReview(undefined);
       try {
-        const data = await readOpenOrders(client, owner, manager);
+        const data = await readOpenOrders(client, owner, manager, marketId);
         if (active) {
           setSnapshot(data);
           setError(false);
+          setSelectedOrderIds((ids) =>
+            ids.filter((id) =>
+              data.orders.some((order) => order.id === id && order.remaining > 0n),
+            ),
+          );
         }
       } catch {
         if (active) setError(true);
@@ -54,7 +75,7 @@ export function OpenOrders({
     return () => {
       active = false;
     };
-  }, [client, owner, manager, version, refresh]);
+  }, [client, owner, manager, marketId, version, refresh]);
   useEffect(() => {
     const generation = request;
     let previous = kit.stores.$connection.get().account;
@@ -74,10 +95,11 @@ export function OpenOrders({
     lock.current = true;
     setPreparing(true);
     setReview(undefined);
+    setBulkReview(undefined);
     setMessage('');
     const id = ++request.current;
     try {
-      const prepared = await prepareCancelOrder(client, owner, manager, orderId);
+      const prepared = await prepareCancelOrder(client, owner, manager, orderId, marketId);
       if (id === request.current && kit.stores.$connection.get().account?.address === owner)
         setReview(prepared);
     } catch (error) {
@@ -87,6 +109,32 @@ export function OpenOrders({
             ? error.message
             : 'Không thể chuẩn bị hủy lệnh. Làm mới và thử lại.',
         );
+    } finally {
+      lock.current = false;
+      setPreparing(false);
+    }
+  }
+  async function previewBulkCancel() {
+    if (lock.current || busy || !selectedOrderIds.length) return;
+    lock.current = true;
+    setPreparing(true);
+    setReview(undefined);
+    setBulkReview(undefined);
+    setMessage('');
+    const id = ++request.current;
+    try {
+      const prepared = await prepareBulkCancelOrders(
+        client,
+        owner,
+        manager,
+        selectedOrderIds,
+        marketId,
+      );
+      if (id === request.current && kit.stores.$connection.get().account?.address === owner)
+        setBulkReview(prepared);
+    } catch (error) {
+      if (id === request.current)
+        setMessage(error instanceof Error ? error.message : 'Không thể mô phỏng hủy nhiều lệnh.');
     } finally {
       lock.current = false;
       setPreparing(false);
@@ -104,10 +152,25 @@ export function OpenOrders({
       setReview(undefined);
     }
   }
+  async function signBulkCancel() {
+    if (!bulkReview || lock.current || busy) return;
+    lock.current = true;
+    try {
+      await tracker.execute(bulkReview);
+      setSelectedOrderIds([]);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Không thể yêu cầu ví ký hủy lệnh.');
+    } finally {
+      lock.current = false;
+      setBulkReview(undefined);
+    }
+  }
   return (
     <div className="limit-ticket" aria-labelledby="open-orders-heading">
       <div className="row">
-        <h3 id="open-orders-heading">Lệnh mở · SUI / DBUSDC</h3>
+        <h3 id="open-orders-heading">
+          Lệnh mở · {market.base.symbol} / {market.quote.symbol}
+        </h3>
         <button
           disabled={loading || preparing || tracker.busy}
           onClick={() => {
@@ -139,15 +202,44 @@ export function OpenOrders({
               </p>
             ) : (
               <div className="table-scroll" role="region" aria-label="Lệnh mở" tabIndex={0}>
+                <div className="row open-orders-bulk-actions">
+                  <button
+                    type="button"
+                    disabled={!snapshotFresh || busy}
+                    onClick={() => {
+                      const open = snapshot.orders.filter((order) => order.remaining > 0n);
+                      setBulkReview(undefined);
+                      setSelectedOrderIds(
+                        selectedOrderIds.length === open.length
+                          ? []
+                          : open.map((order) => order.id),
+                      );
+                    }}
+                  >
+                    {snapshot.orders.some((order) => order.remaining > 0n) &&
+                    selectedOrderIds.length ===
+                      snapshot.orders.filter((order) => order.remaining > 0n).length
+                      ? 'Bỏ chọn tất cả'
+                      : 'Chọn tất cả lệnh đang mở'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!snapshotFresh || busy || !selectedOrderIds.length}
+                    onClick={previewBulkCancel}
+                  >
+                    Xem lại hủy {selectedOrderIds.length} lệnh
+                  </button>
+                </div>
                 <table className="orders-table">
                   <caption>Lệnh chờ và phần đã khớp</caption>
                   <thead>
                     <tr>
                       <th scope="col">Lệnh / Chiều</th>
-                      <th scope="col">Giá DBUSDC</th>
-                      <th scope="col">Số lượng SUI</th>
-                      <th scope="col">Đã khớp SUI</th>
-                      <th scope="col">Còn lại SUI</th>
+                      <th scope="col">Chọn</th>
+                      <th scope="col">Giá {market.quote.symbol}</th>
+                      <th scope="col">Số lượng {market.base.symbol}</th>
+                      <th scope="col">Đã khớp {market.base.symbol}</th>
+                      <th scope="col">Còn lại {market.base.symbol}</th>
                       <th scope="col">Trạng thái</th>
                       <th scope="col">Thao tác</th>
                     </tr>
@@ -176,10 +268,26 @@ export function OpenOrders({
                             </a>
                           </details>
                         </th>
-                        <td>{formatUnits(order.price, PRICE_DECIMALS)}</td>
-                        <td>{formatUnits(order.quantity, 9)}</td>
-                        <td>{formatUnits(order.filled, 9)}</td>
-                        <td>{formatUnits(order.remaining, 9)}</td>
+                        <td>
+                          <input
+                            type="checkbox"
+                            aria-label={`Chọn lệnh ${order.id} để hủy`}
+                            checked={selectedOrderIds.includes(order.id)}
+                            disabled={!snapshotFresh || busy || order.remaining === 0n}
+                            onChange={(event) => {
+                              setBulkReview(undefined);
+                              setSelectedOrderIds((ids) =>
+                                event.target.checked
+                                  ? [...new Set([...ids, order.id])]
+                                  : ids.filter((id) => id !== order.id),
+                              );
+                            }}
+                          />
+                        </td>
+                        <td>{formatUnits(order.price, priceDecimals(marketId))}</td>
+                        <td>{formatUnits(order.quantity, market.base.decimals)}</td>
+                        <td>{formatUnits(order.filled, market.base.decimals)}</td>
+                        <td>{formatUnits(order.remaining, market.base.decimals)}</td>
                         <td>
                           {now >= order.expiration
                             ? 'Hết hạn'
@@ -188,13 +296,25 @@ export function OpenOrders({
                               : 'Đang chờ'}
                         </td>
                         <td>
-                          <button
-                            disabled={busy}
-                            aria-label={`Xem lại hủy lệnh ${order.id}`}
-                            onClick={() => preview(order.id)}
-                          >
-                            Hủy lệnh
-                          </button>
+                          <div className="row open-order-actions">
+                            {onReplace && order.remaining > 0n && (
+                              <button
+                                type="button"
+                                disabled={busy || !snapshotFresh}
+                                onClick={() => onReplace(order)}
+                              >
+                                Sửa / thay thế
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={busy || !snapshotFresh || order.remaining === 0n}
+                              aria-label={`Xem lại hủy lệnh ${order.id}`}
+                              onClick={() => preview(order.id)}
+                            >
+                              Hủy lệnh
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -217,9 +337,10 @@ export function OpenOrders({
             Ví sở hữu: {owner}
           </p>
           <p>
-            Giá: {formatUnits(review.order.price, PRICE_DECIMALS)} DBUSDC/SUI · Còn lại:{' '}
-            {formatUnits(review.order.remaining, 9)} SUI · Đã khớp:{' '}
-            {formatUnits(review.order.filled, 9)} SUI.
+            Giá: {formatUnits(review.order.price, priceDecimals(marketId))} {market.quote.symbol}/
+            {market.base.symbol} · Còn lại:{' '}
+            {formatUnits(review.order.remaining, market.base.decimals)} {market.base.symbol} · Đã
+            khớp: {formatUnits(review.order.filled, market.base.decimals)} {market.base.symbol}.
           </p>
           <p>
             Chỉ hủy phần chưa khớp. Tiền đã quyết toán được thu về BalanceManager; không tự rút về
@@ -240,6 +361,44 @@ export function OpenOrders({
             </button>
             <button disabled={preparing || tracker.busy} onClick={() => setReview(undefined)}>
               Giữ lệnh mở
+            </button>
+          </div>
+        </div>
+      )}
+      {bulkReview && (
+        <div className="review" aria-label="Xem lại hủy nhiều lệnh">
+          <h3>Hủy {bulkReview.orders.length} lệnh · Sui Testnet</h3>
+          <p>
+            Lệnh được hủy trong một giao dịch nguyên tử. Nếu mô phỏng thất bại, không lệnh nào bị
+            hủy.
+          </p>
+          <ul>
+            {bulkReview.orders.map((order) => (
+              <li key={order.id}>
+                {order.side === 'buy' ? 'Mua' : 'Bán'} {market.base.symbol} #{order.id} · còn{' '}
+                {formatUnits(order.remaining, market.base.decimals)} {market.base.symbol}
+              </li>
+            ))}
+          </ul>
+          <p>
+            Gas mô phỏng: {formatUnits(bulkReview.gasEstimate, 9)} SUI · Giới hạn gas:{' '}
+            {formatUnits(GAS_BUDGET, 9)} SUI.
+          </p>
+          <p>
+            {now >= bulkReview.expiresAt
+              ? 'Bản xem lại hết hạn. Mô phỏng lại trước khi ký.'
+              : 'Kiểm tra danh sách trước khi mở ví ký.'}
+          </p>
+          <div className="row">
+            <button disabled={busy || now >= bulkReview.expiresAt} onClick={signBulkCancel}>
+              Ký hủy {bulkReview.orders.length} lệnh
+            </button>
+            <button
+              type="button"
+              disabled={preparing || tracker.busy}
+              onClick={() => setBulkReview(undefined)}
+            >
+              Quay lại
             </button>
           </div>
         </div>

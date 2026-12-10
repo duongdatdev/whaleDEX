@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { bcs } from '@mysten/sui/bcs';
+import { Transaction } from '@mysten/sui/transactions';
 import {
   assertFresh,
   assertTestnet,
   buildSwap,
   estimatePriceImpact,
   MARKET,
+  MARKETS,
   minimumOutput,
   quoteSwap,
   prepareSwap,
@@ -17,6 +19,7 @@ import {
 
 const owner = `0x${'1'.repeat(64)}`;
 const quote: SwapQuote = {
+  marketId: 'SUI_DBUSDC',
   owner,
   side: 'sell',
   amount: 9007199254740993n,
@@ -31,6 +34,7 @@ describe('DeepBook transaction constraints', () => {
     expect(() => assertTestnet({ network: 'mainnet' })).toThrow();
     expect(() => assertFresh(quote, owner, 30000)).toThrow();
     expect(() => assertFresh(quote, '0x2', 0)).toThrow();
+    expect(() => assertFresh(quote, owner, 0, 'DEEP_SUI')).toThrow();
     expect(() => assertFresh(quote, owner, 29999)).not.toThrow();
   });
   it('rounds minimum received down using integer arithmetic', () => {
@@ -61,9 +65,20 @@ describe('DeepBook transaction constraints', () => {
       expect(data.commands.at(-1)?.TransferObjects).toBeDefined();
     },
   );
+
+  it('keeps the SDK zero-DEEP coin intent when a SUI pair has no fee', () => {
+    const client = new SuiGrpcClient({ network: 'testnet', baseUrl: 'https://example.com' });
+    const data = buildSwap(client, { ...quote, side: 'buy', deepFee: 0n }).getData();
+    const serialized = JSON.stringify(data, (_key, value) =>
+      typeof value === 'bigint' ? value.toString() : value,
+    );
+
+    expect(serialized).toContain('"balance":"0"');
+    expect(serialized).toContain('swap_exact_quote_for_base');
+  });
 });
 
-function fixture() {
+function fixture(market: (typeof MARKETS)[keyof typeof MARKETS] = MARKET) {
   const client = new SuiGrpcClient({ network: 'testnet', baseUrl: 'https://example.com' });
   vi.spyOn(client.ledgerService, 'getServiceInfo').mockReturnValue(
     Promise.resolve({
@@ -75,7 +90,7 @@ function fixture() {
   const registryResult = {
     $kind: 'Transaction',
     Transaction: {},
-    commandResults: [{ returnValues: [{ bcs: bcs.Address.serialize(MARKET.pool).toBytes() }] }],
+    commandResults: [{ returnValues: [{ bcs: bcs.Address.serialize(market.pool).toBytes() }] }],
   };
   simulate.mockResolvedValue(registryResult as never);
   return { client, simulate, registryResult };
@@ -96,6 +111,94 @@ it('decodes quote integers directly from BCS without losing precision', async ()
   expect(result.output).toBe(9007199254740993n);
   expect(result.deepFee).toBe(123n);
   expect(result.minimum).toBe(8962163258467288n);
+});
+
+it('registers all seven SDK Testnet pools and keeps SUI_DBUSDC as the default', () => {
+  expect(Object.keys(MARKETS)).toEqual([
+    'SUI_DBUSDC',
+    'DEEP_SUI',
+    'DEEP_DBUSDC',
+    'DBUSDT_DBUSDC',
+    'WAL_SUI',
+    'WAL_DBUSDC',
+    'DBTC_DBUSDC',
+  ]);
+  expect(MARKET.key).toBe('SUI_DBUSDC');
+  for (const market of Object.values(MARKETS)) {
+    expect(market.pool).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(market.fee.symbol).toBe('DEEP');
+  }
+  expect(MARKETS.DBTC_DBUSDC.base.decimals).toBe(8);
+  expect(MARKETS.WAL_SUI.base.decimals).toBe(9);
+});
+
+it('quotes the selected market using its own asset decimals and pool', async () => {
+  const { client, simulate, registryResult } = fixture(MARKETS.DEEP_DBUSDC);
+  const u64 = (value: bigint) => ({ bcs: bcs.U64.serialize(value).toBytes() });
+  simulate.mockResolvedValueOnce(registryResult as never).mockResolvedValueOnce({
+    $kind: 'Transaction',
+    Transaction: {},
+    commandResults: [
+      { returnValues: [u64(0n), u64(1_000_000n), u64(2n)] },
+      { returnValues: [u64(1n), u64(1n), u64(1n)] },
+    ],
+  } as never);
+
+  const result = await quoteSwap(client, owner, 'sell', '1.25', 50, 'DEEP_DBUSDC');
+  expect(result.marketId).toBe('DEEP_DBUSDC');
+  expect(result.amount).toBe(1_250_000n);
+  expect(result.output).toBe(1_000_000n);
+  expect(simulate).toHaveBeenCalledTimes(2);
+});
+
+it('rejects a quote with no opposing liquidity', async () => {
+  const { client, simulate, registryResult } = fixture();
+  const u64 = (value: bigint) => ({ bcs: bcs.U64.serialize(value).toBytes() });
+  simulate.mockResolvedValueOnce(registryResult as never).mockResolvedValueOnce({
+    $kind: 'Transaction',
+    Transaction: {},
+    commandResults: [
+      { returnValues: [u64(1_000_000n), u64(0n), u64(0n)] },
+      { returnValues: [u64(1n), u64(1n), u64(1n)] },
+    ],
+  } as never);
+
+  await expect(quoteSwap(client, owner, 'sell', '1', 50)).rejects.toThrow(
+    'Pool chưa có thanh khoản phù hợp ở phía đối ứng.',
+  );
+});
+
+it('classifies a failed DBTC buy simulation as missing liquidity only when asks are empty', async () => {
+  const { client, simulate, registryResult } = fixture(MARKETS.DBTC_DBUSDC);
+  const u64s = (values: bigint[]) => ({ bcs: bcs.vector(bcs.U64).serialize(values).toBytes() });
+  simulate
+    .mockResolvedValueOnce(registryResult as never)
+    .mockResolvedValueOnce({ $kind: 'FailedTransaction', FailedTransaction: {} } as never)
+    .mockResolvedValueOnce({
+      $kind: 'Transaction',
+      Transaction: {},
+      commandResults: [
+        {
+          returnValues: [u64s([1_000_000_000n]), u64s([1_000_000_000n]), u64s([]), u64s([])],
+        },
+      ],
+    } as never);
+
+  await expect(quoteSwap(client, owner, 'buy', '0.01', 50, 'DBTC_DBUSDC')).rejects.toThrow(
+    'Pool chưa có thanh khoản phù hợp ở phía đối ứng.',
+  );
+});
+
+it('keeps the generic quote error when both simulation and the bounded book read fail', async () => {
+  const { client, simulate, registryResult } = fixture(MARKETS.DBTC_DBUSDC);
+  simulate
+    .mockResolvedValueOnce(registryResult as never)
+    .mockResolvedValueOnce({ $kind: 'FailedTransaction', FailedTransaction: {} } as never)
+    .mockResolvedValueOnce({ $kind: 'FailedTransaction', FailedTransaction: {} } as never);
+
+  await expect(quoteSwap(client, owner, 'buy', '0.01', 50, 'DBTC_DBUSDC')).rejects.toThrow(
+    'Không thể lấy quote DeepBook.',
+  );
 });
 
 it.each([900_000_000n, 1_050_000_000n])(
@@ -251,6 +354,62 @@ it.each(['gas', 'fee', 'input'] as const)(
   },
 );
 
+it('requires enough DEEP for a DEEP input and its swap fee together', async () => {
+  const { client } = fixture(MARKETS.DEEP_DBUSDC);
+  vi.spyOn(client.core, 'getBalance').mockImplementation(async ({ coinType }) => ({
+    balance: {
+      coinType: coinType ?? MARKET.base.type,
+      coinBalance: '0',
+      addressBalance: '0',
+      balance: coinType === MARKET.base.type ? '1000000000' : '1000000',
+    },
+  }));
+
+  await expect(
+    prepareSwap(client, {
+      ...quote,
+      marketId: 'DEEP_DBUSDC',
+      side: 'sell',
+      amount: 1_000_000n,
+      deepFee: 100_000n,
+      expiresAt: Date.now() + 30_000,
+    }),
+  ).rejects.toThrow('Thiếu token đầu vào');
+});
+
+it('prepares a non-default market after successful on-chain simulation', async () => {
+  const { client, simulate, registryResult } = fixture(MARKETS.DEEP_SUI);
+  vi.spyOn(client.core, 'getBalance').mockResolvedValue({
+    balance: { coinType: '', coinBalance: '', addressBalance: '', balance: '1000000000' },
+  } as never);
+  simulate.mockResolvedValueOnce(registryResult as never).mockResolvedValueOnce({
+    $kind: 'Transaction',
+    Transaction: {
+      effects: {
+        gasUsed: {
+          computationCost: '10',
+          storageCost: '5',
+          storageRebate: '2',
+        },
+      },
+    },
+  } as never);
+  vi.spyOn(Transaction.prototype, 'build').mockResolvedValue(new Uint8Array([1]));
+  vi.spyOn(Transaction, 'from').mockReturnValue({ getDigest: async () => 'prepared' } as never);
+
+  const prepared = await prepareSwap(client, {
+    ...quote,
+    marketId: 'DEEP_SUI',
+    side: 'sell',
+    amount: 1_000_000n,
+    deepFee: 0n,
+    expiresAt: Date.now() + 30_000,
+  });
+
+  expect(prepared.digest).toBe('prepared');
+  expect(prepared.gasEstimate).toBe(13n);
+});
+
 it('reserves gas from the same SUI balance for a sell-side swap', async () => {
   const { client } = fixture();
   vi.spyOn(client.core, 'getBalance').mockImplementation(async ({ coinType }) => ({
@@ -266,6 +425,29 @@ it('reserves gas from the same SUI balance for a sell-side swap', async () => {
     prepareSwap(client, {
       ...quote,
       side: 'sell',
+      amount: 1_000_000_000n,
+      inputRemainder: 0n,
+      expiresAt: Date.now() + 30_000,
+    }),
+  ).rejects.toThrow('Thiếu token đầu vào hoặc SUI dự phòng gas (0,1 SUI).');
+});
+
+it('reserves gas from the same SUI balance when SUI is the selected quote input', async () => {
+  const { client } = fixture(MARKETS.WAL_SUI);
+  vi.spyOn(client.core, 'getBalance').mockImplementation(async ({ coinType }) => ({
+    balance: {
+      coinType: coinType ?? MARKET.base.type,
+      coinBalance: '0',
+      addressBalance: '0',
+      balance: coinType === MARKET.fee.type ? '999999999' : '1050000000',
+    },
+  }));
+
+  await expect(
+    prepareSwap(client, {
+      ...quote,
+      marketId: 'WAL_SUI',
+      side: 'buy',
       amount: 1_000_000_000n,
       inputRemainder: 0n,
       expiresAt: Date.now() + 30_000,

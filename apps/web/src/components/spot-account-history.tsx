@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { spotHistoryResponseSchema } from '@whaledex/shared';
+import { getMarket, type MarketId } from '../lib/deepbook';
 import {
   historyDays,
   historyLimit,
@@ -15,14 +17,23 @@ const date = new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh',
 });
 
-function FillList({ fills }: { fills: SpotAccountHistory['fills'] }) {
+function FillList({
+  fills,
+  baseSymbol,
+  quoteSymbol,
+}: {
+  fills: SpotAccountHistory['fills'];
+  baseSymbol: string;
+  quoteSymbol: string;
+}) {
   return (
     <ul>
       {fills.map((fill) => (
         <li key={fill.id}>
           <time dateTime={new Date(fill.time).toISOString()}>{date.format(fill.time)}</time>
           {' · '}
-          {fill.side} {number.format(fill.size)} SUI × {number.format(fill.price)} DBUSDC
+          {fill.side} {number.format(fill.size)} {baseSymbol} × {number.format(fill.price)}{' '}
+          {quoteSymbol}
           {' · '}
           {fill.role === 'maker' ? 'Maker' : 'Taker'}
           {' · Phí '}
@@ -42,14 +53,19 @@ function FillList({ fills }: { fills: SpotAccountHistory['fills'] }) {
 }
 
 export function SpotAccountHistoryPanel({
+  owner,
   manager,
+  marketId = 'SUI_DBUSDC',
   version,
   view,
 }: {
+  owner: string;
   manager: string;
+  marketId?: MarketId;
   version: number;
   view: 'Lịch sử lệnh' | 'Lịch sử khớp';
 }) {
+  const market = getMarket(marketId);
   const [history, setHistory] = useState<SpotAccountHistory>();
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -59,13 +75,13 @@ export function SpotAccountHistoryPanel({
     async function load() {
       try {
         const response = await fetch(
-          `/api/spot-account-history?manager=${encodeURIComponent(manager)}`,
+          `/api/spot-account-history?manager=${encodeURIComponent(manager)}&owner=${encodeURIComponent(owner)}&market=${marketId}`,
           {
             signal: AbortSignal.any([controller.signal, AbortSignal.timeout(9000)]),
           },
         );
         if (!response.ok) throw new Error('History unavailable');
-        const data: SpotAccountHistory = await response.json();
+        const data = spotHistoryResponseSchema.parse(await response.json());
         if (controller.signal.aborted) return;
         setHistory(data);
         setError(false);
@@ -80,11 +96,14 @@ export function SpotAccountHistoryPanel({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [manager, retry, version]);
+  }, [owner, manager, marketId, retry, version]);
 
   return (
     <>
-      <p>DeepBook Testnet · SUI/DBUSDC · BalanceManager đang chọn · UTC+7</p>
+      <p>
+        DeepBook Testnet · {market.base.symbol}/{market.quote.symbol} · BalanceManager đang chọn ·
+        UTC+7
+      </p>
       <p>
         Tối đa {historyLimit} bản ghi mỗi nguồn trong {historyDays} ngày. Indexer có thể cập nhật
         trễ.
@@ -101,7 +120,11 @@ export function SpotAccountHistoryPanel({
       {history &&
         (view === 'Lịch sử khớp' ? (
           history.fills.length ? (
-            <FillList fills={history.fills} />
+            <FillList
+              fills={history.fills}
+              baseSymbol={market.base.symbol}
+              quoteSymbol={market.quote.symbol}
+            />
           ) : (
             <p>Chưa có lượt khớp trong phạm vi dữ liệu.</p>
           )
@@ -121,27 +144,37 @@ export function SpotAccountHistoryPanel({
                   {spotOrderStatus(order)}
                   {' · '}
                   {number.format(order.filled_quantity)}/{number.format(order.original_quantity)}{' '}
-                  SUI
+                  {market.base.symbol}
                 </summary>
                 <p className="address">Mã lệnh: {order.order_id}</p>
                 <dl className="order-details">
                   <div>
                     <dt>Giá lệnh</dt>
-                    <dd>{number.format(order.price)} DBUSDC</dd>
+                    <dd>
+                      {number.format(order.price)} {market.quote.symbol}
+                    </dd>
                   </div>
                   <div>
                     <dt>{canceled ? 'Đã hủy' : 'Chưa khớp'}</dt>
-                    <dd>{number.format(order.remaining_quantity)} SUI</dd>
+                    <dd>
+                      {number.format(order.remaining_quantity)} {market.base.symbol}
+                    </dd>
                   </div>
                   {average !== undefined && (
                     <div>
                       <dt>Giá khớp trung bình</dt>
-                      <dd>{number.format(average)} DBUSDC</dd>
+                      <dd>
+                        {number.format(average)} {market.quote.symbol}
+                      </dd>
                     </div>
                   )}
                 </dl>
                 {fills.length ? (
-                  <FillList fills={fills} />
+                  <FillList
+                    fills={fills}
+                    baseSymbol={market.base.symbol}
+                    quoteSymbol={market.quote.symbol}
+                  />
                 ) : (
                   order.filled_quantity > 0 && <p>Chưa có chi tiết khớp trong phạm vi dữ liệu.</p>
                 )}

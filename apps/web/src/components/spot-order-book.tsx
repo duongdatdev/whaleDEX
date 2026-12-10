@@ -19,11 +19,15 @@ export function SpotOrderBook({
   asks,
   last,
   demo = false,
+  baseSymbol = 'SUI',
+  quoteSymbol = 'DBUSDC',
 }: {
   bids: Level[];
   asks: Level[];
   last?: ReactNode;
   demo?: boolean;
+  baseSymbol?: string;
+  quoteSymbol?: string;
 }) {
   const buys = levels(bids, 'bid');
   const sells = levels(asks, 'ask');
@@ -52,12 +56,15 @@ export function SpotOrderBook({
     );
   }
   return (
-    <table className={styles.book} aria-label={demo ? 'Sổ lệnh giả lập' : 'Sổ lệnh SUI / DBUSDC'}>
+    <table
+      className={styles.book}
+      aria-label={demo ? 'Sổ lệnh giả lập' : `Sổ lệnh ${baseSymbol} / ${quoteSymbol}`}
+    >
       <thead>
         <tr>
-          <th scope="col">Giá (DBUSDC)</th>
-          <th scope="col">SL (SUI)</th>
-          <th scope="col">Tổng (SUI)</th>
+          <th scope="col">Giá ({quoteSymbol})</th>
+          <th scope="col">SL ({baseSymbol})</th>
+          <th scope="col">Tổng ({baseSymbol})</th>
         </tr>
       </thead>
       {rows(sells.reverse(), 'ask')}
@@ -66,7 +73,7 @@ export function SpotOrderBook({
           <td colSpan={3} className={styles.mid}>
             {last}
             <span>Chênh lệch mua/bán</span>{' '}
-            {spread === undefined ? '—' : number.format(spread) + ' DBUSDC'}
+            {spread === undefined ? '—' : number.format(spread) + ` ${quoteSymbol}`}
           </td>
         </tr>
       </tbody>
