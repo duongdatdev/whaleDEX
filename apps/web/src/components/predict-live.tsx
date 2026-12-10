@@ -1190,7 +1190,10 @@ export function PredictLive({
   );
 
   return (
-    <div className={styles.page} aria-description={description}>
+    <div
+      className={`${styles.page}${!detail && view === 'discovery' ? ` ${styles.overview}` : ''}`}
+      aria-description={description}
+    >
       {loadError && (
         <div className={styles.alert} role="alert">
           <span>{loadError}</span>
@@ -1773,10 +1776,8 @@ export function PredictLive({
             >
               <div className={styles.panelHeading}>
                 <div>
-                  <h3 id="predict-positions-heading">Vị thế và lệnh của ví</h3>
-                  <p>
-                    Trạng thái đọc từ record on-chain; record đang xử lý chưa được tính là khớp.
-                  </p>
+                  <h2 id="predict-positions-heading">Vị thế và lệnh của ví</h2>
+                  <p>Chỉ tính lệnh đã khớp vào số vị thế đang mở.</p>
                 </div>
                 <span className={styles.count}>{positionRows.length} vị thế mở</span>
               </div>
@@ -1788,18 +1789,38 @@ export function PredictLive({
                     aria-pressed={positionFilter === filter}
                     onClick={() => setPositionFilter(filter)}
                   >
-                    {filter === 'open' ? 'Open' : filter === 'settling' ? 'Settling' : 'Settled'}
+                    {filter === 'open'
+                      ? 'Đang mở'
+                      : filter === 'settling'
+                        ? 'Chờ quyết toán'
+                        : 'Đã quyết toán'}
                   </button>
                 ))}
               </div>
               {visibleQueueRows.length === 0 ? (
-                <p className={styles.queueEmpty}>
-                  {positionFilter === 'open'
-                    ? 'Chưa có record đang mở hoặc chờ xử lý. Đặt lệnh Có/Không để tạo vị thế.'
-                    : positionFilter === 'settling'
-                      ? 'Không có vị thế nào đang chờ keeper quyết toán.'
-                      : 'Chưa có record quyết toán được lưu cho ví này.'}
-                </p>
+                <div className={styles.queueEmpty}>
+                  <div role="status">
+                    <strong>
+                      {positionFilter === 'open'
+                        ? 'Chưa có lệnh hoặc vị thế đang mở'
+                        : positionFilter === 'settling'
+                          ? 'Chưa có vị thế chờ quyết toán'
+                          : 'Chưa có kết quả quyết toán'}
+                    </strong>
+                    <p>
+                      {positionFilter === 'open'
+                        ? 'Lệnh Có hoặc Không sẽ xuất hiện ở đây sau khi được xếp hàng.'
+                        : positionFilter === 'settling'
+                          ? 'Vị thế đã hết hạn sẽ xuất hiện ở đây trong lúc chờ kết quả.'
+                          : 'Giá quyết toán và khoản trả đã xác minh sẽ xuất hiện ở đây.'}
+                    </p>
+                  </div>
+                  {positionFilter === 'open' && (
+                    <a href={detail || view === 'portfolio' ? '/outcomes' : '#predict-markets'}>
+                      Xem thị trường
+                    </a>
+                  )}
+                </div>
               ) : (
                 <div className={styles.queueList}>
                   {visibleQueueRows.map((row) => {
@@ -1829,7 +1850,11 @@ export function PredictLive({
                         </div>
                         <div className={styles.queueStatus}>
                           <strong>
-                            {settled ? 'Settled' : expired || row.settled ? 'Settling' : row.status}
+                            {settled
+                              ? 'Đã quyết toán'
+                              : expired || row.settled
+                                ? 'Chờ quyết toán'
+                                : row.status}
                           </strong>
                           {settled && row.settlementPrice !== null && (
                             <small>
@@ -1859,9 +1884,8 @@ export function PredictLive({
                 </div>
               )}
               <p className={styles.note}>
-                Keeper của Predict tự thanh toán sau khi thị trường hết hạn. Giá quyết toán và khoản
-                trả được tính từ dữ liệu settlement cùng orderId đã đọc trên chain; không có thao
-                tác claim giả lập.
+                Predict tự thanh toán sau khi thị trường hết hạn. Giá quyết toán và khoản trả được
+                xác minh từ dữ liệu trên chuỗi.
               </p>
             </section>
           )}

@@ -3,7 +3,8 @@
   gap: 18px;
   max-width: var(--width-content, 1200px);
   min-width: 0;
-  margin-block: 18px 42px;
+  margin-block-start: 18px;
+  scroll-margin-block-start: 170px;
 }
 
 .toolbar {
@@ -81,6 +82,19 @@
 .refresh:disabled {
   opacity: 0.55;
   cursor: wait;
+}
+
+.secondary:hover:not(:disabled),
+.views button:hover:not(:disabled),
+.activeFilter:hover,
+.odds button:hover,
+.rowChoices button:hover,
+.oddsRow:hover {
+  background: var(--color-surface-hover);
+}
+
+.marketTitle:hover > strong {
+  color: var(--color-primary);
 }
 
 .secondary:focus-visible,
@@ -242,8 +256,17 @@
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(290px, 0.9fr);
+  grid-template-areas:
+    'featured upcoming'
+    'more more';
   align-items: start;
   gap: 14px;
+}
+
+.layout:not(:has(.side)) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto;
+  grid-template-areas: 'featured';
 }
 
 .featured,
@@ -257,6 +280,7 @@
 }
 
 .featured {
+  grid-area: featured;
   padding: clamp(14px, 2.3vw, 26px);
 }
 
@@ -395,6 +419,7 @@
 }
 
 .side {
+  grid-area: upcoming;
   padding: 16px;
 }
 
@@ -471,6 +496,10 @@
 .more,
 .catalog {
   padding: clamp(14px, 2vw, 20px);
+}
+
+.more {
+  grid-area: more;
 }
 
 .catalog {
@@ -637,13 +666,46 @@
 @media (max-width: 980px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas: 'featured' 'upcoming' 'more';
+  }
+}
+
+@media (min-width: 981px) {
+  .featured,
+  .side {
+    align-self: stretch;
+  }
+
+  .featured {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .chart {
+    flex: 1 0 auto;
+  }
+
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 4px 8px;
+    padding-block: 7px;
+  }
+
+  .row > small {
+    white-space: nowrap;
+  }
+
+  .rowChoices {
+    grid-column: 1 / -1;
   }
 }
 
 @media (max-width: 600px) {
   .page {
     gap: 13px;
-    margin: 12px 0 30px;
+    margin-block-start: 12px;
   }
 
   .toolbar {
@@ -652,12 +714,15 @@
   }
 
   .headerActions {
-    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px;
   }
 
-  .headerActions button,
-  .headerActions a {
-    flex: 1;
+  .headerActions .secondary {
+    padding-inline: 9px;
+    font-size: 13px;
+    white-space: nowrap;
   }
 
   .filters {
@@ -674,6 +739,7 @@
   .search {
     flex: 1 1 160px;
     min-width: 0;
+    margin-left: 0;
   }
 
   .sortControl {
@@ -718,7 +784,9 @@
   }
 
   .rowChoices button,
-  .cardChoices button {
+  .cardChoices button,
+  .search input,
+  .sortControl select {
     min-height: 44px;
   }
 }

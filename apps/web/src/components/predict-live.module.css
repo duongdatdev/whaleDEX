@@ -5,6 +5,10 @@
   min-width: 0;
 }
 
+.overview {
+  margin-block-end: 0;
+}
+
 .portfolioHeader {
   display: grid;
   gap: 18px;
@@ -181,6 +185,7 @@
   min-width: 0;
   padding: clamp(12px, 1.8vw, 20px);
   border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
   background: var(--color-surface);
 }
 
@@ -188,9 +193,6 @@
   display: flex;
   gap: 4px;
   margin: 12px 0;
-  padding: 4px;
-  border: 1px solid var(--color-border);
-  background: var(--color-background);
 }
 
 .filterTabs button,
@@ -214,6 +216,11 @@
   border-color: var(--color-primary);
   background: var(--color-surface-raised);
   color: var(--color-primary);
+}
+
+.filterTabs button:hover,
+.queueEmpty a:hover {
+  background: var(--color-surface-hover);
 }
 
 .filterTabs button:focus-visible,
@@ -280,10 +287,36 @@
 }
 
 .queueEmpty {
-  margin: 0;
-  padding: 20px 8px;
-  border-top: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-background-deep);
   color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.queueEmpty strong {
+  color: var(--color-text);
+}
+
+.queueEmpty p {
+  margin-top: 4px;
+}
+
+.queueEmpty a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  color: var(--color-primary);
+  text-decoration: none;
 }
 
 .sellPosition {
@@ -302,7 +335,7 @@
   margin-bottom: 12px;
 }
 
-.panelHeading h3 {
+.panelHeading :is(h2, h3) {
   margin: 0 0 4px;
   font-size: 17px;
 }
