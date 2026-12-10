@@ -3,7 +3,7 @@
   gap: 18px;
   max-width: var(--width-content, 1200px);
   min-width: 0;
-  margin: 18px auto 42px;
+  margin-block: 18px 42px;
 }
 
 .toolbar {
@@ -51,7 +51,6 @@
 .refresh,
 .odds button,
 .rowChoices button,
-.cardChoices button,
 .oddsRow {
   min-height: 44px;
   padding: 8px 12px;
@@ -442,15 +441,19 @@
   font: 11px var(--font-family-mono);
 }
 
-.rowChoices,
-.cardChoices {
+.rowChoices {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 7px;
 }
 
-.rowChoices button,
-.cardChoices button {
+.cardChoices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+}
+
+.rowChoices button {
   display: flex;
   min-height: 40px;
   justify-content: space-between;
@@ -507,12 +510,112 @@
   background: var(--color-background-deep, var(--color-background));
 }
 
-.cardChoices button:first-child {
+.coinChip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 22px;
+  block-size: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--color-border-strong, var(--color-control-border));
+  background: var(--color-surface-raised);
+  color: var(--color-primary);
+  font: 600 11px var(--font-family-mono);
+}
+
+.cardMeta > span:last-child {
+  overflow-wrap: anywhere;
+}
+
+.cardFoot {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: 11px var(--font-family-mono);
+}
+
+.cardDetail {
+  color: var(--color-primary);
+  font-size: 12px;
+  text-underline-offset: 3px;
+}
+
+.cardDetail:hover {
+  color: var(--color-primary-hover);
+}
+
+.oddsRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 6px 10px;
+  font-size: 12px;
+  text-align: left;
+}
+
+.oddsRowUp {
+  border-color: color-mix(in srgb, var(--color-buy) 45%, var(--color-border));
+}
+
+.oddsRowUp .oddsSide,
+.oddsRowUp strong {
   color: var(--color-buy);
 }
 
-.cardChoices button:last-child {
+.oddsRowUp .oddsBar span {
+  background: var(--color-buy);
+}
+
+.oddsRowDown {
+  border-color: color-mix(in srgb, var(--color-sell) 45%, var(--color-border));
+}
+
+.oddsRowDown .oddsSide,
+.oddsRowDown strong {
   color: var(--color-sell);
+}
+
+.oddsRowDown .oddsBar span {
+  background: var(--color-sell);
+}
+
+.oddsSide {
+  font-weight: 600;
+}
+
+.oddsBar {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-border) 60%, transparent);
+}
+
+.oddsBar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.oddsX {
+  color: var(--color-text-muted);
+  font: 11px var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.oddsRow strong {
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.chipCount {
+  display: inline-block;
+  min-width: 2ch;
+  margin-left: 7px;
+  color: var(--color-text-muted);
+  font: 11px var(--font-family-mono);
+  text-align: center;
 }
 
 .empty {

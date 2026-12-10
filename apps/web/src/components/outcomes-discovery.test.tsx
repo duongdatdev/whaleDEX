@@ -108,10 +108,17 @@ describe('OutcomesDiscovery', () => {
     expect(screen.getAllByRole('article')).toHaveLength(3);
     expect(window.location.search).toContain('q=ETH');
 
-    fireEvent.click(screen.getByRole('button', { name: 'BTC' }));
+    fireEvent.click(screen.getByRole('button', { name: /^BTC/ }));
     expect(await screen.findByRole('status')).toHaveTextContent(/khớp với tìm kiếm/);
     expect(onTrade).not.toHaveBeenCalled();
     expect(window.location.search).toContain('asset=BTC');
+  });
+
+  it('shows live counts on the asset filter chips', async () => {
+    renderDiscovery();
+    expect(await screen.findByRole('button', { name: /^Tất cả/ })).toHaveTextContent('6');
+    expect(screen.getByRole('button', { name: /^BTC/ })).toHaveTextContent('3');
+    expect(screen.getByRole('button', { name: /^ETH/ })).toHaveTextContent('3');
   });
 
   it('links to the wallet outcomes portfolio', async () => {
