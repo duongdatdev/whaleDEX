@@ -16,6 +16,7 @@ import {
 import { dAppKit } from '../lib/dapp-kit';
 import type { PredictMarketRoute } from '../lib/predict-market-route';
 import { OutcomesDiscovery } from './outcomes-discovery';
+import { WatchPredictMarket } from './predict-watchlist';
 import { WalletControlLoader } from './wallet-control-loader';
 import styles from './predict-live.module.css';
 
@@ -165,9 +166,11 @@ function PredictMarketDetailView({
 
   return (
     <section className={styles.detail} aria-labelledby="predict-detail-title">
-      <a className={styles.detailBack} href={detail.backHref}>
-        Quay lại danh mục
-      </a>
+      <Link className={styles.detailBack} href={detail.backHref}>
+        {detail.backHref === '/outcomes/watchlist'
+          ? 'Quay lại danh sách theo dõi'
+          : 'Quay lại danh mục'}
+      </Link>
       <header className={styles.detailHeader}>
         <div>
           <p className={styles.detailKicker}>PREDICT · SUI TESTNET</p>
@@ -176,9 +179,12 @@ function PredictMarketDetailView({
           </h1>
           <p>Hợp đồng dự đoán theo mốc giá oracle tại thời điểm quyết toán.</p>
         </div>
-        <button type="button" onClick={onRefresh} disabled={refreshing}>
-          {refreshing ? 'Đang cập nhật…' : 'Làm mới giá'}
-        </button>
+        <div className={styles.detailActions}>
+          {market && <WatchPredictMarket market={detail} />}
+          <button type="button" onClick={onRefresh} disabled={refreshing}>
+            {refreshing ? 'Đang cập nhật…' : 'Làm mới giá'}
+          </button>
+        </div>
       </header>
 
       <dl className={styles.detailFacts}>

@@ -23,6 +23,8 @@ export function parsePredictMarketRoute(
   const strikeValue = single(params, 'strike');
   if ((underlying !== 'BTC' && underlying !== 'ETH') || !expiry || !/^\d{10,16}$/.test(expiry))
     return null;
+  const expiryMs = BigInt(expiry);
+  if (expiryMs > 8_640_000_000_000_000n) return null;
   if (!strikeValue || !/^\d+(?:\.\d+)?$/.test(strikeValue)) return null;
   const strike = Number(strikeValue);
   if (!Number.isFinite(strike) || strike <= 0) return null;
@@ -40,8 +42,11 @@ export function parsePredictMarketRoute(
   return {
     marketId,
     underlying,
-    expiryMs: BigInt(expiry),
+    expiryMs,
     strike,
-    backHref: '/outcomes' + (backParams.size ? `?${backParams}` : ''),
+    backHref:
+      single(params, 'from') === 'watchlist'
+        ? '/outcomes/watchlist'
+        : '/outcomes' + (backParams.size ? `?${backParams}` : ''),
   };
 }

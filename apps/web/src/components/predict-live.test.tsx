@@ -291,6 +291,7 @@ describe('PredictLive', () => {
     render(<PredictLive />);
     fireEvent.click(await screen.findByRole('button', { name: 'ETH' }));
     const featured = screen.getByRole('region', { name: 'Thị trường nổi bật' });
+    await within(featured).findByRole('link', { name: /^Chi tiết: ETH/ });
     fireEvent.click(within(featured).getByRole('button', { name: /^Không/ }));
 
     const ticket = await screen.findByRole('dialog', { name: 'Phiếu dự đoán' });
