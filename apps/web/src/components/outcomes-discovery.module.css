@@ -6,7 +6,16 @@
   margin: 18px auto 42px;
 }
 
-.header,
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--color-border);
+}
+
 .headerActions,
 .meta,
 .sectionTitle,
@@ -17,11 +26,6 @@
   gap: 14px;
 }
 
-.header h1 {
-  margin: 0;
-  font-size: clamp(24px, 3vw, 32px);
-}
-
 .kicker {
   margin: 0 0 5px;
   color: var(--color-primary);
@@ -29,7 +33,6 @@
   letter-spacing: 0.08em;
 }
 
-.subtitle,
 .reference,
 .disclosure,
 .sideNote,
@@ -48,7 +51,8 @@
 .refresh,
 .odds button,
 .rowChoices button,
-.cardChoices button {
+.cardChoices button,
+.oddsRow {
   min-height: 44px;
   padding: 8px 12px;
   border: 1px solid var(--color-border-strong, var(--color-control-border));
@@ -86,7 +90,8 @@
 .marketTitle:focus-visible,
 .odds button:focus-visible,
 .rowChoices button:focus-visible,
-.cardChoices button:focus-visible {
+.cardChoices button:focus-visible,
+.oddsRow:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
@@ -96,15 +101,11 @@
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--color-border);
 }
 
 .views {
   display: flex;
   gap: 6px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--color-border);
 }
 
 .views button {
@@ -542,8 +543,8 @@
     margin: 12px 0 30px;
   }
 
-  .header {
-    align-items: flex-start;
+  .toolbar {
+    align-items: stretch;
     flex-direction: column;
   }
 
@@ -551,7 +552,8 @@
     width: 100%;
   }
 
-  .headerActions button {
+  .headerActions button,
+  .headerActions a {
     flex: 1;
   }
 
