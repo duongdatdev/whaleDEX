@@ -13,6 +13,7 @@ export default function AssetsPage() {
           </div>
           <nav aria-label="Thao tác tài sản">
             <Link href="/swap">Swap</Link>
+            <a href="#activity">Hoạt động</a>
             <a href="#account-heading">Nạp / Rút</a>
           </nav>
         </header>

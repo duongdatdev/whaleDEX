@@ -89,6 +89,7 @@ export function WalletBalances({
           }
         });
         setSnapshot((current) => ({ ...current, ...nextSnapshot }));
+        setNow(updatedAt);
         setFailedCoins(nextFailures);
         setCompletedRequest(requestKey);
       });
@@ -131,7 +132,9 @@ export function WalletBalances({
       <ul className="wallet-balance-list" aria-label="Số dư các coin được cho phép">
         {ALLOWED_COINS.map((coin) => {
           const balance = snapshot[coin.symbol];
-          const age = balance ? Math.floor((now - balance.updatedAt) / 1000) : undefined;
+          const age = balance
+            ? Math.max(0, Math.floor((now - balance.updatedAt) / 1000))
+            : undefined;
           const stale =
             !!balance && (failedCoins.has(coin.symbol) || (age ?? 0) * 1000 >= STALE_AFTER_MS);
           const amountText = balance

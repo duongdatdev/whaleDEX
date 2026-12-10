@@ -50,6 +50,9 @@ it('loads observed history only when enabled and supports 7 or 30 days', async (
   );
   rerender(<LivePortfolio owner={owner} historyEnabled />);
   expect(await screen.findByText(/Độ phủ: 0\/30 ngày/)).toBeInTheDocument();
+  rerender(<LivePortfolio owner={owner} historyEnabled showBalances={false} />);
+  expect(screen.getByRole('region', { name: 'Lịch sử định giá ví' })).toBeInTheDocument();
+  expect(screen.queryByText('123456789.123456789')).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Khoảng thời gian lịch sử'), { target: { value: '7' } });
   await waitFor(() =>
     expect(

@@ -62,7 +62,7 @@ export function LimitOrders({
           id="account-heading"
           className={`panel ${spot ? 'spot-account' : 'full-width'}`}
           aria-labelledby="limit-heading"
-          tabIndex={spot ? -1 : undefined}
+          tabIndex={spot || fundingOnly ? -1 : undefined}
         >
           {!spot && (
             <h2 id="limit-heading">{fundingOnly ? 'Tài khoản giao dịch' : 'Lệnh giới hạn'}</h2>
@@ -398,7 +398,12 @@ function TradingAccountDesk({
           )}
         </section>
       ) : (
-        <section id="account-heading" className="panel full-width" aria-labelledby="account-title">
+        <section
+          id="account-heading"
+          className="panel full-width"
+          aria-labelledby="account-title"
+          tabIndex={fundingOnly ? -1 : undefined}
+        >
           <div className="row">
             <h2 id="account-title">Tài khoản giao dịch</h2>
             <button
@@ -434,7 +439,7 @@ function TradingAccountDesk({
                 <p className="mono address">Manager ID: {data.manager}</p>
                 <p>
                   Cập nhật {Math.max(0, Math.floor((now - data.updatedAt) / 1000))} giây trước
-                  {now - data.updatedAt > 30000 ? ' · Dữ liệu cũ, hãy làm mới.' : ''}. Số dư khóa và
+                  {now - data.updatedAt > 30000 ? ' · Dữ liệu cũ, hãy làm mới' : ''}. Số dư khóa và
                   quyết toán bên dưới thuộc {getMarket(marketId).base.symbol}/
                   {getMarket(marketId).quote.symbol}.
                 </p>
@@ -612,16 +617,21 @@ function TradingAccountDesk({
               tracker={tracker}
               disabled={loading || loadError}
               marketId={marketId}
-              onReplace={(order) => {
-                const market = getMarket(marketId);
-                setOrderDraft({
-                  side: order.side,
-                  price: formatUnits(order.price, priceDecimals(marketId)),
-                  quantity: formatUnits(order.remaining, market.base.decimals),
-                  replaceOrderId: order.id,
-                });
-                document.getElementById('limit-order')?.scrollIntoView();
-              }}
+              fundingOnly={fundingOnly}
+              onReplace={
+                fundingOnly
+                  ? undefined
+                  : (order) => {
+                      const market = getMarket(marketId);
+                      setOrderDraft({
+                        side: order.side,
+                        price: formatUnits(order.price, priceDecimals(marketId)),
+                        quantity: formatUnits(order.remaining, market.base.decimals),
+                        replaceOrderId: order.id,
+                      });
+                      document.getElementById('limit-order')?.scrollIntoView();
+                    }
+              }
             />
           ) : (
             <>
