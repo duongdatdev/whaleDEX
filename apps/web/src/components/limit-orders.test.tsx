@@ -206,7 +206,7 @@ it('keeps signing closed after a post-only simulation rejection', async () => {
   mocks.limit.mockRejectedValue(new Error('Post-only không tạo lệnh chờ trong mô phỏng.'));
   mount();
   await screen.findByLabelText('Giá giới hạn (DBUSDC/SUI)');
-  fireEvent.change(screen.getByLabelText('Loại lệnh'), { target: { value: 'post-only' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Post-only' }));
   fireEvent.change(screen.getByLabelText('Giá giới hạn (DBUSDC/SUI)'), { target: { value: '1' } });
   fireEvent.change(screen.getByLabelText('Số lượng lệnh (SUI)'), { target: { value: '1' } });
   fireEvent.click(screen.getByText('Xem lại lệnh giới hạn'));

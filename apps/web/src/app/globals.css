@@ -200,6 +200,50 @@ summary:focus-visible,
 .trading-workspace .trade-form {
   margin-top: var(--space-5);
 }
+.trading-workspace .side-toggle,
+.trading-workspace .type-tabs {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--space-2);
+}
+.trading-workspace .side-toggle {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.trading-workspace .type-tabs {
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+}
+.trading-workspace .side-toggle button,
+.trading-workspace .type-tabs button {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-raised);
+  color: var(--color-text-muted);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+.trading-workspace .side-toggle button:disabled,
+.trading-workspace .type-tabs button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.trading-workspace .side-toggle button[data-side='buy'][aria-pressed='true'] {
+  background: var(--color-buy);
+  border-color: var(--color-buy);
+  color: var(--color-on-primary);
+}
+.trading-workspace .side-toggle button[data-side='sell'][aria-pressed='true'] {
+  background: var(--color-sell);
+  border-color: var(--color-sell);
+  color: var(--color-on-primary);
+}
+.trading-workspace .type-tabs button[aria-pressed='true'] {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
 .trading-workspace .review {
   margin-top: var(--space-5);
   padding-top: var(--space-5);
