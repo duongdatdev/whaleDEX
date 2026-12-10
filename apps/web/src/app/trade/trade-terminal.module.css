@@ -122,14 +122,6 @@
   font: inherit;
   font-size: 12px;
 }
-.terminal :global(.book-switch button:hover:not(:disabled)),
-.terminal :global(.book-switch button[aria-pressed='true']) {
-  color: var(--color-primary);
-  background: var(--color-surface-raised);
-}
-.terminal :global(.book-switch button[aria-pressed='true']) {
-  border-bottom-color: var(--color-primary);
-}
 .terminal :global(.terminal-book-body) {
   display: grid;
   gap: 8px;
@@ -193,13 +185,16 @@
   font: inherit;
   font-size: 12px;
 }
-.terminal :global(.trading-workspace .spot-chart-controls button:hover:not(:disabled)),
+.terminal :global(.book-switch button[aria-pressed='true']),
 .terminal :global(.spot-chart-controls button[aria-pressed='true']) {
   color: var(--color-primary);
   background: var(--color-surface-raised);
-}
-.terminal :global(.spot-chart-controls button[aria-pressed='true']) {
   border-bottom-color: var(--color-primary);
+}
+.terminal :global(.book-switch button:hover:not(:disabled)),
+.terminal :global(.spot-chart-controls button:hover:not(:disabled)) {
+  color: var(--color-primary);
+  background: var(--color-surface-hover);
 }
 .terminal :global(.spot-candles) {
   margin: 0;
@@ -436,6 +431,10 @@
   color: var(--color-text-muted);
   font-size: 13px;
   text-underline-offset: 4px;
+}
+.layout :global(.spot-jumps a:hover),
+.terminal :global(.terminal-workspace summary:hover) {
+  color: var(--color-primary);
 }
 .layout :global([id]) {
   scroll-margin-top: 115px;

@@ -133,6 +133,9 @@ summary:focus-visible,
   color: var(--color-primary);
   overflow-wrap: anywhere;
 }
+.trading-workspace a:hover {
+  text-decoration-thickness: 2px;
+}
 .trading-workspace .mono,
 .trading-workspace td {
   font-family: var(--font-family-mono);
@@ -157,7 +160,7 @@ summary:focus-visible,
   background: var(--color-primary);
   color: var(--color-on-primary);
 }
-.trading-workspace button:hover:not(:disabled) {
+.trading-workspace button:where(:hover:not(:disabled)) {
   background: var(--color-primary-hover);
 }
 .trading-workspace button:disabled {
@@ -175,6 +178,12 @@ summary:focus-visible,
 }
 .trading-workspace input::placeholder {
   color: var(--color-text-muted);
+}
+.trading-workspace :is(input, select):hover:not(:disabled) {
+  border-color: var(--color-text-muted);
+}
+.trading-workspace select:enabled {
+  cursor: pointer;
 }
 .trading-workspace .book-grid {
   display: grid;
@@ -224,11 +233,6 @@ summary:focus-visible,
   font-size: 13px;
   cursor: pointer;
 }
-.trading-workspace .side-toggle button:disabled,
-.trading-workspace .type-tabs button:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
 .trading-workspace .side-toggle button[data-side='buy'][aria-pressed='true'] {
   background: var(--color-buy);
   border-color: var(--color-buy);
@@ -243,6 +247,13 @@ summary:focus-visible,
   background: var(--color-primary);
   border-color: var(--color-primary);
   color: var(--color-on-primary);
+}
+.trading-workspace :is(.side-toggle, .type-tabs) button[aria-pressed='false']:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+.trading-workspace :is(.side-toggle, .type-tabs) button[aria-pressed='true']:hover:not(:disabled) {
+  border-color: var(--color-text);
 }
 .trading-workspace .review {
   margin-top: var(--space-5);
@@ -398,6 +409,9 @@ summary:focus-visible,
   gap: 10px;
   color: var(--color-header-text);
   text-decoration: none;
+}
+.brand-group:hover {
+  color: var(--color-header-active);
 }
 
 .brand-monogram {
@@ -2098,6 +2112,9 @@ a.btn {
   border-bottom-color: var(--color-primary);
   color: var(--color-text);
 }
+.activity-switch button:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
 
 .trade-page > .spot-open-orders {
   padding: 16px;
@@ -2215,6 +2232,10 @@ a.btn {
   min-height: 44px;
   white-space: nowrap;
   anchor-name: --more-menu;
+}
+.nav-more:hover,
+.nav-more:has(+ .tools-menu:popover-open) {
+  color: var(--color-header-active);
 }
 .tools-menu {
   position: fixed;

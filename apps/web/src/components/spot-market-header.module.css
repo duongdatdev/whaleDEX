@@ -47,8 +47,9 @@
   border-radius: 6px;
 }
 
-.header .pairButton:hover {
-  background: var(--color-surface-hover, var(--color-surface-raised));
+.header .pairButton:hover,
+.header .pairButton[aria-expanded='true'] {
+  background: var(--color-surface-hover);
 }
 
 .header .pair {
@@ -144,7 +145,7 @@
 }
 
 .header .item:hover {
-  background: var(--color-surface-hover, var(--color-surface-raised));
+  background: var(--color-surface-hover);
 }
 
 .header .item[aria-current='true'] {
@@ -217,6 +218,7 @@
 }
 
 .header .refresh:hover {
+  background: var(--color-surface-hover);
   color: var(--color-primary);
   border-color: var(--color-primary);
 }
