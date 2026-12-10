@@ -63,6 +63,13 @@ export const MARKETS = {
 export const MARKET = MARKETS.SUI_DBUSDC;
 export type MarketDefinition = (typeof MARKETS)[MarketId];
 export const getMarket = (id: MarketId): MarketDefinition => MARKETS[id];
+/** Allowlisted coins of a market with duplicate fee coins removed, keyed stably by coin type. */
+export function allowlistedCoins(id: MarketId) {
+  const market = getMarket(id);
+  return [market.base, market.quote, market.fee].filter(
+    (coin, index, coins) => coins.findIndex((item) => item.type === coin.type) === index,
+  );
+}
 export type Side = 'sell' | 'buy';
 export const GAS_BUDGET = 100_000_000n;
 export const QUOTE_TTL = 30_000;

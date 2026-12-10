@@ -13,6 +13,7 @@ import {
   estimatePriceImpact,
   GAS_BUDGET,
   MARKETS,
+  allowlistedCoins,
   getMarket,
   prepareSwap,
   QUOTE_TTL,
@@ -717,13 +718,11 @@ export function TradeDesk({
               </p>
               <details>
                 <summary>Coin type được phép</summary>
-                {[marketDefinition.base, marketDefinition.quote, marketDefinition.fee].map(
-                  (coin) => (
-                    <p className="mono address" key={coin.symbol}>
-                      {coin.symbol}: {coin.type}
-                    </p>
-                  ),
-                )}
+                {allowlistedCoins(marketId).map((coin) => (
+                  <p className="mono address" key={coin.type}>
+                    {coin.symbol}: {coin.type}
+                  </p>
+                ))}
               </details>
             </>
           )}
@@ -773,13 +772,11 @@ export function TradeDesk({
                 </p>
                 <details className="book-coin-types">
                   <summary>Coin type được phép</summary>
-                  {[marketDefinition.base, marketDefinition.quote, marketDefinition.fee].map(
-                    (coin) => (
-                      <p className="mono address" key={coin.symbol}>
-                        {coin.symbol}: {coin.type}
-                      </p>
-                    ),
-                  )}
+                  {allowlistedCoins(marketId).map((coin) => (
+                    <p className="mono address" key={coin.type}>
+                      {coin.symbol}: {coin.type}
+                    </p>
+                  ))}
                 </details>
               </>
             )
