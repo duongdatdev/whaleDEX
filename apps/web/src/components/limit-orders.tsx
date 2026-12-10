@@ -1,6 +1,11 @@
 'use client';
 
-import { useCurrentAccount, useCurrentClient, useDAppKit } from '@mysten/dapp-kit-react';
+import {
+  useCurrentAccount,
+  useCurrentClient,
+  useCurrentNetwork,
+  useDAppKit,
+} from '@mysten/dapp-kit-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { formatUnits } from '../lib/amounts';
@@ -39,7 +44,18 @@ export function LimitOrders({
 }) {
   const account = useCurrentAccount();
   const client = useCurrentClient();
-  if (!account || !account.chains.includes('sui:testnet') || client.network !== 'testnet')
+  const network = useCurrentNetwork();
+  if (
+    !account ||
+    network !== 'testnet' ||
+    !account.chains.includes('sui:testnet') ||
+    client.network !== 'testnet'
+  ) {
+    const wrongNetwork =
+      !!account && (network !== 'testnet' || !account.chains.includes('sui:testnet'));
+    const connectMessage = wrongNetwork
+      ? 'Ví đã kết nối nhưng không ở Sui Testnet. Chọn mạng Sui Testnet trong ví rồi tải lại trang.'
+      : 'Kết nối ví Sui Testnet để tạo tài khoản giao dịch và đặt lệnh.';
     return (
       <>
         <section
@@ -51,7 +67,7 @@ export function LimitOrders({
             <h2 id="limit-heading">{fundingOnly ? 'Tài khoản giao dịch' : 'Lệnh giới hạn'}</h2>
           )}
           {spot && <LimitOrderForm tracker={tracker} now={now} spot marketId={marketId} />}
-          {!spot && <p>Kết nối ví Sui Testnet để tạo tài khoản giao dịch và đặt lệnh.</p>}
+          {!spot && <p>{connectMessage}</p>}
         </section>
         {(spot || fundingOnly) && (
           <SpotActivity
@@ -62,8 +78,8 @@ export function LimitOrders({
                 <div>
                   <h2>Tài khoản giao dịch</h2>
                   <p>
-                    Kết nối ví Sui Testnet để tạo tài khoản giao dịch và nạp token đặt lệnh. Số dư
-                    ví, khả dụng, đang khóa và đã quyết toán hiển thị tại đây.
+                    {connectMessage} Số dư ví, khả dụng, đang khóa và đã quyết toán hiển thị tại
+                    đây.
                   </p>
                 </div>
               ) : undefined
@@ -72,6 +88,7 @@ export function LimitOrders({
         )}
       </>
     );
+  }
   return (
     <TradingAccountDesk
       key={`${account.address}:${client.network}`}

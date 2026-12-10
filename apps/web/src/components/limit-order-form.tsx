@@ -1,6 +1,6 @@
 'use client';
 
-import { useCurrentClient, useDAppKit } from '@mysten/dapp-kit-react';
+import { useCurrentAccount, useCurrentClient, useCurrentNetwork, useDAppKit } from '@mysten/dapp-kit-react';
 import { useEffect, useRef, useState } from 'react';
 import { formatUnits, parseUnits } from '../lib/amounts';
 import { GAS_BUDGET, getMarket, type MarketId } from '../lib/deepbook';
@@ -43,6 +43,10 @@ export function LimitOrderForm({
 }) {
   const client = useCurrentClient();
   const kit = useDAppKit();
+  const wallet = useCurrentAccount();
+  const network = useCurrentNetwork();
+  const walletReady =
+    !!wallet && network === 'testnet' && wallet.chains.includes('sui:testnet');
   const marketInfo = getMarket(marketId);
   const [input, setInput] = useState<LimitOrderInput>({
     side: 'buy',
@@ -310,16 +314,26 @@ export function LimitOrderForm({
           </label>
         )}
         <button disabled={!account || busy || (!market && !input.price) || !input.quantity}>
-          {!account
+          {!wallet
             ? 'Cần kết nối ví Testnet'
-            : preparing
-              ? 'Đang mô phỏng lệnh…'
-              : market
-                ? 'Xem lại lệnh IOC'
-                : input.replaceOrderId
-                  ? 'Xem lại lệnh thay thế'
-                  : 'Xem lại lệnh giới hạn'}
+            : !walletReady
+              ? 'Chuyển ví sang Sui Testnet'
+              : !account
+                ? 'Cần tài khoản giao dịch'
+                : preparing
+                  ? 'Đang mô phỏng lệnh…'
+                  : market
+                    ? 'Xem lại lệnh IOC'
+                    : input.replaceOrderId
+                      ? 'Xem lại lệnh thay thế'
+                      : 'Xem lại lệnh giới hạn'}
         </button>
+        {spot && wallet && walletReady && !account && (
+          <p className="spot-account-hint">
+            Ví chưa có tài khoản giao dịch. Mở tab Số dư bên dưới để tạo tài khoản rồi nạp token
+            đặt lệnh.
+          </p>
+        )}
       </form>
       {spot && (
         <dl className="ticket-summary">
