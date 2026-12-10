@@ -28,10 +28,14 @@ export function SpotCandlestickChart({
   candles,
   lastTradeId,
   demo = false,
+  baseSymbol = 'SUI',
+  quoteSymbol = 'DBUSDC',
 }: {
   candles: SpotCandle[];
   lastTradeId?: string;
   demo?: boolean;
+  baseSymbol?: string;
+  quoteSymbol?: string;
 }) {
   const plot = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ width: 680, height: 360 });
@@ -82,7 +86,7 @@ export function SpotCandlestickChart({
             ['H', 'Giá cao nhất', selected.high],
             ['L', 'Giá thấp nhất', selected.low],
             ['C', 'Giá đóng cửa', selected.close],
-            ['Vol', 'Khối lượng SUI', selected.volume],
+            ['Vol', `Khối lượng ${baseSymbol}`, selected.volume],
           ] as const
         ).map(([label, name, value]) => (
           <span key={label}>
@@ -96,8 +100,8 @@ export function SpotCandlestickChart({
         role="img"
         aria-label={
           demo
-            ? 'Giá OHLC và khối lượng SUI giả lập. Giờ mô phỏng UTC+7.'
-            : 'Giá OHLC và khối lượng SUI của các kỳ có giao dịch. Giờ Việt Nam.'
+            ? `Giá OHLC ${baseSymbol}/${quoteSymbol} và khối lượng ${baseSymbol} giả lập. Giờ mô phỏng UTC+7.`
+            : `Giá OHLC ${baseSymbol}/${quoteSymbol} và khối lượng ${baseSymbol} của các kỳ có giao dịch. Giờ Việt Nam.`
         }
         tabIndex={0}
         onKeyDown={(event) => {

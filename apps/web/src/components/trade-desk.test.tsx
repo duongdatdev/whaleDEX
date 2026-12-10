@@ -60,6 +60,25 @@ const digest = 'A'.repeat(44);
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string) => {
+      const url = new URL(input, 'http://localhost');
+      if (!url.pathname.startsWith('/api/transaction-status/'))
+        return new Response('{}', { status: 503 });
+      const result = await mocks.wait({ digest: url.pathname.split('/').at(-1) });
+      const outcome = result.Transaction ?? result.FailedTransaction;
+      return new Response(
+        JSON.stringify({
+          digest: outcome.digest,
+          owner: url.searchParams.get('owner'),
+          network: 'testnet',
+          status: result.FailedTransaction ? 'failed' : 'confirmed',
+        }),
+        { status: 200 },
+      );
+    }),
+  );
   mocks.current = mocks.account;
   mocks.network = 'testnet';
   mocks.client.network = 'testnet';
@@ -74,6 +93,7 @@ beforeEach(() => {
     updatedAt: Date.now(),
   });
   mocks.quote.mockResolvedValue({
+    marketId: 'SUI_DBUSDC',
     owner: mocks.account.address,
     side: 'buy',
     amount: 2000000n,
@@ -346,7 +366,7 @@ it('fails closed and hides RPC endpoint details when preflight reads fail', asyn
   expect(mocks.prepare).not.toHaveBeenCalled();
   expect(mocks.sign).not.toHaveBeenCalled();
 });
-it('blocks signing when the order book cannot provide a price impact reference', async () => {
+it('allows a slippage-bounded quote when the order book lacks a price impact reference', async () => {
   mocks.market.mockResolvedValue({
     book: { bid_prices: [], bid_quantities: [], ask_prices: [], ask_quantities: [] },
     params: { lotSize: 0.1, minSize: 1 },
@@ -355,9 +375,13 @@ it('blocks signing when the order book cannot provide a price impact reference',
   render(<TradeDesk onConfirmed={vi.fn()} />);
   fireEvent.change(screen.getByLabelText('Số lượng DBUSDC'), { target: { value: '2' } });
   fireEvent.click(screen.getByText('Lấy quote & mô phỏng'));
-  await screen.findByText('Chưa đủ dữ liệu hai phía của sổ lệnh để tính tác động giá.');
-  expect(mocks.prepare).not.toHaveBeenCalled();
+  await screen.findByText('Xem lại trước khi ký');
+  expect(screen.getByText(/quote vẫn bị giới hạn theo mức trượt giá đã chọn/)).toBeInTheDocument();
+  expect(mocks.prepare).toHaveBeenCalledOnce();
   expect(mocks.sign).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Xác nhận & ký trong ví'));
+  await screen.findByText('Đã xác nhận on-chain');
+  expect(mocks.sign).toHaveBeenCalledOnce();
 });
 it('restores a pending digest after reload and can recheck without a wallet', async () => {
   localStorage.setItem(
@@ -368,5 +392,18 @@ it('restores a pending digest after reload and can recheck without a wallet', as
   render(<TradeDesk onConfirmed={vi.fn()} />);
   fireEvent.click(screen.getByText('Kiểm tra lại trạng thái'));
   await waitFor(() => expect(screen.getByText('Đã xác nhận on-chain')).toBeInTheDocument());
+  expect(mocks.sign).not.toHaveBeenCalled();
+});
+
+it('recovers a stored digest after reconnect without submitting it again', async () => {
+  localStorage.setItem(
+    'whaledex:testnet:last-swap',
+    JSON.stringify({ digest, owner: mocks.account.address, status: 'submitted' }),
+  );
+  mocks.current = null;
+  const view = render(<TradeDesk onConfirmed={vi.fn()} />);
+  mocks.current = mocks.account;
+  view.rerender(<TradeDesk onConfirmed={vi.fn()} />);
+  await screen.findByText('Đã xác nhận on-chain');
   expect(mocks.sign).not.toHaveBeenCalled();
 });

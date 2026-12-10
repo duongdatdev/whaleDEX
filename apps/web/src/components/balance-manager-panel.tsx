@@ -6,10 +6,12 @@ import {
   useCurrentNetwork,
   useDAppKit,
 } from '@mysten/dapp-kit-react';
+import { accountAssetDecimals, accountAssetSymbols } from '@whaledex/shared';
+import { testnetCoins } from '@mysten/deepbook-v3';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { SuiGrpcClient } from '@mysten/sui/grpc';
 import { formatUnits, parseUnits } from '../lib/amounts';
-import { MARKET, GAS_BUDGET } from '../lib/deepbook';
+import { GAS_BUDGET } from '../lib/deepbook';
 import {
   findOwnedBalanceManagers,
   prepareBalanceManagerDeposit,
@@ -22,13 +24,12 @@ import {
 import { LimitOrderPanel } from './limit-order-panel';
 import { OpenOrdersPanel } from './open-orders-panel';
 
-const COINS = [
-  { key: 'SUI', coin: MARKET.base },
-  { key: 'DBUSDC', coin: MARKET.quote },
-  { key: 'DEEP', coin: MARKET.fee },
-] as const satisfies ReadonlyArray<{
+const COINS = accountAssetSymbols.map((key) => ({
+  key,
+  coin: { ...testnetCoins[key]!, symbol: key, decimals: accountAssetDecimals[key] },
+})) satisfies ReadonlyArray<{
   key: BalanceManagerCoinKey;
-  coin: (typeof MARKET)[keyof typeof MARKET] & { symbol: string; type: string; decimals: number };
+  coin: { symbol: string; type: string; decimals: number };
 }>;
 
 const STORAGE_PREFIX = 'whaledex:testnet:last-balance-manager';
@@ -81,7 +82,7 @@ function restoreRecord(owner: string): TxRecord | null {
       value.owner?.toLowerCase() !== owner.toLowerCase() ||
       !/^0x[0-9a-f]{64}$/i.test(value.managerId) ||
       !['deposit', 'withdraw'].includes(value.action) ||
-      !['SUI', 'DBUSDC', 'DEEP'].includes(value.coinKey) ||
+      !accountAssetSymbols.includes(value.coinKey) ||
       typeof value.amount !== 'string' ||
       !/^[1-9A-HJ-NP-Za-km-z]{43,44}$/.test(value.digest) ||
       !TX_STATUSES.includes(value.status)
@@ -478,15 +479,19 @@ function ConnectedBalanceManagerPanel({
                           </dd>
                         </div>
                         <div>
-                          <dt>Đang khóa · SUI/DBUSDC</dt>
+                          <dt>Đang khóa · pool SUI/DBUSDC (SUI, DBUSDC, DEEP)</dt>
                           <dd className="mono">
-                            {formatAmount(portfolio.manager.locked[key], asset.decimals)}
+                            {portfolio.manager.locked[key] === undefined
+                              ? '—'
+                              : formatAmount(portfolio.manager.locked[key], asset.decimals)}
                           </dd>
                         </div>
                         <div>
-                          <dt>Đã quyết toán · SUI/DBUSDC</dt>
+                          <dt>Đã quyết toán · pool SUI/DBUSDC (SUI, DBUSDC, DEEP)</dt>
                           <dd className="mono">
-                            {formatAmount(portfolio.manager.settled[key], asset.decimals)}
+                            {portfolio.manager.settled[key] === undefined
+                              ? '—'
+                              : formatAmount(portfolio.manager.settled[key], asset.decimals)}
                           </dd>
                         </div>
                       </dl>

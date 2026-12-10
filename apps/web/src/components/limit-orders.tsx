@@ -4,12 +4,13 @@ import { useCurrentAccount, useCurrentClient, useDAppKit } from '@mysten/dapp-ki
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { formatUnits } from '../lib/amounts';
-import { GAS_BUDGET } from '../lib/deepbook';
+import { GAS_BUDGET, getMarket, type MarketId } from '../lib/deepbook';
+import { priceDecimals } from '../lib/deepbook-orders';
 import {
   prepareAccountAction,
   readManagerIds,
   readTradingAccount,
-  TRADING_COINS,
+  getTradingCoins,
   type AccountAction,
   type TradingAccount,
   type TradingCoin,
@@ -26,6 +27,7 @@ export function LimitOrders({
   spot = false,
   fundingOnly = false,
   lotSize,
+  marketId = 'SUI_DBUSDC',
 }: {
   tracker: TradingTransaction;
   version: number;
@@ -33,6 +35,7 @@ export function LimitOrders({
   spot?: boolean;
   fundingOnly?: boolean;
   lotSize?: number;
+  marketId?: MarketId;
 }) {
   const account = useCurrentAccount();
   const client = useCurrentClient();
@@ -47,10 +50,12 @@ export function LimitOrders({
           {!spot && (
             <h2 id="limit-heading">{fundingOnly ? 'Tài khoản giao dịch' : 'Lệnh giới hạn'}</h2>
           )}
-          {spot && <LimitOrderForm tracker={tracker} now={now} spot />}
+          {spot && <LimitOrderForm tracker={tracker} now={now} spot marketId={marketId} />}
           <p>Kết nối ví Sui Testnet để tạo tài khoản giao dịch và đặt lệnh.</p>
         </section>
-        {(spot || fundingOnly) && <SpotActivity id={fundingOnly ? 'activity' : 'open-orders'} />}
+        {(spot || fundingOnly) && (
+          <SpotActivity id={fundingOnly ? 'activity' : 'open-orders'} marketId={marketId} />
+        )}
       </>
     );
   return (
@@ -63,6 +68,7 @@ export function LimitOrders({
       spot={spot}
       fundingOnly={fundingOnly}
       lotSize={lotSize}
+      marketId={marketId}
     />
   );
 }
@@ -75,6 +81,7 @@ function TradingAccountDesk({
   spot,
   fundingOnly,
   lotSize,
+  marketId,
 }: {
   owner: string;
   tracker: TradingTransaction;
@@ -83,6 +90,7 @@ function TradingAccountDesk({
   spot: boolean;
   fundingOnly: boolean;
   lotSize?: number;
+  marketId: MarketId;
 }) {
   const client = useCurrentClient();
   const kit = useDAppKit();
@@ -93,8 +101,14 @@ function TradingAccountDesk({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [kind, setKind] = useState<'deposit' | 'withdraw'>('deposit');
-  const [coin, setCoin] = useState<TradingCoin>('SUI');
+  const [coin, setCoin] = useState<TradingCoin>();
   const [amount, setAmount] = useState('');
+  const [orderDraft, setOrderDraft] = useState<{
+    side: 'buy' | 'sell';
+    price: string;
+    quantity: string;
+    replaceOrderId: string;
+  }>();
   const [message, setMessage] = useState('');
   const [preparing, setPreparing] = useState(false);
   const [review, setReview] = useState<{
@@ -104,6 +118,10 @@ function TradingAccountDesk({
   const request = useRef(0);
   const lock = useRef(false);
   const busy = preparing || tracker.busy || tracker.unresolved;
+  const tradingCoins = getTradingCoins(marketId);
+  const selectedCoin = tradingCoins.some((item) => item.symbol === coin)
+    ? coin!
+    : (tradingCoins[0]!.symbol as TradingCoin);
 
   function invalidate() {
     request.current++;
@@ -127,9 +145,11 @@ function TradingAccountDesk({
       setLoadError(false);
       setReview(undefined);
       try {
-        const managers = await readManagerIds(client, owner);
+        const managers = await readManagerIds(client, owner, marketId);
         const selected = managers.includes(manager) ? manager : (managers[0] ?? '');
-        const account = selected ? await readTradingAccount(client, owner, selected) : undefined;
+        const account = selected
+          ? await readTradingAccount(client, owner, selected, marketId)
+          : undefined;
         if (active) {
           setIds(managers);
           setData(account);
@@ -144,7 +164,7 @@ function TradingAccountDesk({
       active = false;
       generation.current++;
     };
-  }, [client, owner, manager, refresh, version]);
+  }, [client, owner, manager, marketId, refresh, version]);
 
   async function preview(action: AccountAction) {
     if (lock.current || busy) return;
@@ -153,7 +173,7 @@ function TradingAccountDesk({
     invalidate();
     const id = request.current;
     try {
-      const prepared = await prepareAccountAction(client, owner, action);
+      const prepared = await prepareAccountAction(client, owner, action, marketId);
       if (request.current === id && kit.stores.$connection.get().account?.address === owner)
         setReview({ prepared, action });
     } catch (error) {
@@ -257,7 +277,7 @@ function TradingAccountDesk({
                         </tr>
                       </thead>
                       <tbody>
-                        {TRADING_COINS.map(({ symbol, decimals }) => (
+                        {tradingCoins.map(({ symbol, decimals }) => (
                           <tr key={symbol}>
                             <th scope="row">{symbol}</th>
                             <td>{formatUnits(data.available[symbol], decimals)}</td>
@@ -280,7 +300,8 @@ function TradingAccountDesk({
                   <p>
                     Cập nhật {Math.max(0, Math.floor((now - data.updatedAt) / 1000))} giây trước
                     {now - data.updatedAt > 30000 ? ' · Dữ liệu cũ, hãy làm mới.' : ''}. Số dư khóa
-                    và quyết toán bên dưới thuộc SUI/DBUSDC.
+                    và quyết toán bên dưới thuộc {getMarket(marketId).base.symbol}/
+                    {getMarket(marketId).quote.symbol}.
                   </p>
                   <div
                     className="table-scroll"
@@ -300,7 +321,7 @@ function TradingAccountDesk({
                         </tr>
                       </thead>
                       <tbody>
-                        {TRADING_COINS.map((coin, index) => (
+                        {tradingCoins.map((coin, index) => (
                           <tr key={coin.symbol}>
                             <th scope="row">{coin.symbol}</th>
                             <td>{formatUnits(data.wallet[index]!, coin.decimals)}</td>
@@ -320,7 +341,7 @@ function TradingAccountDesk({
                     className="trade-form account-form"
                     onSubmit={(e) => {
                       e.preventDefault();
-                      preview({ kind, manager: data.manager, coin, amount });
+                      preview({ kind, manager: data.manager, coin: selectedCoin, amount });
                     }}
                   >
                     <label>
@@ -340,14 +361,14 @@ function TradingAccountDesk({
                     <label>
                       Token nạp/rút
                       <select
-                        value={coin}
+                        value={selectedCoin}
                         disabled={busy}
                         onChange={(e) => {
                           setCoin(e.target.value as TradingCoin);
                           invalidate();
                         }}
                       >
-                        {TRADING_COINS.map((coin) => (
+                        {tradingCoins.map((coin) => (
                           <option key={coin.symbol}>{coin.symbol}</option>
                         ))}
                       </select>
@@ -379,13 +400,15 @@ function TradingAccountDesk({
               )}
               {!fundingOnly && (
                 <LimitOrderForm
-                  key={`limit:${data.manager}`}
+                  key={`limit:${data.manager}:${marketId}`}
                   account={data}
                   tracker={tracker}
                   now={now}
                   disabled={loading || loadError}
                   spot={spot}
                   lotSize={lotSize}
+                  marketId={marketId}
+                  draft={orderDraft}
                 />
               )}
             </>
@@ -405,7 +428,7 @@ function TradingAccountDesk({
                 <p className="mono address">
                   Coin type:{' '}
                   {
-                    TRADING_COINS.find(
+                    tradingCoins.find(
                       (coin) =>
                         review.action.kind !== 'create' && coin.symbol === review.action.coin,
                     )?.type
@@ -439,8 +462,10 @@ function TradingAccountDesk({
       {(data || spot || fundingOnly) && (
         <SpotActivity
           id={fundingOnly ? 'activity' : 'open-orders'}
+          owner={owner}
           manager={data?.manager}
           version={version}
+          marketId={marketId}
         >
           {data ? (
             <OpenOrders
@@ -451,6 +476,17 @@ function TradingAccountDesk({
               now={now}
               tracker={tracker}
               disabled={loading || loadError}
+              marketId={marketId}
+              onReplace={(order) => {
+                const market = getMarket(marketId);
+                setOrderDraft({
+                  side: order.side,
+                  price: formatUnits(order.price, priceDecimals(marketId)),
+                  quantity: formatUnits(order.remaining, market.base.decimals),
+                  replaceOrderId: order.id,
+                });
+                document.getElementById('limit-order')?.scrollIntoView();
+              }}
             />
           ) : (
             <>

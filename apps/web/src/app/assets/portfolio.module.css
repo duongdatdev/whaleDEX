@@ -149,6 +149,20 @@
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
 }
+.positions svg {
+  width: 100%;
+  display: block;
+}
+.positions svg line {
+  stroke: var(--color-border);
+  stroke-dasharray: 3 5;
+}
+.positions svg polyline {
+  fill: none;
+  stroke: var(--color-primary);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
 .positions caption {
   text-align: left;
   margin-block: 8px 16px;

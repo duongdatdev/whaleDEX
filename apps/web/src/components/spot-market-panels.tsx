@@ -10,6 +10,7 @@ import {
   type SpotTrade,
 } from '../lib/spot-market-data';
 import { SpotCandlestickChart, spotNumber } from './spot-candlestick-chart';
+import type { MarketId } from '../lib/deepbook';
 
 const refreshMs = 5_000;
 const tradeTime = new Intl.DateTimeFormat('vi-VN', {
@@ -25,17 +26,27 @@ export function SpotMarketPanels({
   live = false,
   liveFills = [],
   liveVersion = 0,
+  marketId = 'SUI_DBUSDC',
+  baseSymbol = 'SUI',
+  quoteSymbol = 'DBUSDC',
 }: {
   depth: ReactNode;
   market: ReactNode;
   live?: boolean;
   liveFills?: SpotTrade[];
   liveVersion?: number;
+  marketId?: MarketId;
+  baseSymbol?: string;
+  quoteSymbol?: string;
 }) {
   const [interval, setInterval] = useState<SpotInterval>('1d');
   const [showDepth, setShowDepth] = useState(false);
-  const [snapshot, setSnapshot] = useState<SpotMarketData & { interval: SpotInterval }>();
-  const [status, setStatus] = useState<SpotMarketData & { interval: SpotInterval }>();
+  const [snapshot, setSnapshot] = useState<
+    SpotMarketData & { interval: SpotInterval; marketId: MarketId }
+  >();
+  const [status, setStatus] = useState<
+    SpotMarketData & { interval: SpotInterval; marketId: MarketId }
+  >();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -44,7 +55,7 @@ export function SpotMarketPanels({
     async function refresh() {
       let data: SpotMarketData = { candles: null, trades: null };
       try {
-        const response = await fetch(`/api/spot-market?interval=${interval}`, {
+        const response = await fetch(`/api/spot-market?market=${marketId}&interval=${interval}`, {
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
         });
         if (response.ok) data = await response.json();
@@ -52,18 +63,23 @@ export function SpotMarketPanels({
         // Preserve the previous series through transient fetch and indexer errors.
       }
       if (controller.signal.aborted) return;
-      setStatus({ ...data, interval });
-      setSnapshot((previous) => ({
-        interval,
-        freshness: data.freshness,
-        candles:
-          data.candles && data.trades
-            ? data.candles
-            : previous?.interval === interval
-              ? previous.candles
-              : null,
-        trades: data.candles && data.trades ? data.trades : (previous?.trades ?? null),
-      }));
+      setStatus({ ...data, interval, marketId });
+      setSnapshot((previous) => {
+        const sameSource = previous?.interval === interval && previous.marketId === marketId;
+        return {
+          interval,
+          marketId,
+          freshness: data.freshness,
+          candles:
+            data.candles && data.trades ? data.candles : sameSource ? previous.candles : null,
+          trades:
+            data.candles && data.trades
+              ? data.trades
+              : sameSource
+                ? (previous.trades ?? null)
+                : null,
+        };
+      });
       timer = setTimeout(refresh, live ? 30_000 : refreshMs);
     }
 
@@ -72,10 +88,12 @@ export function SpotMarketPanels({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [interval, live, liveVersion]);
+  }, [interval, live, liveVersion, marketId]);
 
-  const history = snapshot?.interval === interval ? snapshot.candles : null;
-  const indexedTrades = snapshot?.trades;
+  const history =
+    snapshot?.interval === interval && snapshot.marketId === marketId ? snapshot.candles : null;
+  const indexedTrades =
+    snapshot?.interval === interval && snapshot.marketId === marketId ? snapshot.trades : null;
   const indexedIds = new Set(indexedTrades?.map((trade) => trade.id));
   const indexedTime = indexedTrades?.[0]?.time ?? 0;
   const pendingFills = mergeSpotTrades([], liveFills).filter(
@@ -86,13 +104,16 @@ export function SpotMarketPanels({
     indexedTrades || pendingFills.length
       ? mergeSpotTrades(indexedTrades ?? [], pendingFills, 15)
       : null;
-  const candleStatus = status?.interval === interval ? status : undefined;
+  const candleStatus =
+    status?.interval === interval && status.marketId === marketId ? status : undefined;
 
   return (
     <>
       <section id="depth" className="panel terminal-depth" aria-label="Biểu đồ thị trường">
         <div className="spot-panel-header">
-          <h2>Biểu đồ SUI / DBUSDC</h2>
+          <h2>
+            Biểu đồ {baseSymbol} / {quoteSymbol}
+          </h2>
           <span className={live ? 'spot-bid' : undefined}>
             {live ? 'Live · DeepBook Testnet' : 'DeepBook Testnet'}
           </span>
@@ -126,7 +147,12 @@ export function SpotMarketPanels({
         ) : (
           <>
             {candles?.length ? (
-              <SpotCandlestickChart candles={candles} lastTradeId={trades?.[0]?.id} />
+              <SpotCandlestickChart
+                candles={candles}
+                lastTradeId={trades?.[0]?.id}
+                baseSymbol={baseSymbol}
+                quoteSymbol={quoteSymbol}
+              />
             ) : (
               <p className="spot-chart-empty">
                 {!candleStatus
@@ -160,7 +186,7 @@ export function SpotMarketPanels({
               <thead>
                 <tr>
                   <th scope="col">Giá</th>
-                  <th scope="col">SL (SUI)</th>
+                  <th scope="col">SL ({baseSymbol})</th>
                   <th scope="col">Giờ</th>
                 </tr>
               </thead>
@@ -176,7 +202,7 @@ export function SpotMarketPanels({
                   >
                     <td
                       className={trade.side === 'buy' ? 'spot-bid' : 'spot-ask'}
-                      aria-label={`${trade.side === 'buy' ? 'Mua' : 'Bán'} ${spotNumber.format(trade.price)} DBUSDC`}
+                      aria-label={`${trade.side === 'buy' ? 'Mua' : 'Bán'} ${spotNumber.format(trade.price)} ${quoteSymbol}`}
                     >
                       {spotNumber.format(trade.price)}
                     </td>
