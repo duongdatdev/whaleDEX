@@ -55,6 +55,12 @@
   color: var(--color-on-primary);
   background: var(--color-primary);
 }
+.header a:hover {
+  background: var(--color-surface-hover);
+}
+.header a:last-child:hover {
+  background: var(--color-primary-hover);
+}
 .overview {
   display: grid;
   grid-template-columns: minmax(280px, 1fr) minmax(0, 1.55fr);
@@ -249,6 +255,72 @@
 }
 .page :global(.trading-workspace) {
   gap: 8px;
+}
+.page :global(.trading-workspace > .wallet-panel) {
+  grid-column: auto;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+.page :global(.wallet-panel > a) {
+  justify-self: start;
+}
+.page :global(.wallet-panel > .row button) {
+  min-height: 44px;
+}
+.page :global(.wallet-balance-row__coin) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.page :global(.wallet-balance-row) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  gap: 8px;
+}
+.walletOverview {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+.walletOverview > button {
+  justify-self: start;
+}
+.walletOverview > p,
+.walletOverview .positions,
+.walletOverview .sectionTitle {
+  margin: 0;
+}
+.walletOverview .positions {
+  display: grid;
+  gap: 10px;
+  background: var(--color-background-deep);
+}
+.walletOverview .positions p {
+  margin-top: 0;
+}
+.walletOverview .positions table {
+  table-layout: fixed;
+}
+.walletOverview .positions caption {
+  margin: 0;
+}
+.page :global(#account-heading .table-scroll table) {
+  min-width: 0;
+}
+.page :global(#account-heading .table-scroll th:first-child) {
+  text-align: left;
+}
+.page :global(:is(#account-heading, #activity)) {
+  scroll-margin-block-start: 170px;
+}
+@media (max-width: 1000px) {
+  .page :global(.trading-workspace) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 480px) {
+  .page :global(#account-heading .table-scroll :is(th, td)) {
+    padding: 6px 3px;
+    font-size: 12px;
+  }
 }
 @media (max-width: 900px) {
   .overview {

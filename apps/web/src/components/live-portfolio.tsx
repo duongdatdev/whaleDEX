@@ -18,17 +18,33 @@ export function formatRawAmount(raw: string, decimals: number): string {
 export function LivePortfolio({
   owner,
   historyEnabled = false,
+  showBalances = true,
 }: {
   owner?: string;
   historyEnabled?: boolean;
+  showBalances?: boolean;
 }) {
+  if (!showBalances && !historyEnabled) return null;
   return owner ? (
-    <PortfolioForOwner key={owner} owner={owner} historyEnabled={historyEnabled} />
+    <PortfolioForOwner
+      key={owner}
+      owner={owner}
+      historyEnabled={historyEnabled}
+      showBalances={showBalances}
+    />
   ) : (
     <p>Kết nối ví để đọc danh mục Testnet.</p>
   );
 }
-function PortfolioForOwner({ owner, historyEnabled }: { owner: string; historyEnabled: boolean }) {
+function PortfolioForOwner({
+  owner,
+  historyEnabled,
+  showBalances,
+}: {
+  owner: string;
+  historyEnabled: boolean;
+  showBalances: boolean;
+}) {
   const [wallet, setWallet] = useState<PortfolioWallet>();
   const [history, setHistory] = useState<PortfolioHistory>();
   const [pending, setPending] = useState(true);
@@ -57,10 +73,9 @@ function PortfolioForOwner({ owner, historyEnabled }: { owner: string; historyEn
               days,
             { cache: 'no-store', signal: controller.signal },
           );
-          if (historical.ok) {
-            const data = portfolioHistorySchema.parse(await historical.json());
-            if (!controller.signal.aborted) setHistory(data);
-          }
+          if (!historical.ok) throw new Error('Không đọc được lịch sử định giá. Hãy thử lại.');
+          const data = portfolioHistorySchema.parse(await historical.json());
+          if (!controller.signal.aborted) setHistory(data);
         }
       } catch (error) {
         if (!controller.signal.aborted) setError((error as Error).message);
@@ -74,22 +89,31 @@ function PortfolioForOwner({ owner, historyEnabled }: { owner: string; historyEn
   const valued = history?.snapshots.filter((point) => point.value !== null) ?? [];
   const max = Math.max(1, ...valued.map((point) => point.value!));
   return (
-    <section className={styles.positions} aria-label="Tổng quan danh mục Testnet">
-      <h2>Số dư ví Testnet</h2>
-      <p>Chỉ đọc các token hỗ trợ trong ví. Số dư BalanceManager và token khác nằm bên dưới.</p>
-      <button
-        className="btn btn-secondary"
-        disabled={pending}
-        onClick={() => {
-          setPending(true);
-          setRevision((value) => value + 1);
-        }}
-      >
-        Đọc lại số dư
-      </button>
-      {pending && <p role="status">Đang đọc số dư Testnet…</p>}
+    <section
+      className={styles.positions}
+      aria-label={showBalances ? 'Tổng quan danh mục Testnet' : 'Lịch sử định giá ví'}
+    >
+      <div className={styles.panelTitle}>
+        {showBalances ? <h2>Số dư ví Testnet</h2> : <h3>Giá trị lịch sử được ghi nhận</h3>}
+        <button
+          className="btn btn-secondary"
+          disabled={pending}
+          onClick={() => {
+            setPending(true);
+            setRevision((value) => value + 1);
+          }}
+        >
+          {showBalances ? 'Đọc lại số dư' : 'Làm mới lịch sử'}
+        </button>
+      </div>
+      {showBalances && <p>Chỉ đọc các token hỗ trợ trong ví Testnet.</p>}
+      {pending && (
+        <p role="status">
+          {showBalances ? 'Đang đọc số dư Testnet…' : 'Đang đọc lịch sử định giá…'}
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
-      {wallet && (
+      {showBalances && wallet && (
         <>
           <p>Cập nhật: {new Date(wallet.updatedAt).toLocaleString('vi-VN')}</p>
           <table>
@@ -112,14 +136,18 @@ function PortfolioForOwner({ owner, historyEnabled }: { owner: string; historyEn
           {!wallet.balances.length && <p>Ví chưa có token được hỗ trợ.</p>}
         </>
       )}
-      {historyEnabled && <h3>Giá trị lịch sử được ghi nhận</h3>}
+      {historyEnabled && showBalances && <h3>Giá trị lịch sử được ghi nhận</h3>}
       {historyEnabled && (
         <label>
           Khoảng thời gian{' '}
           <select
             aria-label="Khoảng thời gian lịch sử"
             value={days}
-            onChange={(event) => setDays(Number(event.target.value))}
+            onChange={(event) => {
+              setHistory(undefined);
+              setPending(true);
+              setDays(Number(event.target.value));
+            }}
           >
             <option value={7}>7 ngày</option>
             <option value={30}>30 ngày</option>
@@ -181,8 +209,6 @@ function PortfolioForOwner({ owner, historyEnabled }: { owner: string; historyEn
             <p>Chưa ghi nhận lịch sử. Lịch sử bắt đầu từ lần đọc số dư đầu tiên.</p>
           )}
         </>
-      ) : historyEnabled ? (
-        <p>Chưa tải được lịch sử định giá. Không có số liệu lãi/lỗ.</p>
       ) : null}
     </section>
   );

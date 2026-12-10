@@ -17,7 +17,14 @@ const challengeSchema = z.object({
 
 export function ConnectedPortfolio() {
   const account = useCurrentAccount();
-  return account ? <PortfolioSession key={account.address} account={account} /> : <LivePortfolio />;
+  return account ? (
+    <PortfolioSession key={account.address} account={account} />
+  ) : (
+    <section className={`panel ${styles.walletOverview}`} aria-labelledby="wallet-portfolio-title">
+      <h2 id="wallet-portfolio-title">Lịch sử và PnL</h2>
+      <LivePortfolio />
+    </section>
+  );
 }
 
 function PortfolioSession({
@@ -105,8 +112,8 @@ function PortfolioSession({
   }
 
   return (
-    <section aria-label="Danh mục ví">
-      <LivePortfolio owner={account.address} historyEnabled={expiresAt !== undefined} />
+    <section className={`panel ${styles.walletOverview}`} aria-labelledby="wallet-portfolio-title">
+      <h2 id="wallet-portfolio-title">Lịch sử và PnL</h2>
       <button
         type="button"
         className="btn btn-secondary"
@@ -120,6 +127,11 @@ function PortfolioSession({
       ) : (
         <PortfolioPnlPanel owner={account.address} />
       )}
+      <LivePortfolio
+        owner={account.address}
+        historyEnabled={expiresAt !== undefined}
+        showBalances={false}
+      />
       {error && <p role="alert">{error}</p>}
     </section>
   );

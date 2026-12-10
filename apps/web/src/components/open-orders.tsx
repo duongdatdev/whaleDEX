@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCurrentClient, useDAppKit } from '@mysten/dapp-kit-react';
 import { useEffect, useRef, useState } from 'react';
 import { formatUnits } from '../lib/amounts';
@@ -21,6 +22,7 @@ export function OpenOrders({
   tracker,
   disabled = false,
   marketId = 'SUI_DBUSDC',
+  fundingOnly = false,
   onReplace,
 }: {
   owner: string;
@@ -30,6 +32,7 @@ export function OpenOrders({
   tracker: TradingTransaction;
   disabled?: boolean;
   marketId?: MarketId;
+  fundingOnly?: boolean;
   onReplace?: (order: OpenOrder) => void;
 }) {
   const client = useCurrentClient();
@@ -197,8 +200,14 @@ export function OpenOrders({
             </p>
             {snapshot.orders.length === 0 ? (
               <p>
-                Chưa có lệnh mở cho tài khoản này. Đặt lệnh Mua hoặc Bán ở form phía trên; lệnh đã
-                khớp hết hoặc post-only không được đặt sẽ không xuất hiện ở đây.
+                Chưa có lệnh mở cho tài khoản này.{' '}
+                {fundingOnly ? (
+                  <Link href={marketId === 'SUI_DBUSDC' ? '/trade' : `/trade?market=${marketId}`}>
+                    Mở bàn giao dịch
+                  </Link>
+                ) : (
+                  'Lệnh chưa khớp hết sẽ xuất hiện tại đây.'
+                )}
               </p>
             ) : (
               <div className="table-scroll" role="region" aria-label="Lệnh mở" tabIndex={0}>
