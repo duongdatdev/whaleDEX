@@ -3,6 +3,7 @@ import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { bcs } from '@mysten/sui/bcs';
 import { Transaction } from '@mysten/sui/transactions';
 import {
+  allowlistedCoins,
   assertFresh,
   assertTestnet,
   buildSwap,
@@ -453,4 +454,21 @@ it('reserves gas from the same SUI balance when SUI is the selected quote input'
       expiresAt: Date.now() + 30_000,
     }),
   ).rejects.toThrow('Thiếu token đầu vào hoặc SUI dự phòng gas (0,1 SUI).');
+});
+
+describe('allowlistedCoins', () => {
+  it('keeps one entry per coin type even when the fee coin repeats the base coin', () => {
+    const coins = allowlistedCoins('DEEP_SUI');
+    expect(coins.map((coin) => coin.symbol)).toEqual(['DEEP', 'SUI']);
+    const types = coins.map((coin) => coin.type);
+    expect(new Set(types).size).toBe(types.length);
+  });
+
+  it('lists all three coins for markets without a repeated fee coin', () => {
+    expect(allowlistedCoins('SUI_DBUSDC').map((coin) => coin.symbol)).toEqual([
+      'SUI',
+      'DBUSDC',
+      'DEEP',
+    ]);
+  });
 });
