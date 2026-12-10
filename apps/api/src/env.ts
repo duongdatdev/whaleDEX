@@ -6,6 +6,15 @@ const envSchema = z.object({
   HOST: z.string().trim().min(1).default('127.0.0.1'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   APP_ORIGIN: z.string().url().default('http://localhost:3000'),
+  ADMIN_WALLET_ADDRESSES: z
+    .string()
+    .default('')
+    .transform((value) =>
+      value.trim()
+        ? [...new Set(value.split(',').map((address) => address.trim().toLowerCase()))]
+        : [],
+    )
+    .pipe(z.array(z.string().regex(/^0x[a-f0-9]{64}$/)).max(20)),
   DATABASE_URL: z
     .string()
     .url()

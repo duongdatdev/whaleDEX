@@ -1,0 +1,68 @@
+.toolbar,
+.actions {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.toolbar {
+  margin-block-end: 1rem;
+}
+
+.toolbar > div {
+  flex: 1 1 16rem;
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.audit {
+  grid-column: 1 / -1;
+}
+
+.form,
+.form label,
+.filter {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.form input,
+.form select,
+.form textarea,
+.filter select {
+  padding: 0.65rem;
+  color: inherit;
+  background: var(--color-bg-secondary, #11202a);
+  border: 1px solid var(--color-border, #36505c);
+  border-radius: 0.4rem;
+}
+
+.list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.list li,
+.confirm {
+  border-top: 1px solid var(--color-border, #36505c);
+  padding-block: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.address {
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono), monospace;
+}
+
+@media (max-width: 50rem) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

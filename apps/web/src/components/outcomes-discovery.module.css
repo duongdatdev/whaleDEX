@@ -1,0 +1,516 @@
+.page {
+  display: grid;
+  gap: 18px;
+  max-width: var(--width-content, 1200px);
+  min-width: 0;
+  margin: 18px auto 42px;
+}
+
+.header,
+.headerActions,
+.meta,
+.sectionTitle,
+.chartTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.header h1 {
+  margin: 0;
+  font-size: clamp(24px, 3vw, 32px);
+}
+
+.kicker {
+  margin: 0 0 5px;
+  color: var(--color-primary);
+  font: 11px var(--font-family-mono);
+  letter-spacing: 0.08em;
+}
+
+.subtitle,
+.reference,
+.disclosure,
+.sideNote,
+.card > p {
+  margin: 5px 0 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.headerActions {
+  flex: 0 0 auto;
+}
+
+.secondary,
+.refresh,
+.odds button,
+.rowChoices button,
+.cardChoices button {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border-strong, var(--color-control-border));
+  border-radius: var(--radius-control);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.refresh {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: 600;
+}
+
+.secondary:disabled,
+.refresh:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.secondary:focus-visible,
+.refresh:focus-visible,
+.question:focus-visible,
+.marketTitle:focus-visible,
+.odds button:focus-visible,
+.rowChoices button:focus-visible,
+.cardChoices button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.activeFilter,
+.assetTag,
+.filterButton {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font-size: 13px;
+}
+
+.activeFilter {
+  cursor: pointer;
+  border: 1px solid var(--color-primary);
+  color: var(--color-primary);
+}
+
+.filterButton {
+  border: 1px solid var(--color-border);
+  cursor: pointer;
+}
+
+.filterButton:hover,
+.assetTag:hover {
+  background: var(--color-surface-hover);
+}
+
+.filterButton:focus-visible,
+.activeFilter:focus-visible,
+.search input:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.assetTag {
+  border: 1px solid var(--color-border);
+  font-family: var(--font-family-mono);
+}
+
+.search {
+  min-width: min(210px, 32vw);
+  margin-left: 4px;
+}
+
+.search input {
+  width: 100%;
+  min-height: 40px;
+  padding: 7px 10px;
+  border: 1px solid var(--color-border-strong, var(--color-control-border));
+  border-radius: var(--radius-control);
+  background: var(--color-background);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.filterCount {
+  margin-left: auto;
+  color: var(--color-text-muted);
+  font: 12px var(--font-family-mono);
+}
+
+.noResults {
+  margin: 0;
+  padding: 22px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(290px, 0.9fr);
+  align-items: start;
+  gap: 14px;
+}
+
+.featured,
+.side,
+.more,
+.empty {
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+.featured {
+  padding: clamp(14px, 2.3vw, 26px);
+}
+
+.meta {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  color: var(--color-text-muted);
+  font: 11px var(--font-family-mono);
+}
+
+.meta > span:last-child {
+  margin-left: auto;
+  color: var(--color-text);
+}
+
+.liveMark {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-buy);
+}
+
+.question {
+  display: block;
+  margin: 24px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: 600 clamp(22px, 3vw, 34px)/1.25 var(--font-family-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.question:hover {
+  color: var(--color-primary-hover);
+}
+
+.reference {
+  margin-top: 10px;
+  font-family: var(--font-family-mono);
+}
+
+.odds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.odds button {
+  display: flex;
+  min-height: 64px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+}
+
+.odds button strong,
+.rowChoices b,
+.cardChoices b {
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.up {
+  border-color: color-mix(in srgb, var(--color-buy) 55%, var(--color-border));
+}
+
+.up strong {
+  color: var(--color-buy);
+}
+
+.down {
+  border-color: color-mix(in srgb, var(--color-sell) 55%, var(--color-border));
+}
+
+.down strong {
+  color: var(--color-sell);
+}
+
+.chartTitle {
+  margin-top: 24px;
+}
+
+.chartTitle h2,
+.sectionTitle h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.chartTitle > span,
+.sectionTitle > span {
+  color: var(--color-text-muted);
+  font: 11px var(--font-family-mono);
+}
+
+.chart {
+  display: grid;
+  height: 130px;
+  place-items: center;
+  margin-top: 10px;
+  border-block: 1px solid var(--color-border);
+}
+
+.chart canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.chart p {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.disclosure {
+  margin-top: 12px;
+}
+
+.side {
+  padding: 16px;
+}
+
+.sectionTitle {
+  margin-bottom: 12px;
+}
+
+.sectionTitle .kicker {
+  font-size: 10px;
+}
+
+.row {
+  display: grid;
+  gap: 7px;
+  padding: 13px 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.marketTitle {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.marketTitle > span {
+  color: var(--color-text-muted);
+  font: 11px var(--font-family-mono);
+}
+
+.marketTitle > strong {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.row > small {
+  color: var(--color-text-muted);
+  font: 11px var(--font-family-mono);
+}
+
+.rowChoices,
+.cardChoices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.rowChoices button,
+.cardChoices button {
+  display: flex;
+  min-height: 40px;
+  justify-content: space-between;
+  align-items: center;
+  padding-inline: 9px;
+  font-size: 12px;
+}
+
+.sideNote {
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+  font-size: 11px;
+}
+
+.more {
+  padding: clamp(14px, 2vw, 20px);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 10px;
+}
+
+.card {
+  display: grid;
+  align-content: start;
+  gap: 9px;
+  min-width: 0;
+  padding: 13px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-background-deep, var(--color-background));
+}
+
+.cardChoices button:first-child {
+  color: var(--color-buy);
+}
+
+.cardChoices button:last-child {
+  color: var(--color-sell);
+}
+
+.empty {
+  padding: clamp(20px, 5vw, 48px);
+}
+
+.empty h2 {
+  margin: 0;
+}
+
+.empty > p:not(:first-child) {
+  color: var(--color-text-muted);
+}
+
+.empty button {
+  margin-top: 10px;
+}
+
+@media (max-width: 980px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .page {
+    gap: 13px;
+    margin: 12px 0 30px;
+  }
+
+  .header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .headerActions {
+    width: 100%;
+  }
+
+  .headerActions button {
+    flex: 1;
+  }
+
+  .filters {
+    gap: 6px;
+    overflow-x: auto;
+  }
+
+  .activeFilter,
+  .assetTag,
+  .filterButton {
+    flex: 0 0 auto;
+  }
+
+  .search {
+    flex: 1 0 160px;
+  }
+
+  .filterCount {
+    flex: 0 0 auto;
+  }
+
+  .featured,
+  .side {
+    padding: 13px;
+  }
+
+  .meta {
+    gap: 7px;
+    font-size: 10px;
+  }
+
+  .meta > span:last-child {
+    margin-left: 0;
+  }
+
+  .question {
+    margin-top: 18px;
+  }
+
+  .odds {
+    gap: 7px;
+  }
+
+  .odds button {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .rowChoices button,
+  .cardChoices button {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page *,
+  .page *::before,
+  .page *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

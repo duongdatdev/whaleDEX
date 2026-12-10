@@ -2,12 +2,23 @@ import type { FastifyInstance } from 'fastify';
 import type { DocumentStore } from './db.js';
 import { createSessionService, serviceError } from './sessions.js';
 import { registerWalletSession } from './wallet-session.js';
+import { registerAlerts } from './alerts.js';
+import { createAlertWorker, type AlertTrade } from './alert-worker.js';
 import { registerPortfolio, type PortfolioDependencies } from './portfolio.js';
+import { registerPoints } from './points.js';
+import { registerReferrals } from './referrals.js';
+import { registerClaims } from './claims.js';
+import { registerOutcomes } from './outcomes.js';
+import { registerAdmin } from './admin.js';
+import { registerWalletReferrals } from './wallet-referrals.js';
 
 export type ApplicationDependencies = PortfolioDependencies & {
   store?: DocumentStore;
   origin?: string;
   now?: () => number;
+  loadAlertTrades?: () => Promise<AlertTrade[]>;
+  alertPollMs?: number;
+  adminWallets?: ReadonlySet<string>;
 };
 
 export function registerApplicationServices(
@@ -16,8 +27,41 @@ export function registerApplicationServices(
 ) {
   const { store, origin = 'http://localhost:3000', now = Date.now } = dependencies;
   const sessions = store ? createSessionService({ store, origin, now }) : null;
-  if (store && sessions) registerWalletSession(app, { store, sessions, origin, now });
+  registerAdmin(app, { store, sessions, origin, now, adminWallets: dependencies.adminWallets });
   registerPortfolio(app, dependencies);
+  registerOutcomes(app, store && sessions ? { store, sessions, now } : undefined);
+  const readWallet =
+    store && sessions && registerWalletSession(app, { store, sessions, origin, now });
+  if (store && sessions) registerAlerts(app, { store, sessions, now });
+  if (store && sessions && readWallet) registerPoints(app, { store, sessions, now, readWallet });
+  if (store && sessions && readWallet)
+    registerWalletReferrals(app, { store, sessions, now, readWallet });
+  if (store && sessions) registerReferrals(app, { store, sessions });
+  if (store && sessions) registerClaims(app, { store, sessions, now });
+  if (store && dependencies.loadAlertTrades) {
+    const worker = createAlertWorker({ store, loadTrades: dependencies.loadAlertTrades, now });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    let active: Promise<void> | undefined;
+    const poll = () => {
+      active = worker
+        .tick()
+        .catch(() => {
+          app.log.warn({ code: 'ALERT_PRICE_UNAVAILABLE' }, 'Alert poll failed');
+        })
+        .finally(() => {
+          if (!stopped) timer = setTimeout(poll, Math.max(1000, dependencies.alertPollMs ?? 15000));
+        });
+    };
+    app.addHook('onReady', async () => {
+      poll();
+    });
+    app.addHook('onClose', async () => {
+      stopped = true;
+      clearTimeout(timer);
+      await active;
+    });
+  }
   app.get('/v1/demo/session', async (request, reply) => {
     if (!sessions) throw serviceError(503, 'Application storage unavailable');
     await sessions.resolveDemoSession(request, reply);

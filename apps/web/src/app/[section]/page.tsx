@@ -2,25 +2,27 @@ import { notFound } from 'next/navigation';
 import { productPreviews } from '../../lib/product-previews';
 import { PageHeading, SiteLayout } from '../../components/site-layout';
 import { ExplorerDemo } from '../../components/explorer-demo';
-import { SubaccountsLoader } from '../../components/testnet-product-loaders';
-import { PointsDemo } from '../../components/points-demo';
-import { AnnouncementsDemo } from '../../components/announcements-demo';
-import { OutcomesDemo } from '../../components/outcomes-demo';
-import { EarnDemo } from '../../components/earn-demo';
-import { StakingDemo } from '../../components/staking-demo';
-import { ReferralsDemo } from '../../components/referrals-demo';
-import { LeaderboardDemo } from '../../components/leaderboard-demo';
+import { WalletPoints } from '../../components/wallet-points';
+import { Announcements } from '../../components/announcements';
+import {
+  EarnLoader,
+  PredictLoader,
+  StakingLoader,
+  SubaccountsLoader,
+} from '../../components/testnet-product-loaders';
+import { WalletReferrals } from '../../components/wallet-referrals';
+import { ActivityLeaderboard } from '../../components/activity-leaderboard';
 
 const content = {
-  outcomes: OutcomesDemo,
-  earn: EarnDemo,
-  staking: StakingDemo,
-  referrals: ReferralsDemo,
-  leaderboard: LeaderboardDemo,
+  outcomes: PredictLoader,
+  earn: EarnLoader,
+  staking: StakingLoader,
+  referrals: WalletReferrals,
+  leaderboard: ActivityLeaderboard,
   explorer: ExplorerDemo,
   subAccounts: SubaccountsLoader,
-  points: PointsDemo,
-  announcements: AnnouncementsDemo,
+  points: WalletPoints,
+  announcements: Announcements,
 };
 
 export const dynamicParams = false;
@@ -35,11 +37,9 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   if (!product) notFound();
   const Content = content[product.slug];
   return (
-    <SiteLayout active={section} demo={section !== 'explorer' && section !== 'subAccounts'}>
+    <SiteLayout active={section}>
       <main id="main-content" className="container app-page">
-        {section !== 'earn' && section !== 'referrals' && (
-          <PageHeading title={product.title} description={product.description} />
-        )}
+        <PageHeading title={product.title} description={product.description} />
         <Content description={product.description} />
       </main>
     </SiteLayout>

@@ -2,27 +2,27 @@ export const productPreviews = [
   {
     slug: 'outcomes',
     title: 'Dự đoán',
-    description: 'Chọn thị trường để xem kết quả và điều kiện quyết toán.',
+    description: 'Khám phá thị trường BTC và ETH trên DeepBook Predict Testnet.',
   },
   {
     slug: 'earn',
     title: 'Earn',
-    description: 'Theo dõi tài sản cho vay, tài sản thế chấp và khoản vay.',
+    description: 'Cung cấp thanh khoản, quản lý ký quỹ và vay DBUSDC qua DeepBook Margin Testnet.',
   },
   {
     slug: 'staking',
     title: 'Staking',
-    description: 'So sánh validator và thử ủy quyền SUI trong phiên demo.',
+    description: 'Đọc validator và vị thế ủy quyền SUI trực tiếp trên Testnet.',
   },
   {
     slug: 'referrals',
     title: 'Giới thiệu',
-    description: 'Theo dõi mã mời và phần thưởng giới thiệu.',
+    description: 'Tạo và ghi nhận mã giới thiệu bằng ví Sui Testnet đã xác minh.',
   },
   {
     slug: 'leaderboard',
     title: 'Xếp hạng',
-    description: 'So sánh hiệu suất giao dịch Spot theo kỳ 7 hoặc 30 ngày.',
+    description: 'Xem khối lượng khớp lệnh SUI/DBUSDC theo BalanceManager trong 7 hoặc 30 ngày.',
   },
   {
     slug: 'explorer',
@@ -32,7 +32,7 @@ export const productPreviews = [
   {
     slug: 'subAccounts',
     title: 'Tài khoản phụ',
-    description: 'Xem phân bổ số dư giữa các tài khoản giao dịch.',
+    description: 'Quản lý số dư và chuyển token giữa các BalanceManager của ví trên Testnet.',
   },
   {
     slug: 'points',

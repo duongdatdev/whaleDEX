@@ -1,7 +1,7 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { verifyPersonalMessageSignature } from '@mysten/sui/verify';
 import { z } from 'zod';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { DocumentStore } from './db.js';
 import { serviceError, type SessionService } from './sessions.js';
 
@@ -19,6 +19,12 @@ export function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {
   if (!result.success) throw serviceError(400, 'Invalid request');
   return result.data;
 }
+export function requireMatchingWallet(request: FastifyRequest, wallet: { address: string } | null) {
+  if (!wallet) throw serviceError(401, 'Wallet session required');
+  const { address } = parseBody(z.object({ address: addressSchema }).strict(), request.query);
+  if (address !== wallet.address) throw serviceError(403, 'Wallet session does not match');
+  return wallet.address;
+}
 export function registerWalletSession(
   app: FastifyInstance,
   {
@@ -26,17 +32,67 @@ export function registerWalletSession(
     sessions,
     origin,
     now,
-  }: { store: DocumentStore; sessions: SessionService; origin: string; now: () => number },
+    administrator,
+  }: {
+    store: DocumentStore;
+    sessions: SessionService;
+    origin: string;
+    now: () => number;
+    administrator?: ReadonlySet<string>;
+  },
 ) {
-  app.post('/v1/auth/challenge', async (request, reply) => {
+  const prefix = administrator ? '/v1/admin/auth' : '/v1/auth';
+  const challengeStore = administrator ? 'admin_wallet_challenges' : 'wallet_challenges';
+  const sessionStore = administrator ? 'admin_wallet_sessions' : 'wallet_sessions';
+  const cookieName = administrator ? 'whaledex_admin' : 'whaledex_wallet';
+  const cookiePath = administrator ? '/api/application/admin' : '/';
+  const cookieFlags = `Path=${cookiePath}; HttpOnly; SameSite=Strict${origin.startsWith('https:') ? '; Secure' : ''}`;
+  const lifetime = administrator ? 900 : 3600;
+  const authLimits = administrator ? { bodyLimit: 32768 } : {};
+  let adminWindow: { start: number; requests: number } | undefined;
+
+  function requireOrigin(request: FastifyRequest) {
     sessions.requireSameOrigin(request);
+    if (!administrator) return;
+    const time = now();
+    if (!adminWindow || time - adminWindow.start >= 60_000)
+      adminWindow = { start: time, requests: 0 };
+    if (++adminWindow.requests > 30) throw serviceError(429, 'Try again in one minute');
+  }
+  function readToken(request: FastifyRequest) {
+    const prefix = `${cookieName}=`;
+    const token = request.headers.cookie
+      ?.split(';')
+      .map((part) => part.trim())
+      .find((part) => part.startsWith(prefix))
+      ?.slice(prefix.length);
+    return token && /^[a-f0-9]{64}$/.test(token) ? token : undefined;
+  }
+  function sessionKey(token: string) {
+    return administrator ? createHash('sha256').update(token).digest('hex') : token;
+  }
+  async function readSession(request: FastifyRequest) {
+    const token = readToken(request);
+    const session = token ? await store.get<WalletSession>(sessionStore, sessionKey(token)) : null;
+    if (!session || session.revoked || session.expiresAt <= now()) return null;
+    return !administrator || administrator.has(session.address) ? session : null;
+  }
+
+  app.post(prefix + '/challenge', authLimits, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    requireOrigin(request);
     const { address } = parseBody(z.object({ address: addressSchema }).strict(), request.body);
+    if (administrator && !administrator.has(address))
+      throw serviceError(403, 'Admin access denied');
     const demo = await sessions.resolveDemoSession(request, reply);
     const nonce = randomBytes(32).toString('hex');
     const expiresAt = now() + 5 * 60 * 1000;
-    const message = `WhaleDEX wallet session\nOrigin: ${origin}\nAddress: ${address}\nNonce: ${nonce}\nIssued: ${new Date(now()).toISOString()}\nExpires: ${new Date(expiresAt).toISOString()}\nPurpose: authenticate read-only app services; no transaction authorization`;
+    const purpose = administrator
+      ? 'Authorize a WhaleDEX administration session for publishing announcements; no blockchain transaction'
+      : 'Authenticate WhaleDEX account services; no blockchain transaction authorization';
+    const message = `WhaleDEX wallet session\nOrigin: ${origin}\nAddress: ${address}\nNonce: ${nonce}\nIssued: ${new Date(now()).toISOString()}\nExpires: ${new Date(expiresAt).toISOString()}\nPurpose: ${purpose}`;
     await store.update<Challenge, void>(
-      'wallet_challenges',
+      challengeStore,
       demo,
       { nonce, address, message, expiresAt, used: false },
       (state) =>
@@ -44,8 +100,9 @@ export function registerWalletSession(
     );
     return { nonce, message, expiresAt };
   });
-  app.post('/v1/auth/verify', async (request, reply) => {
-    sessions.requireSameOrigin(request);
+  app.post(prefix + '/verify', authLimits, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    requireOrigin(request);
     const { nonce, signature } = parseBody(
       z
         .object({
@@ -57,7 +114,7 @@ export function registerWalletSession(
     );
     const demo = await sessions.resolveDemoSession(request, reply);
     const challenge = await store.update<Challenge | Record<string, never>, Challenge>(
-      'wallet_challenges',
+      challengeStore,
       demo,
       {},
       (state) => {
@@ -72,6 +129,8 @@ export function registerWalletSession(
         return { ...state } as Challenge;
       },
     );
+    if (administrator && !administrator.has(challenge.address))
+      throw serviceError(403, 'Admin access denied');
     try {
       await verifyPersonalMessageSignature(new TextEncoder().encode(challenge.message), signature, {
         address: challenge.address,
@@ -80,45 +139,32 @@ export function registerWalletSession(
       throw serviceError(401, 'Signature rejected');
     }
     const token = randomBytes(32).toString('hex');
+    const expiresAt = now() + lifetime * 1000;
     await store.update<WalletSession, void>(
-      'wallet_sessions',
-      token,
-      { address: challenge.address, expiresAt: now() + 60 * 60 * 1000, revoked: false },
+      sessionStore,
+      sessionKey(token),
+      { address: challenge.address, expiresAt, revoked: false },
       () => undefined,
     );
-    reply.header(
-      'Set-Cookie',
-      `whaledex_wallet=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=3600${origin.startsWith('https:') ? '; Secure' : ''}`,
-    );
-    return { address: challenge.address, expiresAt: now() + 60 * 60 * 1000 };
+    reply.header('Set-Cookie', `${cookieName}=${token}; ${cookieFlags}; Max-Age=${lifetime}`);
+    return { address: challenge.address, expiresAt };
   });
-  app.get('/v1/auth/session', async (request, reply) => {
+  app.get(prefix + '/session', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
-    const token = request.headers.cookie
-      ?.split(';')
-      .map((part) => part.trim())
-      .find((part) => part.startsWith('whaledex_wallet='))
-      ?.slice('whaledex_wallet='.length);
-    const session =
-      token && /^[a-f0-9]{64}$/.test(token)
-        ? await store.get<WalletSession>('wallet_sessions', token)
-        : null;
-    if (!session || session.revoked || session.expiresAt <= now())
-      throw serviceError(401, 'Wallet session required');
+    const session = await readSession(request);
+    if (!session) throw serviceError(401, 'Wallet session required');
     return { address: session.address, expiresAt: session.expiresAt };
   });
-  app.post('/v1/auth/logout', async (request, reply) => {
+  app.post(prefix + '/logout', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
     sessions.requireSameOrigin(request);
-    const token = request.headers.cookie
-      ?.split(';')
-      .map((part) => part.trim())
-      .find((part) => part.startsWith('whaledex_wallet='))
-      ?.slice('whaledex_wallet='.length);
-    if (token && /^[a-f0-9]{64}$/.test(token))
-      await store.update('wallet_sessions', token, { revoked: true }, (state) => {
+    const token = readToken(request);
+    if (token && (!administrator || (await readSession(request))))
+      await store.update(sessionStore, sessionKey(token), { revoked: true }, (state) => {
         state.revoked = true;
       });
-    reply.header('Set-Cookie', 'whaledex_wallet=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0');
+    reply.header('Set-Cookie', `${cookieName}=; ${cookieFlags}; Max-Age=0`);
     return { loggedOut: true };
   });
+  return readSession;
 }
