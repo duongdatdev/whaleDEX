@@ -5,6 +5,43 @@
   min-width: 0;
 }
 
+.portfolioHeader {
+  display: grid;
+  gap: 18px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.portfolioHeader > a {
+  width: fit-content;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-primary);
+}
+
+.portfolioHeader > div > p:last-child {
+  margin: 6px 0 0;
+  color: var(--color-text-muted);
+}
+
+.portfolioHeader h1 {
+  margin: 0;
+  font-size: clamp(24px, 3vw, 32px);
+}
+
+.portfolioKicker {
+  margin: 0 0 6px;
+  color: var(--color-primary);
+  font: 11px var(--font-family-mono);
+  letter-spacing: 0.08em;
+}
+
+.portfolioHeader a:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
 .panelHeading,
 .inputRow,
 .accountBox,

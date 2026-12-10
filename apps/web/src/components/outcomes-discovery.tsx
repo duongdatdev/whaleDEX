@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import Link from 'next/link';
 import type { PredictBoard } from '../lib/predict-live';
 import styles from './outcomes-discovery.module.css';
 
@@ -29,7 +30,6 @@ type OutcomesDiscoveryProps = {
   boards: PredictBoard[];
   selectedId: string | undefined;
   onTrade: (id: string, side: 'up' | 'down') => void;
-  onPositions: () => void;
   onRefresh: () => void;
   refreshing: boolean;
 };
@@ -121,7 +121,6 @@ export function OutcomesDiscovery({
   boards,
   selectedId,
   onTrade,
-  onPositions,
   onRefresh,
   refreshing,
 }: OutcomesDiscoveryProps) {
@@ -206,9 +205,9 @@ export function OutcomesDiscovery({
           </p>
         </div>
         <div className={styles.headerActions}>
-          <button type="button" className={styles.secondary} onClick={onPositions}>
+          <Link className={styles.secondary} href="/outcomes/portfolio">
             Kết quả của tôi
-          </button>
+          </Link>
           <button
             type="button"
             className={styles.secondary}

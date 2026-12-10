@@ -3,6 +3,7 @@
 import type { MintPlan, QueuedOrderView, SellPlan } from '@mysten/deepbook-v3/predict';
 import { cost } from '@mysten/deepbook-v3/predict';
 import { useCurrentAccount, useCurrentClient, useCurrentNetwork } from '@mysten/dapp-kit-react';
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PredictBoard, PredictMarketDetail } from '../lib/predict-live';
 import {
@@ -277,9 +278,11 @@ function PredictMarketDetailView({
 export function PredictLive({
   description,
   detail,
+  view = 'discovery',
 }: {
   description?: string;
   detail?: PredictMarketRoute;
+  view?: 'discovery' | 'portfolio';
 }) {
   const account = useCurrentAccount({ dAppKit });
   const network = useCurrentNetwork({ dAppKit });
@@ -1206,12 +1209,20 @@ export function PredictLive({
               now={now}
               onTrade={(outcome) => openTicket(detail.marketId, outcome)}
             />
+          ) : view === 'portfolio' ? (
+            <section className={styles.portfolioHeader} aria-labelledby="predict-portfolio-title">
+              <Link href="/outcomes?view=crypto">Quay lại thị trường Crypto</Link>
+              <div>
+                <p className={styles.portfolioKicker}>PREDICT · SUI TESTNET</p>
+                <h1 id="predict-portfolio-title">Kết quả của tôi</h1>
+                <p>Theo dõi lệnh, vị thế và trạng thái quyết toán của ví.</p>
+              </div>
+            </section>
           ) : (
             <OutcomesDiscovery
               boards={boards}
               selectedId={selectedId || undefined}
               onTrade={openTicket}
-              onPositions={() => positionsRef.current?.focus()}
               onRefresh={refresh}
               refreshing={refreshing}
             />
