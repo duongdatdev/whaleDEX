@@ -10,6 +10,11 @@ import {
   type SuiReadiness,
 } from '@whaledex/shared';
 import { createSuiReadinessCheck } from './sui.js';
+import { registerMarketRoutes } from './markets.js';
+import { registerExplorerRoutes, createExplorerReader } from './explorer.js';
+import { registerDemoContentRoutes } from './demo-content.js';
+import { registerLeaderboardRoutes } from './leaderboard.js';
+import { registerReadControls } from './read-controls.js';
 
 export function buildApp(
   options: FastifyServerOptions = {},
@@ -31,6 +36,13 @@ export function buildApp(
   app.get<{ Reply: HealthResponse }>('/health', async () => {
     return healthResponseSchema.parse({ status: 'ok' });
   });
+  registerReadControls(app);
+  const testnetProvider =
+    defaultNetwork === 'testnet' ? { grpcUrl: network.grpcUrl, timeoutMs: network.timeoutMs } : {};
+  registerMarketRoutes(app, testnetProvider);
+  registerExplorerRoutes(app, createExplorerReader(testnetProvider));
+  registerDemoContentRoutes(app);
+  registerLeaderboardRoutes(app);
 
   app.get<{ Reply: SuiReadiness }>('/ready', async (_request, reply) => {
     const readiness = await checkSui();
