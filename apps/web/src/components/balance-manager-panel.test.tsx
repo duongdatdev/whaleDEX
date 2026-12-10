@@ -76,7 +76,14 @@ function portfolio(owner = mocks.firstOwner, managerId = mocks.firstManager) {
     owner,
     managerId,
     updatedAt: Date.now(),
-    available: { SUI: 2_500_000_000n, DBUSDC: 20_000_000n, DEEP: 4_000_000n },
+    available: {
+      SUI: 2_500_000_000n,
+      DBUSDC: 20_000_000n,
+      DEEP: 4_000_000n,
+      DBUSDT: 5_000_000n,
+      WAL: 6_000_000_000n,
+      DBTC: 7_000_000n,
+    },
     locked: { SUI: 100_000_000n, DBUSDC: 2_000_000n, DEEP: 300_000n },
     settled: { SUI: 50_000_000n, DBUSDC: 1_000_000n, DEEP: 20_000n },
   };

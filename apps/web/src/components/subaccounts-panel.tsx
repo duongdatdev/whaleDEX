@@ -6,10 +6,10 @@ import {
   useCurrentNetwork,
   useDAppKit,
 } from '@mysten/dapp-kit-react';
+import { accountAssetDecimals, accountAssetSymbols } from '@whaledex/shared';
 import type { Transaction } from '@mysten/sui/transactions';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatUnits, parseUnits } from '../lib/amounts';
-import { MARKET } from '../lib/deepbook';
 import {
   prepareBalanceManagerDeposit,
   prepareBalanceManagerWithdrawal,
@@ -29,11 +29,11 @@ import {
 import styles from './subaccounts-panel.module.css';
 import { dAppKit } from '../lib/dapp-kit';
 
-const COINS = [
-  { key: 'SUI', label: 'SUI', decimals: MARKET.base.decimals },
-  { key: 'DBUSDC', label: 'DBUSDC', decimals: MARKET.quote.decimals },
-  { key: 'DEEP', label: 'DEEP', decimals: MARKET.fee.decimals },
-] as const;
+const COINS = accountAssetSymbols.map((key) => ({
+  key,
+  label: key,
+  decimals: accountAssetDecimals[key],
+})) satisfies ReadonlyArray<{ key: BalanceManagerCoinKey; label: string; decimals: number }>;
 type Operation = 'deposit' | 'withdraw' | 'transfer';
 type PreparedOperation = PreparedBalanceManagerOperation | PreparedSubaccountTransfer;
 type Review = {
