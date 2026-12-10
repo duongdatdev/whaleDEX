@@ -8,6 +8,47 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('keeps the empty-history message for stale feeds without source data and warns for old data', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({
+          candles: [],
+          trades: [],
+          freshness: [
+            { status: 'stale', sourceUpdatedAt: null },
+            { status: 'stale', sourceUpdatedAt: null },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          candles: [],
+          trades: [],
+          freshness: [
+            { status: 'stale', sourceUpdatedAt: 1000 },
+            { status: 'stale', sourceUpdatedAt: 1000 },
+          ],
+        }),
+      ),
+  );
+
+  render(<SpotMarketPanels depth={null} market={null} />);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(screen.getByText('Chưa có giao dịch trong khung dữ liệu này.')).toBeInTheDocument();
+  expect(screen.queryByText('Dữ liệu nguồn đã cũ · Đang làm mới')).not.toBeInTheDocument();
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+  expect(screen.getByText('Dữ liệu nguồn đã cũ · Đang làm mới')).toBeInTheDocument();
+});
+
 it('draws a streamed fill immediately and counts its volume once after the indexer catches up', async () => {
   vi.useFakeTimers();
   const candle = { time: 1796515200000, open: 1, high: 2, low: 1, close: 2, volume: 4 };
