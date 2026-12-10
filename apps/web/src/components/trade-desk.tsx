@@ -36,13 +36,6 @@ import type { SpotTrade } from '../lib/spot-market-data';
 
 export type TradeDeskView = 'all' | 'terminal' | 'trade' | 'markets' | 'orders' | 'funding';
 
-const bookTime = new Intl.DateTimeFormat('vi-VN', {
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  timeZone: 'Asia/Ho_Chi_Minh',
-});
-
 function formatBasisPoints(value: bigint) {
   const absolute = value < 0n ? -value : value;
   const sign = value > 0n ? '+' : value < 0n ? '−' : '';
@@ -87,7 +80,6 @@ export function TradeDesk({
   const lock = useRef(false);
   const request = useRef(0);
   const [now, setNow] = useState(() => Date.now());
-  const marketPanel = useRef<HTMLDetailsElement>(null);
   const refreshBook = useRef<() => void>(() => {});
   const tracker = useTradingTransaction(() => {
     request.current++;
@@ -98,32 +90,10 @@ export function TradeDesk({
   const { record, checking, unresolved } = tracker;
   const receiptMarket = getMarket(record?.spotOrder?.market ?? 'SUI_DBUSDC');
   const busy = preparing || tracker.busy;
-  const MarketContainer = view === 'terminal' ? 'details' : 'section';
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, []);
-  useEffect(() => {
-    if (!marketPanel.current || typeof window.matchMedia !== 'function') return;
-    const query = window.matchMedia('(max-width: 820px)');
-    const setMarketOpen = () => {
-      if (marketPanel.current) marketPanel.current.open = !query.matches;
-    };
-    setMarketOpen();
-    const openLinkedMarket = () => {
-      if (window.location.hash === '#markets' && marketPanel.current) {
-        marketPanel.current.open = true;
-        marketPanel.current.scrollIntoView?.();
-      }
-    };
-    openLinkedMarket();
-    query.addEventListener('change', setMarketOpen);
-    window.addEventListener('hashchange', openLinkedMarket);
-    return () => {
-      query.removeEventListener('change', setMarketOpen);
-      window.removeEventListener('hashchange', openLinkedMarket);
-    };
   }, []);
   useEffect(() => {
     let previousAccount = kit.stores.$connection.get().account;
@@ -675,128 +645,89 @@ export function TradeDesk({
           )}
         </section>
       )}
-      {(view === 'all' || view === 'terminal' || view === 'markets') && (
-        <MarketContainer
-          id="markets"
-          ref={view === 'terminal' ? marketPanel : undefined}
-          className={`panel ${view === 'terminal' ? 'terminal-market' : ''}`}
-          aria-labelledby="market-heading"
-        >
-          {view === 'terminal' && <summary>Sổ lệnh</summary>}
-          <div className={view === 'terminal' ? 'terminal-market-content' : undefined}>
-            <div className="row">
-              <h2 id="market-heading">
-                {view === 'terminal'
-                  ? 'Sổ lệnh'
-                  : `${marketDefinition.base.symbol} / ${marketDefinition.quote.symbol}`}
-              </h2>
-              {view !== 'terminal' && (
-                <button onClick={() => setMarketVersion((value) => value + 1)}>
-                  Làm mới thị trường
-                </button>
-              )}
-            </div>
-            <p hidden={view === 'terminal'}>
-              DeepBookV3 · Testnet ·{' '}
-              <a
-                href={`https://suiscan.xyz/testnet/object/${marketDefinition.pool}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Pool đã đối chiếu SDK ↗
-              </a>
-            </p>
-            {marketError ? (
-              <p role="alert">Không đọc được thị trường. Dữ liệu cũ không dùng để giao dịch.</p>
-            ) : !market ? (
-              <p role="status">Đang xác minh pool và tải sổ lệnh…</p>
-            ) : view === 'terminal' ? (
-              <p>
-                <strong className={live ? 'spot-bid' : undefined}>
-                  {live ? 'Luồng Testnet đã kết nối' : 'Làm mới dự phòng'}
-                </strong>
-                {' · Lần đọc gần nhất '}
-                <time dateTime={new Date(market.updatedAt).toISOString()}>
-                  {bookTime.format(market.updatedAt)}
-                </time>
-                {' UTC+7'}
-                {now - market.updatedAt > 30_000 ? ' · Dữ liệu cũ, hãy làm mới' : ''}
-              </p>
-            ) : (
-              <p>
-                Cập nhật {Math.max(0, Math.floor((now - market.updatedAt) / 1000))} giây trước{' '}
-                {now - market.updatedAt > 30_000 ? '· Dữ liệu cũ, hãy làm mới' : ''}
-              </p>
-            )}
-            <div className={view === 'terminal' ? 'terminal-market-data' : undefined}>
-              {market && !marketError && (
-                <>
-                  {view === 'markets' && <MarketDepthChart market={market} />}
-                  {view === 'terminal' ? (
-                    <SpotOrderBook
-                      baseSymbol={marketDefinition.base.symbol}
-                      quoteSymbol={marketDefinition.quote.symbol}
-                      bids={market.book.bid_prices.map((price, i) => ({
-                        price,
-                        size: market.book.bid_quantities[i]!,
-                      }))}
-                      asks={market.book.ask_prices.map((price, i) => ({
-                        price,
-                        size: market.book.ask_quantities[i]!,
-                      }))}
-                    />
-                  ) : (
-                    <div className="book-grid">
-                      {(['ask', 'bid'] as const).map((kind) => (
-                        <div key={kind} className={`book-side book-${kind}`}>
-                          <h3>{kind === 'bid' ? 'Bên mua' : 'Bên bán'}</h3>
-                          {market.book[`${kind}_prices`].length === 0 ? (
-                            <p>Chưa có thanh khoản.</p>
-                          ) : (
-                            <table>
-                              <thead>
-                                <tr>
-                                  <th>Giá ({marketDefinition.quote.symbol})</th>
-                                  <th>Số lượng ({marketDefinition.base.symbol})</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {market.book[`${kind}_prices`]
-                                  .map((price, index) => ({
-                                    price,
-                                    size: market.book[`${kind}_quantities`][index],
-                                  }))
-                                  .sort((a, b) => b.price - a.price)
-                                  .map(({ price, size }, index) => (
-                                    <tr key={index}>
-                                      <td>{price}</td>
-                                      <td>{size}</td>
-                                    </tr>
-                                  ))}
-                              </tbody>
-                            </table>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  <p>
-                    Lot size: {market.params.lotSize} {marketDefinition.base.symbol} · Minimum size:{' '}
-                    {market.params.minSize} {marketDefinition.base.symbol}
-                  </p>
-                </>
-              )}
-            </div>
-            <details>
-              <summary>Coin type được phép</summary>
-              {[marketDefinition.base, marketDefinition.quote, marketDefinition.fee].map((coin) => (
-                <p className="mono address" key={coin.symbol}>
-                  {coin.symbol}: {coin.type}
-                </p>
-              ))}
-            </details>
+      {(view === 'all' || view === 'markets') && (
+        <section id="markets" className="panel" aria-labelledby="market-heading">
+          <div className="row">
+            <h2 id="market-heading">
+              {marketDefinition.base.symbol} / {marketDefinition.quote.symbol}
+            </h2>
+            <button onClick={() => setMarketVersion((value) => value + 1)}>
+              Làm mới thị trường
+            </button>
           </div>
-        </MarketContainer>
+          <p>
+            DeepBookV3 · Testnet ·{' '}
+            <a
+              href={`https://suiscan.xyz/testnet/object/${marketDefinition.pool}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Pool đã đối chiếu SDK ↗
+            </a>
+          </p>
+          {marketError ? (
+            <p role="alert">Không đọc được thị trường. Dữ liệu cũ không dùng để giao dịch.</p>
+          ) : !market ? (
+            <p role="status">Đang xác minh pool và tải sổ lệnh…</p>
+          ) : (
+            <p>
+              Cập nhật {Math.max(0, Math.floor((now - market.updatedAt) / 1000))} giây trước{' '}
+              {now - market.updatedAt > 30_000 ? '· Dữ liệu cũ, hãy làm mới' : ''}
+            </p>
+          )}
+          {market && !marketError && (
+            <>
+              {view === 'markets' && <MarketDepthChart market={market} />}
+              <div className="book-grid">
+                {(['ask', 'bid'] as const).map((kind) => (
+                  <div key={kind} className={`book-side book-${kind}`}>
+                    <h3>{kind === 'bid' ? 'Bên mua' : 'Bên bán'}</h3>
+                    {market.book[`${kind}_prices`].length === 0 ? (
+                      <p>Chưa có thanh khoản.</p>
+                    ) : (
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Giá ({marketDefinition.quote.symbol})</th>
+                            <th>Số lượng ({marketDefinition.base.symbol})</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {market.book[`${kind}_prices`]
+                            .map((price, index) => ({
+                              price,
+                              size: market.book[`${kind}_quantities`][index],
+                            }))
+                            .sort((a, b) => b.price - a.price)
+                            .map(({ price, size }, index) => (
+                              <tr key={index}>
+                                <td>{price}</td>
+                                <td>{size}</td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <p>
+                Lot size: {market.params.lotSize} {marketDefinition.base.symbol} · Minimum size:{' '}
+                {market.params.minSize} {marketDefinition.base.symbol}
+              </p>
+              <details>
+                <summary>Coin type được phép</summary>
+                {[marketDefinition.base, marketDefinition.quote, marketDefinition.fee].map(
+                  (coin) => (
+                    <p className="mono address" key={coin.symbol}>
+                      {coin.symbol}: {coin.type}
+                    </p>
+                  ),
+                )}
+              </details>
+            </>
+          )}
+        </section>
       )}
       {view === 'terminal' && (
         <SpotMarketPanels
@@ -817,37 +748,41 @@ export function TradeDesk({
               <MarketDepthChart market={market} />
             )
           }
-          market={
-            <section className="panel">
-              <h2>Thị trường Spot</h2>
-              <div className="spot-market-row">
-                <strong>
-                  {marketDefinition.base.symbol} / {marketDefinition.quote.symbol}
-                </strong>
-                <span>Testnet</span>
-              </div>
-              <dl className="ticket-summary">
-                <div>
-                  <dt>Mua tốt nhất</dt>
-                  <dd className="spot-bid">
-                    {!marketError ? (market?.book.bid_prices[0] ?? '—') : '—'}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Bán tốt nhất</dt>
-                  <dd className="spot-ask">
-                    {!marketError ? (market?.book.ask_prices[0] ?? '—') : '—'}
-                  </dd>
-                </div>
-              </dl>
-              <a
-                href={`https://suiscan.xyz/testnet/object/${marketDefinition.pool}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Pool trên Sui Explorer ↗
-              </a>
-            </section>
+          book={
+            marketError ? (
+              <p role="alert">Không đọc được thị trường. Dữ liệu cũ không dùng để giao dịch.</p>
+            ) : !market ? (
+              <p role="status">Đang xác minh pool và tải sổ lệnh…</p>
+            ) : (
+              <>
+                <SpotOrderBook
+                  baseSymbol={marketDefinition.base.symbol}
+                  quoteSymbol={marketDefinition.quote.symbol}
+                  bids={market.book.bid_prices.map((price, i) => ({
+                    price,
+                    size: market.book.bid_quantities[i]!,
+                  }))}
+                  asks={market.book.ask_prices.map((price, i) => ({
+                    price,
+                    size: market.book.ask_quantities[i]!,
+                  }))}
+                />
+                <p className="book-params">
+                  Lot size: {market.params.lotSize} {marketDefinition.base.symbol} · Minimum size:{' '}
+                  {market.params.minSize} {marketDefinition.base.symbol}
+                </p>
+                <details className="book-coin-types">
+                  <summary>Coin type được phép</summary>
+                  {[marketDefinition.base, marketDefinition.quote, marketDefinition.fee].map(
+                    (coin) => (
+                      <p className="mono address" key={coin.symbol}>
+                        {coin.symbol}: {coin.type}
+                      </p>
+                    ),
+                  )}
+                </details>
+              </>
+            )
           }
         />
       )}
