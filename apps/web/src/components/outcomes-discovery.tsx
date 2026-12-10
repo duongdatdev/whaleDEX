@@ -6,7 +6,7 @@ import type { PredictBoard } from '../lib/predict-live';
 import styles from './outcomes-discovery.module.css';
 
 type Board = PredictBoard & { underlying?: 'BTC' | 'ETH' };
-type Point = { value: number };
+type Point = { value: number; observedAt: number };
 type View = 'overview' | 'crypto';
 type Sort = 'expiry' | 'strike';
 
@@ -53,6 +53,11 @@ function detailHref(board: PredictBoard, search: string) {
 
 const fmt = (value: number) =>
   value.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const quoteKey = (board: PredictBoard) => `${board.id}:${board.strike}`;
+const observationTime = new Intl.DateTimeFormat('vi-VN', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  timeStyle: 'medium',
+});
 
 function expiresIn(value: bigint, now: number) {
   const left = Math.max(0, Number(value) - now);
@@ -75,10 +80,12 @@ function expiryLabel(value: bigint) {
 function OddsCanvas({ points }: { points: Point[] }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const fallback = useRef<HTMLParagraphElement>(null);
+  const first = points[0];
+  const last = points.at(-1);
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext('2d');
-    if (!canvas || points.length < 2) return;
+    if (!canvas || !first || !last || first === last) return;
     if (!ctx) {
       if (fallback.current) fallback.current.hidden = false;
       canvas.hidden = true;
@@ -93,25 +100,34 @@ function OddsCanvas({ points }: { points: Point[] }) {
     ctx.lineWidth = 2;
     ctx.lineJoin = 'round';
     ctx.beginPath();
+    const elapsed = Math.max(1, last.observedAt - first.observedAt);
     points.forEach((point, i) => {
-      const x = (i / (points.length - 1)) * box.width;
+      const x = ((point.observedAt - first.observedAt) / elapsed) * box.width;
       const y = box.height - (Math.max(0, Math.min(1, point.value)) * (box.height - 8) + 4);
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     });
     ctx.stroke();
-  }, [points]);
+  }, [first, last, points]);
   return (
     <div className={styles.chart}>
       <p hidden={points.length > 1} ref={fallback}>
         Đang chờ thêm dữ liệu xác suất trong phiên để vẽ biểu đồ.
       </p>
       {points.length > 1 && (
-        <canvas
-          ref={ref}
-          role="img"
-          aria-label={'Giá Có qua ' + points.length + ' mốc trong phiên'}
-        />
+        <>
+          <canvas
+            ref={ref}
+            role="img"
+            aria-label={'Giá Có qua ' + points.length + ' mốc trong phiên'}
+          />
+          {first && last && (
+            <div className={styles.chartTimes}>
+              <span>{observationTime.format(first.observedAt)}</span>
+              <span>{observationTime.format(last.observedAt)} · UTC+7</span>
+            </div>
+          )}
+        </>
       )}
     </div>
   );
@@ -163,19 +179,21 @@ export function OutcomesDiscovery({
   }, []);
   useEffect(() => {
     const timer = window.setTimeout(() => {
+      const observedAt = Date.now();
       setHistory((current) => {
-        const active = new Set(boards.map((board) => board.id));
+        const active = new Set(boards.map(quoteKey));
         const next = Object.fromEntries(Object.entries(current).filter(([id]) => active.has(id)));
         let changed = Object.keys(next).length !== Object.keys(current).length;
         for (const board of boards) {
-          const points = next[board.id] ?? [];
+          const key = quoteKey(board);
+          const points = next[key] ?? [];
           if (
             Number.isFinite(board.up) &&
             board.up >= 0 &&
             board.up <= 1 &&
-            points.at(-1)?.value !== board.up
+            points.at(-1)?.observedAt !== observedAt
           ) {
-            next[board.id] = [...points, { value: board.up }].slice(-24);
+            next[key] = [...points, { value: board.up, observedAt }].slice(-24);
             changed = true;
           }
         }
@@ -344,7 +362,7 @@ export function OutcomesDiscovery({
                         <h2>Giá Có trong phiên</h2>
                         <span>Giá hiện tại · DUSDC</span>
                       </div>
-                      <OddsCanvas points={history[featured.id] ?? []} />
+                      <OddsCanvas points={history[quoteKey(featured)] ?? []} />
                       <p className={styles.disclosure}>
                         Mỗi hợp đồng thắng trả 1 DUSDC. Tài sản trên Sui Testnet không có giá trị
                         thật.
