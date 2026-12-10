@@ -22,9 +22,9 @@ export function TradePageClient({ initialMarketId }: { initialMarketId: MarketId
         <div className={styles.layout}>
           <nav className="spot-jumps" aria-label="Các vùng bàn Spot">
             <a href="#account-heading">Đặt lệnh</a>
-            <a href="#markets">Sổ lệnh</a>
+            <a href="#markets">Sổ lệnh &amp; khớp</a>
             <a href="#depth">Biểu đồ</a>
-            <a href="#open-orders">Lệnh mở</a>
+            <a href="#open-orders">Giao dịch của tôi</a>
           </nav>
           <div className="trading-workspace terminal-workspace">
             <WalletLoader
