@@ -27,6 +27,7 @@ import {
 import { TX_STATUS, useTradingTransaction } from './use-trading-transaction';
 import { LimitOrders } from './limit-orders';
 import { MarketDepthChart } from './market-depth-chart';
+import { SpotMarketHeader } from './spot-market-header';
 import { SpotMarketPanels } from './spot-market-panels';
 import { SpotOrderBook } from './spot-order-book';
 import { SwapBalanceSummary } from './swap-balance-summary';
@@ -346,6 +347,29 @@ export function TradeDesk({
 
   return (
     <>
+      {view === 'terminal' && (
+        <div className="terminal-header">
+          <SpotMarketHeader
+            marketId={marketId}
+            market={market}
+            marketError={marketError}
+            live={live}
+            now={now}
+            onRefresh={() => setMarketVersion((value) => value + 1)}
+            onMarketChange={
+              onMarketChange
+                ? (next) => {
+                    onMarketChange(next);
+                    setMarket(undefined);
+                    setMarketError(false);
+                    setLiveFills([]);
+                    setMarketVersion((value) => value + 1);
+                  }
+                : undefined
+            }
+          />
+        </div>
+      )}
       {(view === 'all' || view === 'trade') && (
         <section id="swap" className="panel" aria-labelledby="swap-heading">
           <h2 id="swap-heading">Đổi token</h2>
@@ -666,30 +690,11 @@ export function TradeDesk({
                   ? 'Sổ lệnh'
                   : `${marketDefinition.base.symbol} / ${marketDefinition.quote.symbol}`}
               </h2>
-              {view === 'terminal' && onMarketChange && (
-                <label className="trade-pair-picker">
-                  Cặp giao dịch
-                  <select
-                    value={marketId}
-                    onChange={(event) => {
-                      onMarketChange(event.target.value as MarketId);
-                      setMarket(undefined);
-                      setMarketError(false);
-                      setLiveFills([]);
-                      setMarketVersion((value) => value + 1);
-                    }}
-                  >
-                    {Object.values(MARKETS).map((pair) => (
-                      <option key={pair.key} value={pair.key}>
-                        {pair.base.symbol} / {pair.quote.symbol}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+              {view !== 'terminal' && (
+                <button onClick={() => setMarketVersion((value) => value + 1)}>
+                  Làm mới thị trường
+                </button>
               )}
-              <button onClick={() => setMarketVersion((value) => value + 1)}>
-                Làm mới thị trường
-              </button>
             </div>
             <p hidden={view === 'terminal'}>
               DeepBookV3 · Testnet ·{' '}

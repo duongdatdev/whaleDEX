@@ -7,21 +7,14 @@
   --color-border: #30434d;
 }
 
-.terminal :global(.pair-header) {
-  justify-content: start;
-  gap: 4px 24px;
-  margin-bottom: 6px;
-  padding-block: 4px;
-}
-.terminal :global(.pair-header h1) {
-  font-size: clamp(18px, 2vw, 24px);
-}
-.terminal :global(.pair-header .section-nav) {
-  margin: 0;
-  border: 0;
-}
-.terminal :global(.pair-header .pair-mode) {
-  margin-inline-start: auto;
+.terminal :global(.terminal-header) {
+  grid-area: header;
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  padding: 0;
+  overflow: hidden;
 }
 
 .layout :global(.trading-workspace.terminal-workspace),
@@ -29,9 +22,20 @@
   display: grid;
   gap: 6px;
   grid-template-columns: minmax(0, 2.4fr) minmax(190px, 0.9fr) minmax(290px, 1.3fr);
-  grid-template-areas: 'depth book form' 'orders book form' 'orders rail status';
   grid-template-rows: auto auto auto;
   align-items: start;
+}
+
+.layout :global(.trading-workspace.terminal-workspace) {
+  grid-template-areas:
+    'header header header'
+    'depth book form'
+    'orders book form'
+    'orders rail status';
+}
+
+.terminal :global(.spot-demo) {
+  grid-template-areas: 'depth book form' 'orders book form' 'orders rail status';
 }
 
 .layout :global(.trading-workspace.terminal-workspace > .terminal-market),
@@ -422,8 +426,19 @@
   .layout :global(.trading-workspace.terminal-workspace),
   .terminal :global(.spot-demo) {
     grid-template-columns: minmax(190px, 0.9fr) minmax(0, 2fr);
-    grid-template-areas: 'book depth' 'book form' 'orders orders' 'status status' 'rail rail';
     grid-template-rows: auto;
+  }
+  .layout :global(.trading-workspace.terminal-workspace) {
+    grid-template-areas:
+      'header header'
+      'book depth'
+      'book form'
+      'orders orders'
+      'status status'
+      'rail rail';
+  }
+  .terminal :global(.spot-demo) {
+    grid-template-areas: 'book depth' 'book form' 'orders orders' 'status status' 'rail rail';
   }
   .terminal :global(.terminal-market-rail) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -434,7 +449,16 @@
   .layout :global(.trading-workspace.terminal-workspace),
   .terminal :global(.spot-demo) {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'form' 'book' 'depth' 'orders' 'status' 'rail';
+  }
+  .layout :global(.trading-workspace.terminal-workspace) {
+    grid-template-areas:
+      'header'
+      'form'
+      'book'
+      'depth'
+      'orders'
+      'status'
+      'rail';
   }
   .terminal :global(.spot-demo) {
     grid-template-areas: 'depth' 'book' 'rail' 'form';
@@ -459,9 +483,21 @@
 }
 
 @media (min-width: 1021px) {
-  .layout :global(.trading-workspace.terminal-workspace),
+  .layout :global(.trading-workspace.terminal-workspace) {
+    grid-template-areas:
+      'header header header'
+      'summary summary form'
+      'depth book form'
+      'orders rail form'
+      'status status status';
+    grid-template-columns: minmax(0, 2.35fr) minmax(220px, 1fr) minmax(280px, 1.12fr);
+  }
   .terminal :global(.spot-demo) {
-    grid-template-areas: 'summary summary form' 'depth book form' 'orders rail form' 'status status status';
+    grid-template-areas:
+      'summary summary form'
+      'depth book form'
+      'orders rail form'
+      'status status status';
     grid-template-columns: minmax(0, 2.35fr) minmax(220px, 1fr) minmax(280px, 1.12fr);
   }
   .terminal :global(.terminal-market-rail) {
@@ -517,8 +553,20 @@
 @media (min-width: 1021px) {
   .layout :global(.trading-workspace.terminal-workspace),
   .terminal :global(.spot-demo) {
-    grid-template-areas: 'summary summary form' 'depth book form' 'orders orders rail' 'status status status';
+    grid-template-areas:
+      'summary summary form'
+      'depth book form'
+      'orders orders rail'
+      'status status status';
     gap: 4px;
+  }
+  .layout :global(.trading-workspace.terminal-workspace) {
+    grid-template-areas:
+      'header header header'
+      'summary summary form'
+      'depth book form'
+      'orders orders rail'
+      'status status status';
   }
   .layout :global(.terminal-depth),
   .layout :global(.terminal-market) {
