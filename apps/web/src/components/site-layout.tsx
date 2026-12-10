@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { WalletControlLoader } from './wallet-control-loader';
+import { PriceAlertMonitor } from './price-alerts';
 import { productPreviews } from '../lib/product-previews';
 
 const pages = [
@@ -50,7 +51,7 @@ export function SiteLayout({
         <strong>{demo ? 'DEMO' : 'Sui Testnet'}</strong>
         <span>
           {demo
-            ? 'Dữ liệu giả lập · Không kết nối ví hoặc gửi lệnh'
+            ? 'Dữ liệu giả lập · Không cần ví · Không gửi giao dịch lên Sui'
             : 'Token thử nghiệm không có giá trị thật · Không dùng tiền thật'}
         </span>
       </div>
@@ -102,6 +103,7 @@ export function SiteLayout({
         </div>
       </header>
       {children}
+      {!demo && <PriceAlertMonitor />}
       <footer className="app-footer">
         <div className="container footer-inner">
           <div>
