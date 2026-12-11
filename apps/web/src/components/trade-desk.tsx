@@ -6,7 +6,7 @@ import {
   useCurrentNetwork,
   useDAppKit,
 } from '@mysten/dapp-kit-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatUnits } from '../lib/amounts';
 import {
   assertFresh,
@@ -49,12 +49,14 @@ export function TradeDesk({
   balanceVersion = 0,
   marketId = 'SUI_DBUSDC',
   onMarketChange,
+  swapWallet,
 }: {
   onConfirmed: () => void;
   view?: TradeDeskView;
   balanceVersion?: number;
   marketId?: MarketId;
   onMarketChange?: (marketId: MarketId) => void;
+  swapWallet?: ReactNode;
 }) {
   const account = useCurrentAccount();
   const client = useCurrentClient();
@@ -80,6 +82,7 @@ export function TradeDesk({
   const [preparing, setBusy] = useState(false);
   const lock = useRef(false);
   const request = useRef(0);
+  const swapReview = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(() => Date.now());
   const refreshBook = useRef<() => void>(() => {});
   const tracker = useTradingTransaction(() => {
@@ -101,18 +104,19 @@ export function TradeDesk({
     let previousNetwork = kit.stores.$currentNetwork.get();
     const stopConnection = kit.stores.$connection.subscribe(({ account: nextAccount }) => {
       if (nextAccount === previousAccount) return;
+      const changedWallet = previousAccount && previousAccount.address !== nextAccount?.address;
       previousAccount = nextAccount;
       // A return to the same address must not revive an old or in-flight quote.
       request.current++;
       setReview(undefined);
-      setMessage('Tài khoản ví đã đổi. Lấy quote mới trước khi tiếp tục.');
+      if (changedWallet) setMessage('Tài khoản ví đã đổi. Lấy báo giá mới trước khi tiếp tục.');
     });
     const stopNetwork = kit.stores.$currentNetwork.subscribe((nextNetwork) => {
       if (nextNetwork === previousNetwork) return;
       previousNetwork = nextNetwork;
       request.current++;
       setReview(undefined);
-      setMessage('Mạng đã đổi. Kiểm tra đang dùng Sui Testnet rồi lấy quote mới.');
+      setMessage('Mạng đã đổi. Kiểm tra đang dùng Sui Testnet rồi lấy báo giá mới.');
     });
     return () => {
       stopConnection();
@@ -225,6 +229,10 @@ export function TradeDesk({
     !!currentReview && !!currentReview.priceImpact && currentReview.priceImpact.basisPoints > 100n;
   const inputCoin = side === 'sell' ? marketDefinition.base : marketDefinition.quote;
   const outputCoin = side === 'sell' ? marketDefinition.quote : marketDefinition.base;
+  useEffect(() => {
+    if (view === 'trade' && currentReview) swapReview.current?.focus();
+  }, [currentReview, view]);
+
   function invalidate() {
     request.current++;
     setReview(undefined);
@@ -344,14 +352,20 @@ export function TradeDesk({
       {(view === 'all' || view === 'trade') && (
         <section id="swap" className="panel" aria-labelledby="swap-heading">
           <h2 id="swap-heading">Đổi token</h2>
-          <p>Swap qua sổ lệnh DeepBook. Phí giao dịch trả bằng DEEP Testnet; cần SUI để trả gas.</p>
+          <p className="swap-description">
+            Đổi qua DeepBook. Dùng DEEP trả phí giao dịch và SUI trả gas.
+          </p>
           {view === 'trade' && onMarketChange && (
             <label className="trade-pair-picker">
               Cặp giao dịch
               <select
                 value={marketId}
                 disabled={busy}
-                onChange={(event) => onMarketChange(event.target.value as MarketId)}
+                onChange={(event) => {
+                  setAmount('');
+                  invalidate();
+                  onMarketChange(event.target.value as MarketId);
+                }}
               >
                 {Object.values(MARKETS).map((pair) => (
                   <option key={pair.key} value={pair.key}>
@@ -361,35 +375,33 @@ export function TradeDesk({
               </select>
             </label>
           )}
-          <SwapBalanceSummary
-            key={`${client.network}:${marketId}:${supported ? account?.address : 'disconnected'}`}
-            client={client}
-            owner={supported ? account?.address : undefined}
-            marketId={marketId}
-            side={side}
-            amount={amount}
-            refreshVersion={balanceVersion}
-            review={currentReview ? { quote: currentReview.quote } : undefined}
-          />
-          <div className="trade-form">
-            <label>
-              Chiều giao dịch
-              <select
-                value={side}
-                disabled={busy}
-                onChange={(event) => {
-                  setSide(event.target.value as Side);
-                  invalidate();
-                }}
-              >
-                <option value="buy">
-                  {marketDefinition.quote.symbol} → {marketDefinition.base.symbol}
-                </option>
-                <option value="sell">
-                  {marketDefinition.base.symbol} → {marketDefinition.quote.symbol}
-                </option>
-              </select>
-            </label>
+          <form
+            className="trade-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void preview();
+            }}
+          >
+            {view !== 'trade' && (
+              <label>
+                Chiều giao dịch
+                <select
+                  value={side}
+                  disabled={busy}
+                  onChange={(event) => {
+                    setSide(event.target.value as Side);
+                    invalidate();
+                  }}
+                >
+                  <option value="buy">
+                    {marketDefinition.quote.symbol} → {marketDefinition.base.symbol}
+                  </option>
+                  <option value="sell">
+                    {marketDefinition.base.symbol} → {marketDefinition.quote.symbol}
+                  </option>
+                </select>
+              </label>
+            )}
             <label>
               Số lượng {inputCoin.symbol}
               <input
@@ -408,6 +420,7 @@ export function TradeDesk({
                 <button
                   type="button"
                   aria-label="Đảo chiều giao dịch"
+                  title="Đảo chiều giao dịch"
                   disabled={busy}
                   onClick={() => {
                     setSide(side === 'buy' ? 'sell' : 'buy');
@@ -440,14 +453,42 @@ export function TradeDesk({
                 <option value={100}>1%</option>
               </select>
             </label>
-            <button onClick={preview} disabled={!supported || busy || !!unresolved || !amount}>
-              {busy ? 'Đang xử lý…' : 'Lấy quote & mô phỏng'}
+            <SwapBalanceSummary
+              key={`${client.network}:${marketId}:${supported ? account?.address : 'disconnected'}`}
+              client={client}
+              owner={supported ? account?.address : undefined}
+              marketId={marketId}
+              side={side}
+              amount={amount}
+              refreshVersion={balanceVersion}
+              review={currentReview ? { quote: currentReview.quote } : undefined}
+            />
+            <button type="submit" disabled={!supported || busy || !!unresolved || !amount}>
+              {busy
+                ? 'Đang xử lý…'
+                : view === 'trade'
+                  ? 'Xem lại giao dịch'
+                  : 'Lấy quote & mô phỏng'}
             </button>
-          </div>
-          {!supported && <p>Kết nối ví hỗ trợ Sui Testnet để tiếp tục.</p>}
+          </form>
+          {!supported && (
+            <p>
+              {view === 'trade' && !account ? (
+                <a href="#wallet">Kết nối ví để tiếp tục</a>
+              ) : (
+                'Kết nối ví hỗ trợ Sui Testnet để tiếp tục.'
+              )}
+            </p>
+          )}
           {message && <p role="alert">{message}</p>}
           {currentReview && (
-            <div className="review" aria-label="Xem lại giao dịch">
+            <div
+              className="review"
+              ref={swapReview}
+              role="region"
+              tabIndex={-1}
+              aria-label="Xem lại giao dịch"
+            >
               <h3>Xem lại trước khi ký</h3>
               <p className="review-network">Mạng ký: Sui Testnet · DeepBookV3</p>
               <dl className="review-assets">
@@ -537,8 +578,8 @@ export function TradeDesk({
               <p className="mono address">Người nhận: {currentReview.quote.owner}</p>
               <p>
                 {fresh
-                  ? `Quote còn ${Math.ceil((reviewExpiresAt - now) / 1000)} giây`
-                  : 'Quote hết hạn. Lấy quote mới.'}
+                  ? `Báo giá còn ${Math.ceil((reviewExpiresAt - now) / 1000)} giây`
+                  : 'Báo giá đã hết hạn. Lấy báo giá mới.'}
               </p>
               <button
                 onClick={submit}
@@ -552,6 +593,7 @@ export function TradeDesk({
           )}
         </section>
       )}
+      {swapWallet}
       {(view === 'all' || view === 'orders' || view === 'terminal' || view === 'funding') && (
         <LimitOrders
           key={marketId}
@@ -570,7 +612,7 @@ export function TradeDesk({
       )}
       {record && view !== 'markets' && (
         <section
-          className={`panel full-width ${view === 'terminal' ? 'terminal-status' : ''}`}
+          className={`panel full-width ${view === 'terminal' ? 'terminal-status' : view === 'trade' ? 'swap-status' : ''}`}
           aria-label="Giao dịch gần nhất"
           aria-live="polite"
         >

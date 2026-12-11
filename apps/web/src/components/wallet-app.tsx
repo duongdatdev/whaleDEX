@@ -29,7 +29,9 @@ export default function WalletApp({
   }
   return (
     <DAppKitProvider dAppKit={dAppKit}>
-      {view !== 'terminal' && <WalletPanel balanceRefreshVersion={balanceVersion} />}
+      {view !== 'terminal' && view !== 'trade' && (
+        <WalletPanel balanceRefreshVersion={balanceVersion} />
+      )}
       {view === 'funding' && <ConnectedPortfolio />}
       {view !== 'assets' && (
         <TradeDesk
@@ -37,6 +39,7 @@ export default function WalletApp({
           balanceVersion={balanceVersion}
           marketId={marketId}
           onMarketChange={onMarketChange}
+          swapWallet={view === 'trade' ? <WalletPanel compact /> : undefined}
           onConfirmed={() => setBalanceVersion((value) => value + 1)}
         />
       )}

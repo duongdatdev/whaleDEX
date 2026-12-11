@@ -17,14 +17,21 @@ export default async function SwapPage({
 
   return (
     <SiteLayout active="swap">
-      <main id="main-content" className={`container app-page swap-page ${styles.page}`}>
-        <PageHeading title="Swap" description="Đổi token trực tiếp từ ví Sui Testnet." />
-        <div className="trading-workspace">
+      <main id="main-content" className={`container app-page ${styles.page}`}>
+        <header className={styles.header}>
+          <PageHeading title="Swap" description="Đổi token trực tiếp từ ví Sui Testnet." />
+          <nav aria-label="Điều hướng Swap">
+            <Link className="btn btn-secondary" href="/assets">
+              Tài sản
+            </Link>
+            <Link className="btn btn-secondary" href="/trade">
+              Bàn giao dịch
+            </Link>
+          </nav>
+        </header>
+        <div className={`trading-workspace ${styles.workspace}`}>
           <SwapPageClient initialMarketId={marketId} />
         </div>
-        <p className="swap-funding">
-          <Link href="/help#get-testnet-tokens">Cách nhận SUI, DBUSDC và DEEP Testnet →</Link>
-        </p>
       </main>
     </SiteLayout>
   );
