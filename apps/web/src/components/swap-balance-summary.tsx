@@ -144,14 +144,15 @@ export function SwapBalanceSummary({
                 <Link href="/help#get-testnet-tokens">Xem cách nhận DEEP.</Link>
               </p>
             )}
-            <p className={styles.links}>
-              <Link href="/help#get-testnet-tokens">Cách nhận SUI, token giao dịch và DEEP</Link>
-            </p>
           </>
         ) : error ? (
           <p role="alert">
             Không đọc được số dư ví.{' '}
-            <button type="button" onClick={() => setRefresh((value) => value + 1)}>
+            <button
+              type="button"
+              className="wallet-secondary-action"
+              onClick={() => setRefresh((value) => value + 1)}
+            >
               Thử lại
             </button>
           </p>
@@ -166,7 +167,11 @@ export function SwapBalanceSummary({
         <p>Kết nối ví để xem số dư đầu vào, gas SUI và DEEP trả phí.</p>
       )}
       {current && (
-        <button type="button" onClick={() => setRefresh((value) => value + 1)}>
+        <button
+          type="button"
+          className="wallet-secondary-action"
+          onClick={() => setRefresh((value) => value + 1)}
+        >
           Làm mới số dư
         </button>
       )}

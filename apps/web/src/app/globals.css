@@ -2043,7 +2043,6 @@ a.btn {
 }
 
 .home-pair a,
-.swap-funding a,
 .funding-overview a,
 .help-steps a,
 .funding-hint a {
@@ -2052,17 +2051,8 @@ a.btn {
 }
 
 .funding-overview,
-.swap-funding,
 .help-faq-title {
   margin-block: 16px;
-}
-
-.swap-page {
-  max-width: 650px;
-}
-
-.swap-page .trade-form {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .help-steps {

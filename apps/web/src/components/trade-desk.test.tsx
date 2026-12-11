@@ -114,6 +114,19 @@ async function preview(confirmImpact = true) {
   const checkbox = screen.queryByRole('checkbox');
   if (confirmImpact && checkbox) fireEvent.click(checkbox);
 }
+
+it('focuses the prepared Swap review and clears it when reversing direction', async () => {
+  render(<TradeDesk view="trade" onConfirmed={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('Số lượng DBUSDC'), { target: { value: '2' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Xem lại giao dịch' }));
+  const review = await screen.findByRole('region', { name: 'Xem lại giao dịch' });
+  expect(review).toHaveFocus();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Đảo chiều giao dịch' }));
+  expect(screen.getByLabelText('Số lượng SUI')).toHaveValue('');
+  expect(screen.queryByRole('region', { name: 'Xem lại giao dịch' })).not.toBeInTheDocument();
+  expect(mocks.sign).not.toHaveBeenCalled();
+});
 function switchAccount(account: typeof mocks.current) {
   act(() => {
     mocks.current = account;
