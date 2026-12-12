@@ -13,6 +13,14 @@ import { SpotCandlestickChart, spotNumber } from './spot-candlestick-chart';
 import type { MarketId } from '../lib/deepbook';
 
 const refreshMs = 5_000;
+const maxRetryAfterMs = 30 * 60_000;
+function retryAfterDelay(value: string | null, now = Date.now()): number | undefined {
+  if (!value?.trim()) return undefined;
+  const seconds = Number(value);
+  const target = Number.isFinite(seconds) ? now + seconds * 1000 : Date.parse(value);
+  if (!Number.isFinite(target)) return undefined;
+  return Math.min(maxRetryAfterMs, Math.max(1000, target - now));
+}
 const tradeTime = new Intl.DateTimeFormat('vi-VN', {
   hour: '2-digit',
   minute: '2-digit',
@@ -48,6 +56,7 @@ export function SpotMarketPanels({
   const [status, setStatus] = useState<
     SpotMarketData & { interval: SpotInterval; marketId: MarketId }
   >();
+  const [retryAfterMs, setRetryAfterMs] = useState<number>();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -55,10 +64,22 @@ export function SpotMarketPanels({
 
     async function refresh() {
       let data: SpotMarketData = { candles: null, trades: null };
+      let delay = live ? 30_000 : refreshMs;
       try {
         const response = await fetch(`/api/spot-market?market=${marketId}&interval=${interval}`, {
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
         });
+        if (response.status === 429) {
+          const retry = retryAfterDelay(response.headers.get('Retry-After'));
+          if (retry !== undefined) {
+            delay = retry;
+            setRetryAfterMs(retry);
+          } else {
+            setRetryAfterMs(undefined);
+          }
+        } else {
+          setRetryAfterMs(undefined);
+        }
         if (response.ok) data = await response.json();
       } catch {
         // Preserve the previous series through transient fetch and indexer errors.
@@ -75,7 +96,7 @@ export function SpotMarketPanels({
           trades: data.trades ?? (sameSource ? previous.trades : null),
         };
       });
-      timer = setTimeout(refresh, live ? 30_000 : refreshMs);
+      timer = setTimeout(refresh, delay);
     }
 
     void refresh();
@@ -165,17 +186,19 @@ export function SpotMarketPanels({
               </div>
             )}
             <p className="spot-feed-note" role="status">
-              {candleStatus?.freshness?.some(
-                (feed) => feed.status === 'stale' && feed.sourceUpdatedAt !== null,
-              )
-                ? 'Dữ liệu nguồn đã cũ · Đang làm mới'
-                : candleStatus && !candleStatus.candles
-                  ? 'Mất kết nối nguồn nến · Đang thử lại'
-                  : candleStatus && !candleStatus.trades
-                    ? 'Chưa tải được lượt khớp · Đang thử lại'
-                    : live
-                      ? 'Đang nghe lượt khớp on-chain'
-                      : 'Đang kết nối luồng · Làm mới dự phòng mỗi 5 giây'}
+              {retryAfterMs !== undefined
+                ? `Giới hạn lượt đọc · Thử lại sau ${Math.ceil(retryAfterMs / 1000)} giây`
+                : candleStatus?.freshness?.some(
+                      (feed) => feed.status === 'stale' && feed.sourceUpdatedAt !== null,
+                    )
+                  ? 'Dữ liệu nguồn đã cũ · Đang làm mới'
+                  : candleStatus && !candleStatus.candles
+                    ? 'Mất kết nối nguồn nến · Đang thử lại'
+                    : candleStatus && !candleStatus.trades
+                      ? 'Chưa tải được lượt khớp · Đang thử lại'
+                      : live
+                        ? 'Đang nghe lượt khớp on-chain'
+                        : 'Đang kết nối luồng · Làm mới dự phòng mỗi 5 giây'}
               {Boolean(candles?.length) && ' · Chỉ hiện các kỳ có giao dịch · UTC+7'}
             </p>
           </>
