@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { WalletControlLoader } from './wallet-control-loader';
 import { PriceAlertMonitor } from './price-alerts';
+import { DatabaseStatusBanner } from './database-status-banner';
 import { productPreviews } from '../lib/product-previews';
 
 const pages = [
@@ -57,6 +58,7 @@ export function SiteLayout({
             : 'Token thử nghiệm không có giá trị thật · Không dùng tiền thật'}
         </span>
       </div>
+      {!demo && <DatabaseStatusBanner />}
       <header className="app-header">
         <div className="container header-inner">
           <Link className="brand-group" href="/" aria-label="Trang chủ WhaleDEX">

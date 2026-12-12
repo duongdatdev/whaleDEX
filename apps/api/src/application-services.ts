@@ -11,12 +11,14 @@ import { registerClaims } from './claims.js';
 import { registerOutcomes } from './outcomes.js';
 import { registerAdmin } from './admin.js';
 import { registerWalletReferrals } from './wallet-referrals.js';
+import type { StorageState } from '@whaledex/shared/storage-status';
 
 export type ApplicationDependencies = PortfolioDependencies & {
   store?: DocumentStore;
   origin?: string;
   now?: () => number;
   loadAlertTrades?: () => Promise<AlertTrade[]>;
+  storageStatus?: () => StorageState;
   alertPollMs?: number;
   adminWallets?: ReadonlySet<string>;
 };
@@ -44,6 +46,11 @@ export function registerApplicationServices(
     let stopped = false;
     let active: Promise<void> | undefined;
     const poll = () => {
+      const storageStatus = dependencies.storageStatus?.();
+      if (storageStatus && storageStatus !== 'ready') {
+        if (!stopped) timer = setTimeout(poll, Math.max(1000, dependencies.alertPollMs ?? 15000));
+        return;
+      }
       active = worker
         .tick()
         .catch(() => {

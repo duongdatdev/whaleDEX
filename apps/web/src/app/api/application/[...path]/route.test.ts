@@ -21,6 +21,19 @@ it('validates the configured public origin when Next reconstructs an internal UR
   );
   expect(result.status).toBe(200);
 });
+it('proxies the public database status without creating a session', async () => {
+  const fetcher = vi.fn(async (input: URL, init: RequestInit) => {
+    expect(input.pathname).toBe('/v1/status');
+    expect(new Headers(init.headers).has('cookie')).toBe(false);
+    return Response.json({ storage: { status: 'unavailable' } });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const response = await GET(new Request('http://localhost/api/application/status'), {
+    params: Promise.resolve({ path: ['status'] }),
+  });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ storage: { status: 'unavailable' } });
+});
 it('omits JSON content-type for empty logout and delete requests', async () => {
   const fetcher = vi.fn(async (input: URL, init: RequestInit) => {
     expect(input.pathname).toMatch(/^\/v1\//);

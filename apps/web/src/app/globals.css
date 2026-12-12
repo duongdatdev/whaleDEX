@@ -385,6 +385,16 @@ summary:focus-visible,
   margin-inline-end: 8px;
 }
 
+.database-status-banner {
+  padding: 9px var(--space-4);
+  border-bottom: 1px solid #8a632d;
+  background: #312819;
+  color: #f4d8a8;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+}
+
 .app-header {
   position: sticky;
   top: 0;

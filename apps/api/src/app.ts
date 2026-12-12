@@ -38,6 +38,7 @@ import { createPortfolioPnlFillReader } from './portfolio-pnl.js';
 import { createPortfolioPnlMarkReader } from './portfolio-pnl-marks.js';
 import { pnlMarkets } from './portfolio-pnl.js';
 import { createPortfolioWalletActivityReader } from './portfolio-wallet-activity.js';
+import { storageStatusResponseSchema, type StorageState } from '@whaledex/shared/storage-status';
 
 export function buildApp(
   options: FastifyServerOptions = {},
@@ -49,6 +50,7 @@ export function buildApp(
     transactionReader?: TransactionReader;
     accountReader?: AccountReader;
     checkSui?: () => Promise<SuiReadiness>;
+    storageStatus?: () => StorageState;
   } = {},
 ) {
   const defaultNetwork = suiNetworkNameSchema.parse(network.defaultNetwork);
@@ -60,6 +62,29 @@ export function buildApp(
       timeoutMs: network.timeoutMs,
     });
   const app = Fastify(options);
+
+  app.setErrorHandler((error, _request, reply) => {
+    const failure = error as {
+      code?: string;
+      message?: string;
+      name?: string;
+      statusCode?: number;
+    };
+    if (failure.code === 'DATABASE_UNAVAILABLE') {
+      const reason = /^DATABASE_[A-Z_]+$/.test(failure.message ?? '')
+        ? failure.message
+        : 'DATABASE_UNAVAILABLE';
+      return reply
+        .code(503)
+        .send({ error: reason, message: 'Application storage is unavailable.' });
+    }
+    const statusCode = failure.statusCode ?? 500;
+    return reply.code(statusCode).send({
+      statusCode,
+      error: statusCode >= 500 ? 'Internal Server Error' : failure.name,
+      message: failure.message,
+    });
+  });
 
   app.get<{ Reply: HealthResponse }>('/health', async () => {
     return healthResponseSchema.parse({ status: 'ok' });
@@ -73,12 +98,35 @@ export function buildApp(
   registerLeaderboardRoutes(app);
   registerActivityLeaderboard(app, { now: dependencies.now });
 
-  app.get<{ Reply: SuiReadiness }>('/ready', async (_request, reply) => {
+  app.get<{
+    Reply: SuiReadiness & { storage: { status: StorageState } };
+  }>('/ready', async (_request, reply) => {
     const readiness = await checkSui();
+    const storageStatus = dependencies.storageStatus?.() ?? 'not_configured';
     return reply
       .header('Cache-Control', 'no-store')
       .code(readiness.status === 'ok' ? 200 : 503)
-      .send(readiness);
+      .send({ ...readiness, storage: { status: storageStatus } });
+  });
+
+  app.get('/ready/application', async (_request, reply) => {
+    const [sui, storage] = await Promise.all([
+      checkSui(),
+      Promise.resolve(dependencies.storageStatus?.() ?? 'not_configured'),
+    ]);
+    const ready = sui.status === 'ok' && storage === 'ready';
+    return reply
+      .header('Cache-Control', 'no-store')
+      .code(ready ? 200 : 503)
+      .send({ sui, storage: { status: storage } });
+  });
+
+  app.get('/v1/status', async (_request, reply) => {
+    return reply.header('Cache-Control', 'no-store').send(
+      storageStatusResponseSchema.parse({
+        storage: { status: dependencies.storageStatus?.() ?? 'not_configured' },
+      }),
+    );
   });
 
   const connection = resolveSuiConnection({
