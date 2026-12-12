@@ -109,3 +109,19 @@ it('refreshes candles and fills in place, retaining the last snapshot during an 
   expect(screen.getByRole('cell', { name: 'Mua 3 DBUSDC' })).toBeInTheDocument();
   expect(screen.getByText(/Mất kết nối nguồn nến/)).toBeInTheDocument();
 });
+
+it('keeps indexed candles visible when only the trade feed fails', async () => {
+  const candle = { time: 1796515200000, open: 1, high: 2, low: 1, close: 2, volume: 4 };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(Response.json({ candles: [candle], trades: null })),
+  );
+  render(
+    <SpotMarketPanels
+      depth={null}
+      liveFills={[{ id: 'fill', time: candle.time, price: 2, size: 2, side: 'buy' }]}
+    />,
+  );
+  expect(await screen.findByRole('img', { name: /Giá OHLC/ })).toBeInTheDocument();
+  expect(screen.getByText('Vol').parentElement).toHaveTextContent('Vol 4');
+});
