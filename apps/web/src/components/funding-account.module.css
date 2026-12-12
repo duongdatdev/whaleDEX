@@ -90,6 +90,11 @@
   display: flex;
   align-items: center;
   gap: 9px;
+  min-width: 0;
+  flex-wrap: wrap;
+  white-space: nowrap;
+}
+.metaValue > code {
   white-space: nowrap;
 }
 .fullId summary {
@@ -165,7 +170,12 @@
 }
 .fullId {
   position: relative;
+  min-width: 0;
+  max-width: 100%;
   margin: 0 !important;
+}
+.fullId[open] {
+  flex: 1 1 100%;
 }
 .fullId summary {
   color: var(--color-primary);
@@ -173,8 +183,10 @@
 }
 .fullId code {
   display: block;
+  max-width: 100%;
   margin-top: 5px;
   overflow-wrap: anywhere;
+  white-space: normal;
   color: var(--color-text);
 }
 .balanceTable {
