@@ -1,4 +1,7 @@
 .page {
+  --color-control-border: var(--color-border-strong);
+  --color-overlay: rgb(0 0 0 / 62%);
+  --radius-dialog: 10px;
   display: grid;
   gap: 16px;
   margin-block: 16px 40px;
@@ -116,7 +119,6 @@
 }
 
 .ticketHeading,
-.ticketSlippage,
 .ticketPayout {
   display: flex;
   justify-content: space-between;
@@ -149,6 +151,15 @@
   font: inherit;
 }
 
+.ticketSlippage {
+  display: grid;
+  gap: 6px;
+  color: var(--color-text-muted);
+}
+.ticketSlippage select {
+  width: 100%;
+  cursor: pointer;
+}
 .ticketSlippage,
 .ticketRules {
   margin-block: 12px;
@@ -363,7 +374,7 @@
   outline-offset: 2px;
 }
 
-.accountBox span,
+.accountBox > div > span,
 .depositForm small {
   color: var(--color-text-muted);
   font-size: 11px;
@@ -380,6 +391,25 @@
   background: var(--color-background);
 }
 
+.ticketDialog .outcomeChoices {
+  margin-top: 12px;
+}
+.ticketDialog .outcomeChoices button {
+  padding: 7px 10px;
+  border: 1px solid var(--color-border-strong);
+  font-size: 14px;
+}
+.ticketDialog .outcomeChoices button[aria-pressed='true'] {
+  border-color: currentColor;
+  color: var(--color-buy);
+}
+.ticketDialog .outcomeChoices button:last-child[aria-pressed='true'] {
+  color: var(--color-sell);
+}
+.ticketDialog .ticketClose {
+  cursor: pointer;
+  font-size: 13px;
+}
 .outcomeChoices button {
   display: flex;
   flex-wrap: wrap;
@@ -396,7 +426,8 @@
 .accountBox {
   align-items: flex-start;
   padding: 12px;
-  margin-bottom: 12px;
+  margin-block: 12px;
+  border-radius: var(--radius-control);
 }
 
 .accountBox > div {
@@ -426,10 +457,12 @@
 }
 
 .inputRow {
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .inputRow input {
+  flex: 1 1 100%;
   min-width: 0;
   width: 100%;
   height: 44px;
@@ -438,7 +471,7 @@
   border-radius: var(--radius-control);
   background: var(--color-background);
   color: var(--color-text);
-  font: 16px var(--font-mono);
+  font: 16px var(--font-family-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -455,7 +488,7 @@
 
 .inputRow button {
   flex: 0 0 auto;
-  max-width: 52%;
+  max-width: 100%;
   padding-inline: 10px;
   font-size: 12px;
 }
@@ -802,14 +835,6 @@
   .alert {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .inputRow {
-    flex-wrap: wrap;
-  }
-
-  .inputRow input {
-    flex: 1 1 100%;
   }
 
   .inputRow button {

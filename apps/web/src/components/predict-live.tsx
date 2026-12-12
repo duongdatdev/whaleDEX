@@ -1197,9 +1197,11 @@ export function PredictLive({
       {loadError && (
         <div className={styles.alert} role="alert">
           <span>{loadError}</span>
-          <button type="button" onClick={refresh}>
-            Tải lại thị trường
-          </button>
+          {(detail || view !== 'discovery') && (
+            <button type="button" onClick={refresh}>
+              Tải lại thị trường
+            </button>
+          )}
         </div>
       )}
 
@@ -1231,6 +1233,8 @@ export function PredictLive({
             <OutcomesDiscovery
               boards={boards}
               selectedId={selectedId || undefined}
+              onFeature={setSelectedId}
+              unavailable={!!loadError || refreshing}
               onTrade={openTicket}
               onRefresh={refresh}
               refreshing={refreshing}
