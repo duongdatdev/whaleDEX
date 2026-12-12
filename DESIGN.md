@@ -1,17 +1,19 @@
 # WhaleDEX: Chuẩn thiết kế UI/UX (Design System)
 
+> **Trạng thái:** Tài liệu này kết hợp design system mục tiêu và đặc tả sản phẩm; không phải xác nhận mọi màn hình đã triển khai. Token runtime hiện hành nằm ở `apps/web/src/app/globals.css`. Các giá trị khác bên dưới là mục tiêu thiết kế cho đến khi được đồng bộ vào CSS và xác minh trực quan/accessibility.
+
 ## 1. Tổng quan và phạm vi
 
-WhaleDEX là sàn giao dịch phi tập trung (Spot DEX) không lưu ký trên **Sui Testnet**, xây dựng trên sổ lệnh trung tâm **DeepBookV3**.
+WhaleDEX hướng tới một sản phẩm Web3 tài chính toàn diện, dễ tiếp cận với người mới nhưng có công cụ cho nhà giao dịch chuyên nghiệp. MVP được phê duyệt hiện tại là sàn Spot DEX không lưu ký trên **Sui Testnet**, xây dựng trên sổ lệnh **DeepBookV3**. Phạm vi dài hạn không đồng nghĩa tính năng đã có hoặc được phê duyệt cho MVP.
 
-- **Phong cách thị giác:** Cyber-Fintech Trading Terminal (tối công nghệ, sắc sảo, tối ưu mật độ dữ liệu).
-- **Môi trường & Ngôn ngữ:** Chỉ áp dụng giao diện Dark Mode; ngôn ngữ chuẩn tiếng Việt (`lang="vi"`).
+- **Phong cách thị giác:** Dark fintech terminal, rõ dữ liệu, phân cấp dễ hiểu cho người mới và đủ mật độ cho Pro.
+- **Môi trường & Ngôn ngữ:** Dark Mode; ngôn ngữ giao diện tiếng Việt (`lang="vi"`).
 - **Phạm vi MVP:**
   - Giao diện Landing Page và Web App giao dịch đáp ứng đa thiết bị (Responsive).
-  - Hai chế độ chính: **Đổi token (Swap)** và **Bàn giao dịch Nâng cao (Pro Trading Terminal)**.
-  - Quản lý tài sản ví và tài khoản giao dịch on-chain (`BalanceManager`).
-  - Không hỗ trợ luồng EVM, AMM LP token hay yield farming trong phạm vi MVP.
-- **Tài liệu tham chiếu:** [PRD WhaleDEX](docs/prd-whaledex.md) • [Lộ trình triển khai](docs/DOCS.md) • [ADR-0003 Sui + DeepBookV3](docs/adr/0003-sui-deepbook-mvp.md).
+  - Spot swap trực tiếp từ ví và bàn giao dịch DeepBook với market/limit/post-only, tùy theo luồng được hỗ trợ.
+  - Quản lý số dư ví và tài khoản giao dịch on-chain (`BalanceManager`).
+  - Không hỗ trợ EVM, AMM LP, yield farming, margin hoặc perpetual trong MVP. Các khu vực demo/sandbox khác trong repo không phải giao dịch DEX on-chain.
+- **Tài liệu tham chiếu:** [Tầm nhìn](docs/product/vision.md) • [PRD](docs/product/prd.md) • [MVP scope](docs/product/mvp-scope.md) • [Lộ trình](docs/product/roadmap.md) • [ADR-0003 Sui + DeepBookV3](docs/architecture/adr/0003-sui-deepbook-mvp.md).
 
 ---
 
@@ -30,28 +32,31 @@ WhaleDEX là sàn giao dịch phi tập trung (Spot DEX) không lưu ký trên *
 
 ### 3.1. Bảng màu (Color Palette)
 
-| Token                    | Giá trị                     | Vai trò                                                     |
-| ------------------------ | --------------------------- | ----------------------------------------------------------- |
-| `--color-background`     | `#060B14`                   | Nền toàn trang (Deep Obsidian Dark)                         |
-| `--color-surface`        | `#0B1322`                   | Nền panel module, khung form, bảng dữ liệu                  |
-| `--color-surface-raised` | `#111C30`                   | Hộp thoại modal, dropdown menu, tooltip                     |
-| `--color-surface-hover`  | `#182742`                   | Trạng thái hover của hàng dữ liệu và control phụ            |
-| `--color-border`         | `#1E2E48`                   | Viền laser mảnh 1px ngăn cách các module                    |
-| `--color-border-subtle`  | `rgba(255, 255, 255, 0.08)` | Viền siêu mảnh phân chia hàng/cột nội bộ                    |
-| `--color-control-border` | `#3B5278`                   | Viền cần thiết để nhận biết ô nhập dữ liệu (input)          |
-| `--color-text`           | `#F1F5FA`                   | Văn bản chính, tiêu đề                                      |
-| `--color-text-muted`     | `#8E9FB8`                   | Chú thích phụ, label nhãn, placeholder                      |
-| `--color-primary`        | `#00F0FF`                   | Xanh điện quang (Electric Cyan / Sui Blue), hành động chính |
-| `--color-primary-hover`  | `#38BDF8`                   | Trạng thái hover nút chính                                  |
-| `--color-on-primary`     | `#060B14`                   | Màu chữ/icon trên nền nút chính (độ tương phản cao)         |
-| `--color-focus`          | `#00F0FF`                   | Vòng focus viền sắc nét 2px                                 |
-| `--color-positive`       | `#00E599`                   | Cyber Emerald: Mua, nến tăng, thành công (luôn kèm nhãn)    |
-| `--color-negative`       | `#FF3B69`                   | Cyber Crimson: Bán, nến giảm, lỗi (luôn kèm nhãn)           |
-| `--color-warning`        | `#F5C56A`                   | Cảnh báo trượt giá / tác động giá lớn                       |
-| `--color-testnet`        | `#A78BFA`                   | Nhận biết môi trường Sui Testnet                            |
-| `--color-overlay`        | `rgb(3 6 12 / 80%)`         | Lớp nền tối mờ sau modal                                    |
-| `--color-tick-up`        | `rgba(0, 229, 153, 0.18)`   | Nền chớp flash khi giá khớp tăng                            |
-| `--color-tick-down`      | `rgba(255, 59, 105, 0.18)`  | Nền chớp flash khi giá khớp giảm                            |
+**Token đang chạy trong `globals.css`:**
+
+| Token                                                              | Giá trị runtime                   | Vai trò         |
+| ------------------------------------------------------------------ | --------------------------------- | --------------- |
+| `--color-background`                                               | `#0b1419`                         | Nền trang       |
+| `--color-background-deep`                                          | `#111d24`                         | Lớp nền sâu     |
+| `--color-surface`                                                  | `#14232a`                         | Panel           |
+| `--color-surface-raised`                                           | `#1b3038`                         | Surface nổi     |
+| `--color-surface-hover`                                            | `#223841`                         | Hover           |
+| `--color-border`                                                   | `#2c444e`                         | Viền            |
+| `--color-border-strong`                                            | `#5a7187`                         | Viền control    |
+| `--color-text` / `--color-text-soft` / `--color-text-muted`        | `#edf4fb` / `#c5d3e0` / `#a6bbcf` | Văn bản         |
+| `--color-primary` / `--color-primary-hover` / `--color-on-primary` | `#84e2de` / `#a6efff` / `#10212c` | Hành động chính |
+| `--color-focus`                                                    | `#90ebf9`                         | Focus           |
+| `--color-warning` / `--color-warning-soft`                         | `#f1bd78` / `#d9a465`             | Cảnh báo        |
+| `--color-buy` / `--color-sell`                                     | `#58d7a6` / `#ff8895`             | Mua/bán         |
+
+Đây là hiện trạng trong code, thay thế palette cũ bên dưới khi mô tả UI runtime. Runtime cũng dùng `--radius-control: 6px`, `--radius-panel: 10px`, `--size-control: 46px`, `--width-content: 1180px`, `--motion-fast: 140ms` và `--motion-normal: 220ms`. CSS có focus-visible 2px với offset 3px và reduced-motion media rule. Các biến thiết kế chưa có trong CSS không được xem là token đã ship.
+
+| Token                                   | Giá trị               | Vai trò                                                  |
+| --------------------------------------- | --------------------- | -------------------------------------------------------- |
+| `--color-background`                    | `#060B14`             | **Mục tiêu thiết kế cũ**, chưa phải runtime token        |
+| `--color-surface`                       | `#0B1322`             | **Mục tiêu thiết kế cũ**, chưa phải runtime token        |
+| `--color-primary`                       | `#00F0FF`             | **Mục tiêu thiết kế cũ**, chưa phải runtime token        |
+| `--color-positive` / `--color-negative` | `#00E599` / `#FF3B69` | Mục tiêu cũ; runtime dùng `--color-buy` / `--color-sell` |
 
 **Quy tắc áp dụng:**
 
@@ -129,19 +134,22 @@ Thiết kế sắc nét theo phong cách Module Terminal, tối ưu mật độ 
 
 ### 4.1. Điều hướng chính
 
-| Tuyến đường        | Tên mục           | Vai trò chính                                        |
-| ------------------ | ----------------- | ---------------------------------------------------- |
-| `/`                | WhaleDEX          | Giới thiệu tính năng và lối vào ứng dụng             |
-| `/markets`         | Thị trường        | Danh sách cặp giao dịch được hỗ trợ và tìm kiếm      |
-| `/trade/[poolKey]` | Giao dịch         | Bàn giao dịch (Đổi token mặc định, chuyển sang Pro)  |
-| `/portfolio`       | Tài sản           | Quản lý ví, tài khoản DeepBook, lệnh mở và lịch sử   |
-| `/learn/testnet`   | Hướng dẫn Testnet | Hướng dẫn kết nối ví và nhận token thử nghiệm faucet |
+| Tuyến đường        | Tên mục         | Vai trò chính                                                                |
+| ------------------ | --------------- | ---------------------------------------------------------------------------- |
+| `/`                | WhaleDEX        | Giới thiệu tính năng và lối vào ứng dụng                                     |
+| `/trade`           | Giao dịch       | Bàn giao dịch; market được chọn bằng query `?market=`, mặc định `SUI_DBUSDC` |
+| `/swap`            | Swap            | Swap trực tiếp từ ví; market được chọn bằng query                            |
+| `/markets`         | Thị trường      | Legacy route redirect về `/trade#markets`                                    |
+| `/assets`          | Tài sản         | Ví và BalanceManager                                                         |
+| `/orders`, `/help` | Lệnh, hướng dẫn | Các trang hiện hành                                                          |
+
+`/trade/[poolKey]`, `/portfolio` và `/learn/testnet` không phải route đang triển khai. `[section]` là dynamic segment một phần, redirect về `/trade#markets`; không nhầm với catch-all API route.
 
 ### 4.2. Header & Telemetry Bar
 
 - **Logo:** Chữ WhaleDEX gắn link về `/`.
 - **Menu điều hướng:** Giao dịch, Thị trường, Tài sản, Hướng dẫn (mục active có gạch viền cyan laser).
-- **Terminal Telemetry:** Hiển thị thời gian thực độ trễ mạng Sui (`● 24ms Sui Testnet`), Gas price và Epoch hiện tại.
+- **Terminal Telemetry:** Là đề xuất thiết kế; chỉ hiển thị latency, gas hoặc epoch khi code có nguồn dữ liệu chính xác và trạng thái freshness.
 - **Nút Kết nối ví:** Viền laser sắc nét, mở modal chọn ví Sui tương thích.
 - **Banner Testnet:** Cố định trên cùng: _"Sui Testnet: token thử nghiệm không có giá trị thật."_
 
@@ -300,7 +308,7 @@ Mọi thao tác thay đổi trạng thái (Tạo tài khoản, Nạp, Rút, Đ�
 
 ### 9.2. Khả năng tiếp cận (Accessibility)
 
-- Tương phản màu tối thiểu **4,5:1** cho văn bản thông thường và **3:1** cho control/tiêu đề lớn.
+- Mục tiêu tương phản **4,5:1** cho văn bản thông thường và **3:1** cho control/tiêu đề lớn; phải kiểm tra từng cặp màu thực tế trước khi tuyên bố đạt WCAG.
 - Viền focus bàn phím rõ nét: 2px màu `--color-focus`, offset 2px.
 - Hỗ trợ đầy đủ điều hướng bằng bàn phím (Tab, Enter, Escape, Arrow keys).
 
@@ -308,11 +316,15 @@ Mọi thao tác thay đổi trạng thái (Tạo tài khoản, Nạp, Rút, Đ�
 
 ## 10. Checklist nghiệm thu UI
 
-- [ ] Route, nhãn tiếng Việt và chế độ mặc định hiển thị chính xác theo tài liệu.
+- [ ] Route, nhãn tiếng Việt và chế độ mặc định hiển thị chính xác theo tài liệu. Hiện `/trade` và `/swap` chọn market bằng query; `/markets` redirect về `/trade#markets`; chưa có `/trade/[poolKey]`.
 - [ ] Áp dụng chuẩn bảng màu Cyber, hệ thống font kép (Be Vietnam Pro + JetBrains Mono) và bo góc 4–8px sắc nét.
 - [ ] Toàn bộ UI tuân thủ chính sách Zero-Fluff: không có text rác, placeholder, marketing sáo rỗng hay số liệu giả; mọi nút bấm, tooltip và empty state đều có hướng dẫn hành động cụ thể.
-- [ ] Hiệu ứng công nghệ (Tick-Flash, Live Telemetry Pulse) mượt mà; tự động tắt khi bật `prefers-reduced-motion`.
+- [ ] Hiệu ứng chỉ thêm khi có nguồn dữ liệu và nhu cầu thực tế; tắt khi bật `prefers-reduced-motion`. Không coi Tick-Flash/Live Telemetry Pulse là tính năng đã ship nếu chưa thấy trong CSS/runtime.
 - [ ] Số dư ví và `BalanceManager` tách biệt rõ ràng; các thao tác nạp/rút SUI luôn trừ gas reserve an toàn.
 - [ ] Form Swap và Orderbook tuân thủ chặt chẽ quy tắc tick/lot size của DeepBookV3.
 - [ ] Quy trình Review 2 bước hiển thị đầy đủ trước khi mở ví ký; xử lý trơn tru các trạng thái `submitted`, `confirmed`, `failed`.
 - [ ] Giao diện co giãn chuẩn xác trên các mốc 375px, 768px, 1024px và 1440px.
+
+### Tình trạng assets và xác minh
+
+Thư mục `apps/web/public/coins` hiện có `eth.svg` và `btc.svg`; không có icon SUI/DBUSDC/DEEP ở đó. Không gắn các icon ETH/BTC cho tài sản Sui. Các cỡ chữ, breakpoint, hiệu ứng, flow review và checklist trong tài liệu là chuẩn mục tiêu; xác nhận implementation từ route/component/CSS và kiểm tra tương phản/keyboard/screen reader trước khi ghi nhận đã đạt.
