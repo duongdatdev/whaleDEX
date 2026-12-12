@@ -88,6 +88,8 @@ Hệ thống kết hợp 2 font chuẩn hệ thống giao dịch quốc tế:
 
 - Toàn bộ số liệu tài chính dùng `font-variant-numeric: tabular-nums lining-nums` và căn lề phải để đảm bảo thẳng hàng tuyệt đối khi cập nhật dữ liệu.
 
+Font family nêu trên đang được nạp; cỡ chữ và type token trong bảng là mục tiêu thiết kế, không phải CSS custom properties hiện có.
+
 ---
 
 ### 3.3. Khoảng cách và Hình khối (Grid & Spacing)
@@ -109,6 +111,8 @@ Thiết kế sắc nét theo phong cách Module Terminal, tối ưu mật độ 
 | `--z-base`, `--z-sticky`, `--z-popover`  | 0, 10, 20                       | Thứ tự phân lớp giao diện                     |
 | `--z-overlay`, `--z-dialog`, `--z-toast` | 30, 40, 50                      | Lớp phủ, modal và thông báo nổi               |
 
+Các giá trị hình khối bên trên là mục tiêu thiết kế. CSS runtime hiện dùng `--radius-control: 6px`, `--radius-panel: 10px`, `--size-control: 46px` và `--width-content: 1180px`.
+
 ---
 
 ### 3.4. Chuyển động & Hiệu ứng công nghệ (Tech Polish)
@@ -120,6 +124,8 @@ Thiết kế sắc nét theo phong cách Module Terminal, tối ưu mật độ 
 | `--motion-flash`  | 250 ms                       | Hiệu ứng Tick-Flash dữ liệu    |
 | `--motion-dialog` | 220 ms                       | Mở/đóng modal dialog           |
 | `--motion-easing` | `cubic-bezier(0.2, 0, 0, 1)` | Đường cong gia tốc chuyển động |
+
+Các giá trị motion bên trên là mục tiêu. Runtime hiện dùng `--motion-fast: 140ms` và `--motion-normal: 220ms`; không coi flash/pulse là đã triển khai nếu chưa có trong mã giao diện.
 
 **Hiệu ứng đặc thù:**
 
@@ -134,28 +140,37 @@ Thiết kế sắc nét theo phong cách Module Terminal, tối ưu mật độ 
 
 ### 4.1. Điều hướng chính
 
-| Tuyến đường        | Tên mục         | Vai trò chính                                                                |
-| ------------------ | --------------- | ---------------------------------------------------------------------------- |
-| `/`                | WhaleDEX        | Giới thiệu tính năng và lối vào ứng dụng                                     |
-| `/trade`           | Giao dịch       | Bàn giao dịch; market được chọn bằng query `?market=`, mặc định `SUI_DBUSDC` |
-| `/swap`            | Swap            | Swap trực tiếp từ ví; market được chọn bằng query                            |
-| `/markets`         | Thị trường      | Legacy route redirect về `/trade#markets`                                    |
-| `/assets`          | Tài sản         | Ví và BalanceManager                                                         |
-| `/orders`, `/help` | Lệnh, hướng dẫn | Các trang hiện hành                                                          |
+| Tuyến đường                                                                              | Vai trò và dữ liệu hiện tại                                                                        | Tài liệu tính năng                                                                                   |
+| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `/`                                                                                      | Trang giới thiệu; liên kết “Lệnh của tôi” mở route cũ `/orders`.                                   | [Phạm vi MVP](docs/product/mvp-scope.md)                                                             |
+| `/trade?market=...`                                                                      | Bàn DeepBook Testnet; market mặc định `SUI_DBUSDC`.                                                | [Giao dịch và digest](docs/features/transactions.md), [BalanceManager](docs/features/subaccounts.md) |
+| `/swap?market=...`                                                                       | Swap trực tiếp từ ví Sui.                                                                          | [Swap](docs/features/swap.md)                                                                        |
+| `/markets`                                                                               | Chuyển hướng tới `/trade#markets`.                                                                 | [Giao dịch và digest](docs/features/transactions.md)                                                 |
+| `/orders`                                                                                | Chuyển hướng tới `/trade#account-heading`.                                                         | [Giao dịch và digest](docs/features/transactions.md)                                                 |
+| `/assets`, `/help`                                                                       | Tài sản/portfolio và hướng dẫn Testnet.                                                            | [Tài sản](docs/features/portfolio.md), [Hướng dẫn](docs/features/support.md)                         |
+| `/alerts`, `/admin`                                                                      | Cảnh báo giá và quản trị thông báo.                                                                | [Cảnh báo](docs/features/alerts.md), [Cộng đồng và thông báo](docs/features/community.md)            |
+| `/outcomes`, `/outcomes/market/[marketId]`, `/outcomes/portfolio`, `/outcomes/watchlist` | DeepBook Predict Testnet; riêng, ngoài MVP spot.                                                   | [Dự đoán](docs/features/predictions.md)                                                              |
+| `/earn`, `/staking`                                                                      | Tích hợp live DeepBook Margin/Sui Testnet; API demo tương ứng vẫn là dữ liệu giả lập tách biệt.    | [Earn](docs/features/earn.md), [Staking](docs/features/staking.md)                                   |
+| `/referrals`, `/leaderboard`, `/points`, `/announcements`                                | Kết hợp dịch vụ DB, dữ liệu DeepBook indexer và nội dung; không phải tất cả đều là demo.           | [Cộng đồng và hoạt động](docs/features/community.md)                                                 |
+| `/explorer`, `/subAccounts`                                                              | Explorer đọc Sui Testnet; BalanceManager đọc/ghi trực tiếp bằng ví. `subAccounts` giữ chữ `A` hoa. | [Giao dịch](docs/features/transactions.md), [Tài khoản phụ](docs/features/subaccounts.md)            |
 
-`/trade/[poolKey]`, `/portfolio` và `/learn/testnet` không phải route đang triển khai. `[section]` là dynamic segment một phần, redirect về `/trade#markets`; không nhầm với catch-all API route.
+`/[section]` sinh đúng các slug trong `productPreviews` vì `dynamicParams = false`: `outcomes`, `earn`, `staking`, `referrals`, `leaderboard`, `explorer`, `subAccounts`, `points`, `announcements`. Segment `[marketId]` chỉ áp dụng cho `/outcomes/market/[marketId]`. `/orders` là redirect thật về `/trade#account-heading`; `/markets` redirect về `/trade#markets`. Không có `/trade/[poolKey]`, `/portfolio` hay `/learn/testnet`; market được chọn qua query trên `/trade` và `/swap`.
+
+Nguồn kiểm tra: [route động](apps/web/src/app/%5Bsection%5D/page.tsx), [danh sách slug](apps/web/src/lib/product-previews.ts), [route orders](apps/web/src/app/orders/page.tsx), [route markets](apps/web/src/app/markets/page.tsx), [kiểm tra market](apps/web/src/app/trade/page.test.tsx).
 
 ### 4.2. Header & Telemetry Bar
 
 - **Logo:** Chữ WhaleDEX gắn link về `/`.
-- **Menu điều hướng:** Giao dịch, Thị trường, Tài sản, Hướng dẫn (mục active có gạch viền cyan laser).
+- **Menu điều hướng hiện tại:** Trade, Dự đoán, Tài sản, Earn, Staking, Giới thiệu, Xếp hạng, Swap; menu Thêm có Cảnh báo, Explorer, Tài khoản phụ, Điểm, Thông báo và Hướng dẫn. `/markets` là đường dẫn cũ chuyển vào phần market của Trade.
 - **Terminal Telemetry:** Là đề xuất thiết kế; chỉ hiển thị latency, gas hoặc epoch khi code có nguồn dữ liệu chính xác và trạng thái freshness.
 - **Nút Kết nối ví:** Viền laser sắc nét, mở modal chọn ví Sui tương thích.
 - **Banner Testnet:** Cố định trên cùng: _"Sui Testnet: token thử nghiệm không có giá trị thật."_
 
 ---
 
-## 5. Đặc tả chi tiết các màn hình
+## 5. Đặc tả mục tiêu cho màn hình
+
+Phần này mô tả hướng thiết kế; không khẳng định mọi màn hình hoặc chi tiết đã được triển khai. Dùng route map ở trên và feature docs để tra trạng thái hiện tại.
 
 ### 5.1. Landing Page (Cyber-Fintech Hero)
 
@@ -168,7 +183,7 @@ Thiết kế sắc nét theo phong cách Module Terminal, tối ưu mật độ 
 
 - Bảng danh sách các pool được hỗ trợ: Cặp giao dịch, Giá gần nhất (`JetBrains Mono`), trạng thái cập nhật thời gian thực.
 - Tìm kiếm theo ký hiệu (symbol) hoặc tên token; hiển thị trạng thái rỗng nếu không tìm thấy.
-- Nhấp chọn cặp sẽ chuyển hướng trực tiếp đến `/trade/[poolKey]`.
+- Bảng market được thiết kế như một khu vực trong bàn giao dịch; route `/markets` hiện chuyển về `/trade#markets`. Chọn cặp sẽ cập nhật query `?market=<marketId>` trên `/trade`, không mở `/trade/[poolKey]`.
 
 ### 5.3. Đổi token (Swap)
 
@@ -309,7 +324,7 @@ Mọi thao tác thay đổi trạng thái (Tạo tài khoản, Nạp, Rút, Đ�
 ### 9.2. Khả năng tiếp cận (Accessibility)
 
 - Mục tiêu tương phản **4,5:1** cho văn bản thông thường và **3:1** cho control/tiêu đề lớn; phải kiểm tra từng cặp màu thực tế trước khi tuyên bố đạt WCAG.
-- Viền focus bàn phím rõ nét: 2px màu `--color-focus`, offset 2px.
+- CSS runtime vẽ viền focus-visible 2px, offset 3px; cần giữ focus rõ trên từng nền.
 - Hỗ trợ đầy đủ điều hướng bằng bàn phím (Tab, Enter, Escape, Arrow keys).
 
 ---
