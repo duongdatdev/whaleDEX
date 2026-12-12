@@ -7,7 +7,12 @@ const mocks = vi.hoisted(() => {
   const digest = 'A'.repeat(44);
   const getTransaction = vi.fn();
   const client = { network: 'testnet', core: { getTransaction } };
-  const kit = { stores: { $connection: { get: () => ({ account }) }, $currentNetwork: { get: () => 'testnet' } } };
+  const kit = {
+    stores: {
+      $connection: { get: () => ({ account }) },
+      $currentNetwork: { get: () => 'testnet' },
+    },
+  };
   return { account, digest, getTransaction, client, kit };
 });
 
@@ -56,5 +61,8 @@ it('restores referral history and checks its digest without resubmitting', async
   await screen.findByRole('button', { name: 'Khôi phục referral ID' });
   await screen.findByText(/create-referral · Đã xác nhận on-chain/);
 
-  expect(mocks.getTransaction).toHaveBeenCalledWith({ digest: mocks.digest, include: { effects: true } });
+  expect(mocks.getTransaction).toHaveBeenCalledWith({
+    digest: mocks.digest,
+    include: { effects: true },
+  });
 });
