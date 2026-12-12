@@ -36,7 +36,7 @@ The product is named WhaleDEX. The user requested a distinct whale/ocean identit
 
 ## Evidence on Hand
 
-The canonical requirements are in `docs/product/prd.md`; vision, MVP scope, and roadmap are in `docs/product/`. Current implementation is in `apps/web` and `apps/api`; Testnet evidence and gaps are in `docs/testnet-verification.md`. No customer research, testimonials, or production market metrics are established; do not invent them.
+The canonical requirements are in `docs/product/prd.md`; vision, MVP scope, and roadmap are in `docs/product/`. Current implementation is in `apps/web` and `apps/api`; Testnet evidence and gaps are in `docs/testing/testnet-verification.md`. No customer research, testimonials, or production market metrics are established; do not invent them.
 
 ## Product Principles
 

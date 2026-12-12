@@ -2,7 +2,7 @@
 
 Đây là bản đặc tả chuẩn về phạm vi và tiêu chí nghiệm thu. Xem [tầm nhìn](vision.md), [phạm vi MVP](mvp-scope.md) và [lộ trình](roadmap.md) để biết định hướng dài hạn và thứ tự thực hiện.
 
-**Trạng thái:** MVP Sui Testnet đang phát triển; chưa đạt cổng phát hành. Tài liệu không chứng minh tính năng đã triển khai. Nguồn bằng chứng hiện trạng là mã nguồn, test và [ghi nhận kiểm chứng Testnet](../testnet-verification.md).
+**Trạng thái:** MVP Sui Testnet đang phát triển; chưa đạt cổng phát hành. Tài liệu không chứng minh tính năng đã triển khai. Nguồn bằng chứng hiện trạng là mã nguồn, test và [ghi nhận kiểm chứng Testnet](../testing/testnet-verification.md).
 
 ## Sản phẩm và người dùng
 
@@ -77,6 +77,6 @@ Mọi ID bên dưới được giữ ổn định để trace. "Beta" là tiêu 
 | DEP-05 | Test biên và UX review cho price limit, gas reserve, freshness.                                                            |
 | DEP-06 | Chọn direct reads hay indexer trước khi thêm DB cho chart/history.                                                         |
 
-MVP chưa Done cho tới khi lệnh market và limit được ký, xác nhận và đối chiếu kết quả on-chain bằng ví Testnet thật; có digest/Explorer và số dư/kết quả trước-sau; rejection, thiếu balance/gas, stale data, RPC failure, unknown/reload recovery đã kiểm thử; không còn lỗi nghiêm trọng luồng tài sản; CI release checks đạt; peer review và ma trận tương thích được ghi nhận. Quote simulation, fixture/mock và cấu hình không thay thế bằng chứng giao dịch thật. Hiện [WHA-10](../testnet-verification.md) còn In Progress; chưa có digest giao dịch tài sản thật được ghi nhận. Không gán ngày hoàn thành dự kiến khi chưa có bằng chứng.
+MVP chưa Done cho tới khi lệnh market và limit được ký, xác nhận và đối chiếu kết quả on-chain bằng ví Testnet thật; có digest/Explorer và số dư/kết quả trước-sau; rejection, thiếu balance/gas, stale data, RPC failure, unknown/reload recovery đã kiểm thử; không còn lỗi nghiêm trọng luồng tài sản; CI release checks đạt; peer review và ma trận tương thích được ghi nhận. Quote simulation, fixture/mock và cấu hình không thay thế bằng chứng giao dịch thật. Hiện [WHA-10](../testing/testnet-verification.md) còn In Progress; chưa có digest giao dịch tài sản thật được ghi nhận. Không gán ngày hoàn thành dự kiến khi chưa có bằng chứng.
 
 Sui Mainnet cần PRD/ADR, threat model, vận hành, pháp lý và release evidence riêng. Quyết định hiện hành được quản lý dưới [`docs/architecture/adr/`](../architecture/adr/).
