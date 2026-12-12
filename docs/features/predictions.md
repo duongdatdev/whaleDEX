@@ -1,9 +1,19 @@
 # Dự đoán
 
-**Đường đi.** Chọn Dự đoán trên menu → `/outcomes`; market detail ở `/outcomes/market/{marketId}`, danh sách theo dõi tại `/outcomes/watchlist`, danh mục tại `/outcomes/portfolio`. Trang hiện đọc thị trường BTC/ETH của DeepBook Predict Testnet; đây là tích hợp riêng, ngoài MVP spot DEX DeepBookV3.
+## Đường dẫn
 
-Không nhầm trang này với giao dịch Spot SUI/DBUSDC. Thực hiện/claim outcome nếu được bật sẽ là luồng tài sản độc lập cần xem kỹ review, chữ ký và trạng thái chain; test fixture không phải bằng chứng giao dịch thật. Các market/odds/kết quả chỉ hiện khi nguồn trả dữ liệu; lỗi, empty và stale không được thay bằng kết quả giả.
+1. Chọn **Dự đoán** trên thanh điều hướng để mở `/outcomes`.
+2. Mở một thị trường để xem chi tiết tại `/outcomes/market/{marketId}`.
+3. Dùng `/outcomes/watchlist` để xem danh sách theo dõi và `/outcomes/portfolio` để xem danh mục.
 
-Trang/app và test xác nhận hành vi code, không chứng minh thanh khoản hoặc settlement live. Không có báo cáo giao dịch dự đoán ký thật trong hồ sơ này; tính năng không thuộc acceptance MVP và không được mô tả như đã nghiệm thu.
+Trang đọc các thị trường BTC/ETH của DeepBook Predict Testnet. Đây là sản phẩm riêng, nằm ngoài MVP DEX giao dịch giao ngay SUI/DBUSDC. Không nhầm nó với **Trade**.
 
-**Bằng chứng.** [Route dispatch](../../apps/web/src/app/[section]/page.tsx), [live component](../../apps/web/src/components/predict-live.tsx), [outcomes route](../../apps/web/src/app/outcomes/market/[marketId]/page.tsx), [live tests](../../apps/web/src/components/predict-live.test.tsx), [product scope](../prd-whaledex.md).
+| Trạng thái              | Cách hiểu                                                                                      |
+| ----------------------- | ---------------------------------------------------------------------------------------------- |
+| Có thị trường           | Nội dung đọc từ DeepBook Predict Testnet.                                                      |
+| Đang tải, rỗng hoặc lỗi | Chưa có dữ liệu dùng được. Không tự điền tỷ lệ hay kết quả.                                    |
+| Có thao tác ký          | Xem kỹ thông tin trong ví. Chỉ trạng thái mạng lưới xác nhận mới chứng minh thao tác hoàn tất. |
+
+Test giao diện không chứng minh có thanh khoản hay quyết toán thật. Chưa có mã giao dịch dự đoán được ghi nhận để nghiệm thu. Tính năng này không thuộc tiêu chí phát hành MVP.
+
+**Bằng chứng:** [Route dispatch](../../apps/web/src/app/[section]/page.tsx), [Predict Testnet](../../apps/web/src/components/predict-live.tsx), [chi tiết thị trường](../../apps/web/src/app/outcomes/market/[marketId]/page.tsx), [tests](../../apps/web/src/components/predict-live.test.tsx), [phạm vi sản phẩm](../prd-whaledex.md).

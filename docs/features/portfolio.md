@@ -1,9 +1,19 @@
 # Danh mục tài sản
 
-**Đường đi.** Header Tài sản → `/assets`. Khu vực số dư đọc SUI, DBUSDC, DEEP trong ví; liên kết Hoạt động và Nạp/Rút đưa tới phần tương ứng trên Trade. Portfolio có thể hiện ước tính giá trị/PnL từ dữ liệu Testnet, kèm nguồn và độ phủ dữ liệu; phần này không phải số dư có thể rút.
+## Xem số dư
 
-Wallet balance, manager available, locked và settled là các đại lượng khác nhau. Dữ liệu manager chỉ có sau khi kết nối account Testnet và xác minh manager; coin đang khóa không phải available. Portfolio/history/API là derived read model; chain vẫn là nguồn sự thật. Khi database/read model degraded, banner cảnh báo và phần lịch sử/analytics có thể không tải; không suy ra giao dịch hoặc số dư bằng 0.
+1. Mở **Tài sản** (`/assets`) để xem sáu token được hỗ trợ trong ví: SUI, DBUSDC, DEEP, DBUSDT, WAL và DBTC.
+2. Chọn **Hoạt động** để cuộn tới phần hoạt động ngay trên trang này.
+3. Chọn **Nạp / Rút** để cuộn tới BalanceManager ngay trên trang này. Market/Limit dùng số dư trong BalanceManager, còn Swap dùng số dư ví.
 
-Giá mark có thể thiếu/stale, history có thể không đầy đủ và PnL chỉ là ước tính theo dữ liệu có sẵn. Các trạng thái thiếu giá được ghi rõ thay vì dựng kết quả. Chưa có tuyên bố về độ đầy đủ của lịch sử hay nghiệm thu bằng giao dịch ví thật.
+Số dư ví, khả dụng, đang khóa và đã quyết toán là các số liệu riêng. Tiền đang khóa không phải tiền khả dụng để đặt lệnh. BalanceManager được xác minh theo ví trên Testnet.
 
-**Bằng chứng.** [Assets route](../../apps/web/src/app/assets/page.tsx), [wallet balances](../../apps/web/src/components/wallet-balances.tsx), [connected portfolio](../../apps/web/src/components/connected-portfolio.tsx), [portfolio tests](../../apps/web/src/components/connected-portfolio.test.tsx), [DB status banner](../../apps/web/src/components/database-status-banner.tsx).
+| Phần hiển thị                  | Giới hạn                                                                                                    |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| Định giá một phần              | Tổng chỉ tính token có giá tham chiếu. Dòng bên dưới ghi số token được định giá trên tổng token có tài sản. |
+| Chưa định giá được             | Có tài sản nhưng chưa có giá tham chiếu phù hợp. Đây không phải giá trị bằng 0.                             |
+| `0 DBUSDC`                     | Ví không có token để định giá.                                                                              |
+| Lãi/lỗ và lịch sử              | Ước tính theo các lệnh khớp có sẵn. Độ phủ có thể thiếu hoặc lịch sử bị giới hạn.                           |
+| Cơ sở dữ liệu hoặc lịch sử lỗi | Có thể xuất hiện cảnh báo và phần phân tích không tải được. Số dư trên mạng lưới vẫn là nguồn sự thật.      |
+
+**Bằng chứng:** [Assets route](../../apps/web/src/app/assets/page.tsx), [wallet balances](../../apps/web/src/components/wallet-balances.tsx), [portfolio](../../apps/web/src/components/connected-portfolio.tsx), [tests](../../apps/web/src/components/connected-portfolio.test.tsx), [database banner](../../apps/web/src/components/database-status-banner.tsx).

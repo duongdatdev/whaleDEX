@@ -1,9 +1,19 @@
 # Thị trường
 
-**Đường đi.** Header Trade → `/trade#markets`; chọn market trên Trade desk. Trang `/markets` cũ chuyển hướng tới anchor này. Market allowlist lấy từ DeepBook SDK; UI hiển thị metadata, sổ lệnh, bid/ask, giá khớp gần nhất và thời điểm/nguồn dữ liệu. Có thể tải lại dữ liệu.
+## Cách xem
 
-**Nguồn và giới hạn.** Đây là public read từ Sui Testnet/DeepBookV3, không phải dữ liệu mẫu của demo Trade. Chỉ market đã cấu hình/kiểm tra mới dùng được; không tự thêm coin hoặc pool. Pool/quote đã được kiểm tra chỉ đọc trong [bằng chứng Testnet](../testing/testnet-verification.md), nhưng thanh khoản có thể đổi và probe không chứng minh giao dịch được thực hiện.
+1. Mở **Trade** (`/trade`) rồi chọn **Sổ lệnh & khớp** trên thanh điều hướng khu vực.
+2. Chọn cặp giao dịch trong biểu mẫu. Các cặp đến từ danh sách DeepBook SDK đã cấu hình.
+3. Xem bid, ask, lệnh gần nhất và thời điểm cập nhật. Dùng nút làm mới để đọc lại.
 
-**Trạng thái.** Loading, empty, stale và lỗi hiển thị tách biệt. Khi market read lỗi, dữ liệu cũ không được dùng để ký lệnh. Một trang hoặc biểu đồ có thể thiếu dữ liệu; không suy diễn volume hay giá thay thế.
+`/markets` là đường dẫn cũ và chuyển tới `/trade#markets`. Dữ liệu trên Trade được đọc trực tiếp từ Sui Testnet/DeepBookV3. Tham số `/trade?mode=demo` không bật mô phỏng. Trang vẫn hiển thị bàn Spot thật.
 
-**Bằng chứng.** [Trade desk](../../apps/web/src/components/trade-desk.tsx), [market adapter](../../apps/web/src/lib/deepbook.ts), [market panels](../../apps/web/src/components/spot-market-panels.tsx), [tests](../../apps/web/src/components/spot-market-panels.test.tsx), [market data tests](../../apps/web/src/lib/spot-market-data.test.ts).
+| Trạng thái         | Cách hiểu                                                            |
+| ------------------ | -------------------------------------------------------------------- |
+| Đang tải hoặc rỗng | Chưa có dữ liệu dùng được. Không suy đoán giá hay khối lượng.        |
+| Dữ liệu cũ         | Có thể xem để tham khảo nhưng không dùng để ký lệnh.                 |
+| Lỗi đọc market     | Làm mới khi kết nối hoạt động. Dữ liệu cũ không được xem là giá mới. |
+
+Pool và báo giá mô phỏng đã được kiểm tra chỉ đọc trong [bằng chứng Testnet](../testing/testnet-verification.md). Thanh khoản và giá thay đổi theo mạng lưới. Báo giá mô phỏng không chứng minh lệnh sẽ khớp.
+
+**Bằng chứng:** [Trade desk](../../apps/web/src/components/trade-desk.tsx), [DeepBook adapter](../../apps/web/src/lib/deepbook.ts), [market panels](../../apps/web/src/components/spot-market-panels.tsx), [tests](../../apps/web/src/components/spot-market-panels.test.tsx).

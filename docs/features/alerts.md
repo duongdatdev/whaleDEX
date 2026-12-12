@@ -1,9 +1,20 @@
 # Cảnh báo giá
 
-**Đường đi.** Menu Cảnh báo → `/alerts`. Theo dõi ngưỡng giá SUI/DBUSDC dựa trên giao dịch đã khớp trên DeepBook Testnet; tạo/ngừng theo dõi từ trang. Monitor được gắn trong layout để có thể báo trạng thái ngoài trang alert.
+## Thiết lập
 
-Giá sự kiện/last fill không phải quote thực thi hay bảo đảm lệnh sẽ khớp. Cảnh báo cần nguồn fills và backend; trễ, mất kết nối hoặc database degraded có thể làm chậm thông báo. UI cần thể hiện loading/error và không phát sinh alert dựa trên giá giả. Cảnh báo không tự đặt lệnh và không tự ký giao dịch.
+1. Chọn **Cảnh báo** để mở `/alerts`.
+2. Tạo ngưỡng cho cặp SUI/DBUSDC và lưu. Danh sách được lưu trên máy chủ theo phiên ứng dụng ẩn danh, không gắn với ví.
+3. Khi có thông báo, kiểm tra giá và hoạt động mới trên Trade trước khi quyết định giao dịch.
 
-Giữ giới hạn SUI/DBUSDC hiện tại; không diễn giải thành alert đa market. Test component/API kiểm chứng logic, không bảo đảm delivery tức thời trên production. Chưa có số liệu SLA/độ trễ được xác minh.
+Cảnh báo được tính từ dữ liệu giao dịch SUI/DBUSDC đã khớp. Danh sách cảnh báo dùng phiên ứng dụng. Bộ đọc giao dịch khớp là dịch vụ riêng. Cảnh báo chỉ thông báo, không tự đặt lệnh và không ký thay người dùng.
 
-**Bằng chứng.** [Page](../../apps/web/src/app/alerts/page.tsx), [component/monitor](../../apps/web/src/components/price-alerts.tsx), [UI tests](../../apps/web/src/components/price-alerts.test.tsx), [API alert tests](../../apps/api/src/alerts.test.ts), [database banner](../../apps/web/src/components/database-status-banner.tsx).
+| Trạng thái nguồn                                    | Cách hiểu                                                                  |
+| --------------------------------------------------- | -------------------------------------------------------------------------- |
+| Có giao dịch khớp mới                               | Có thể chạm ngưỡng. Giá này không bảo đảm lệnh tiếp theo sẽ khớp ở mức đó. |
+| Máy chủ hoặc cơ sở dữ liệu chậm/lỗi                 | Danh sách có thể không tải được và thông báo có thể đến trễ.               |
+| Nguồn giao dịch chậm, thiếu đoạn hoặc chưa xác định | Trang báo tình trạng dữ liệu. Đừng coi đó là giá hiện tại.                 |
+| Không có dữ liệu mới                                | Không suy đoán giá hoặc khối lượng thay thế.                               |
+
+Chỉ cặp SUI/DBUSDC được hỗ trợ. Chưa có cam kết hay số đo về thời gian gửi thông báo. Test UI/API không chứng minh thông báo được gửi tức thời.
+
+**Bằng chứng:** [Trang](../../apps/web/src/app/alerts/page.tsx), [component và monitor](../../apps/web/src/components/price-alerts.tsx), [UI tests](../../apps/web/src/components/price-alerts.test.tsx), [API dùng phiên ứng dụng](../../apps/api/src/alerts.ts), [worker đọc giao dịch](../../apps/api/src/alert-worker.ts), [API tests](../../apps/api/src/alerts.test.ts).

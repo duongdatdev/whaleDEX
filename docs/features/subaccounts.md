@@ -1,9 +1,23 @@
-# Tài khoản phụ / BalanceManager
+# Tài khoản phụ và BalanceManager
 
-**Đường đi.** Menu Thêm → Tài khoản phụ (`/subAccounts`) quản lý các BalanceManager; trên `/assets`/`/trade`, panel tài khoản giao dịch hiển thị manager phục vụ lệnh. BalanceManager là shared object trên Sui do owner kiểm soát qua chữ ký, không phải ví custody của WhaleDEX. Manager phải được xác minh đúng package Testnet, object type và Move owner.
+## Dùng tài khoản giao dịch
 
-Panel hỗ trợ khám phá manager đã đăng ký, đọc available/locked/settled, review và ký nạp/rút. Giao diện hiện chưa tạo/register manager khi không tìm thấy manager; builder trong adapter không đồng nghĩa UI onboarding đã hoàn tất. History theo account lưu digest/trạng thái để tiếp tục kiểm tra. Unknown chặn submit trùng; đổi account/network yêu cầu xác minh lại.
+1. Mở **Tài khoản phụ** trong menu **Thêm** (`/subAccounts`) và kết nối ví Sui Testnet.
+2. Nếu chưa có manager, chọn **Tạo tài khoản**, kiểm tra thông tin rồi ký giao dịch tạo.
+3. Sau khi giao dịch tạo được xác nhận, kiểm tra giao dịch đăng ký riêng rồi ký. Manager chỉ dùng được sau khi xuất hiện trong danh sách đã xác minh.
+4. Xem riêng số dư khả dụng, đang khóa và đã quyết toán. Market/Limit dùng manager, Swap dùng ví.
+5. Trước khi nạp hoặc rút, kiểm tra coin, số lượng, manager, ví nhận, gas và mạng trong bản xem lại.
+6. Ký trong ví rồi lưu mã giao dịch để theo dõi. Nếu kết quả chưa rõ, tra mã trước khi gửi thao tác khác.
 
-Kết quả simulated/prepared chỉ là preflight. Không nạp/rút/lệnh nào được nghiệm thu bằng wallet thật trong bằng chứng hiện có; WHA-11/13/14 còn In Progress. Xem cảnh báo destination, coin/amount, manager, phí và gas trước chữ ký. Không tự khẳng định locked/settled là khả dụng.
+BalanceManager là tài khoản trên mạng lưới dùng với DeepBook, không phải ví do WhaleDEX giữ. Giao diện hỗ trợ tạo và đăng ký manager bằng hai giao dịch ký riêng. Mỗi manager được xác minh theo package Testnet và ví sở hữu trước khi dùng.
 
-**Bằng chứng.** [Panel](../../apps/web/src/components/subaccounts-panel.tsx), [panel tests](../../apps/web/src/components/subaccounts-panel.test.tsx), [adapter](../../apps/web/src/lib/balance-manager.ts), [adapter tests](../../apps/web/src/lib/balance-manager.test.ts), [contract](../engineering/balance-manager.md).
+| Trạng thái                   | Cách xử lý                                                                                                                               |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Tạo tài khoản                | Chờ xác nhận, sau đó xem lại và ký giao dịch đăng ký riêng.                                                                              |
+| Thiếu số dư hoặc gas         | Nạp đúng coin hoặc bổ sung SUI gas rồi đọc lại.                                                                                          |
+| Đã gửi nhưng chưa rõ kết quả | Kiểm tra mã giao dịch. Giao diện chặn thao tác trùng theo mặc định, đồng thời cho phép người dùng chọn tiếp tục dù có nguy cơ gửi trùng. |
+| Đang khóa/đã quyết toán      | Đây không phải số dư khả dụng. Không cộng vào tiền có thể đặt lệnh.                                                                      |
+
+Unit/component tests dùng dữ liệu giả lập. Chưa có tạo, đăng ký, nạp/rút hoặc lệnh được nghiệm thu bằng ví thật. WHA-11/13/14 vẫn In Progress.
+
+**Bằng chứng:** [Panel](../../apps/web/src/components/subaccounts-panel.tsx), [panel tests](../../apps/web/src/components/subaccounts-panel.test.tsx), [adapter](../../apps/web/src/lib/balance-manager.ts), [adapter tests](../../apps/web/src/lib/balance-manager.test.ts), [hợp đồng](../engineering/balance-manager.md).
