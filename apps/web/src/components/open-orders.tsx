@@ -13,6 +13,7 @@ import {
   type OpenOrder,
 } from '../lib/deepbook-orders';
 import type { TradingTransaction } from './use-trading-transaction';
+import fundingStyles from './funding-account.module.css';
 
 export function OpenOrders({
   owner,
@@ -193,10 +194,14 @@ export function OpenOrders({
       ) : (
         snapshot && (
           <>
-            <p>
+            <p className={fundingOnly && !snapshotFresh ? fundingStyles.stale : undefined}>
               Cập nhật {Math.max(0, Math.floor((now - snapshot.updatedAt) / 1000))} giây trước
-              {now - snapshot.updatedAt > 30000 ? ' · Dữ liệu cũ, hãy làm mới.' : ''}. Đây là ảnh
-              chụp on-chain, không tự cập nhật theo thời gian thực.
+              {now - snapshot.updatedAt > 30000
+                ? fundingOnly
+                  ? ' · Dữ liệu cũ — làm mới trước khi hủy lệnh'
+                  : ' · Dữ liệu cũ, hãy làm mới.'
+                : ''}
+              . Đây là ảnh chụp on-chain, không tự cập nhật theo thời gian thực.
             </p>
             {snapshot.orders.length === 0 ? (
               <p>

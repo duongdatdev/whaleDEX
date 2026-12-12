@@ -24,6 +24,7 @@ import type { TradingTransaction } from './use-trading-transaction';
 import { LimitOrderForm } from './limit-order-form';
 import { SpotActivity } from './spot-activity';
 import { OpenOrders } from './open-orders';
+import styles from './funding-account.module.css';
 
 export function LimitOrders({
   tracker,
@@ -400,13 +401,14 @@ function TradingAccountDesk({
       ) : (
         <section
           id="account-heading"
-          className="panel full-width"
+          className={`panel full-width ${fundingOnly ? styles.account : ''}`}
           aria-labelledby="account-title"
           tabIndex={fundingOnly ? -1 : undefined}
         >
           <div className="row">
             <h2 id="account-title">Tài khoản giao dịch</h2>
             <button
+              className={fundingOnly ? styles.refresh : undefined}
               disabled={loading || preparing || tracker.busy}
               onClick={() => {
                 invalidate();
@@ -436,15 +438,34 @@ function TradingAccountDesk({
           ) : (
             data && (
               <>
-                <p className="mono address">Manager ID: {data.manager}</p>
-                <p>
+                <div className={fundingOnly ? styles.manager : undefined}>
+                  <p className="mono address">
+                    Manager ID:{' '}
+                    {fundingOnly
+                      ? `${data.manager.slice(0, 8)}…${data.manager.slice(-6)}`
+                      : data.manager}
+                  </p>
+                  {fundingOnly && (
+                    <details className={styles.fullId}>
+                      <summary>Hiện đầy đủ Manager ID</summary>
+                      <code>{data.manager}</code>
+                    </details>
+                  )}
+                </div>
+                <p
+                  className={fundingOnly && now - data.updatedAt > 30000 ? styles.stale : undefined}
+                >
                   Cập nhật {Math.max(0, Math.floor((now - data.updatedAt) / 1000))} giây trước
-                  {now - data.updatedAt > 30000 ? ' · Dữ liệu cũ, hãy làm mới' : ''}. Số dư khóa và
-                  quyết toán bên dưới thuộc {getMarket(marketId).base.symbol}/
+                  {now - data.updatedAt > 30000
+                    ? fundingOnly
+                      ? ' · Dữ liệu cũ — làm mới trước khi thao tác'
+                      : ' · Dữ liệu cũ, hãy làm mới'
+                    : ''}
+                  . Số dư khóa và quyết toán bên dưới thuộc {getMarket(marketId).base.symbol}/
                   {getMarket(marketId).quote.symbol}.
                 </p>
                 <div
-                  className="table-scroll"
+                  className={`table-scroll ${fundingOnly ? styles.balanceTable : ''}`}
                   role="region"
                   aria-label="Số dư tài khoản"
                   tabIndex={0}
@@ -463,7 +484,21 @@ function TradingAccountDesk({
                     <tbody>
                       {tradingCoins.map((coin, index) => (
                         <tr key={coin.symbol}>
-                          <th scope="row">{coin.symbol}</th>
+                          <th scope="row">
+                            {fundingOnly ? (
+                              <span className={styles.coin}>
+                                <span
+                                  aria-hidden="true"
+                                  className={`${styles.coinIcon} ${styles[coin.symbol.toLowerCase()]}`}
+                                >
+                                  {coin.symbol.slice(0, 1)}
+                                </span>
+                                {coin.symbol}
+                              </span>
+                            ) : (
+                              coin.symbol
+                            )}
+                          </th>
                           <td>{formatUnits(data.wallet[index]!, coin.decimals)}</td>
                           <td>{formatUnits(data.available[coin.symbol], coin.decimals)}</td>
                           <td>{formatUnits(data.locked[coin.symbol], coin.decimals)}</td>
@@ -478,26 +513,54 @@ function TradingAccountDesk({
                   Manager khi rút. Tài sản đang khóa cần hủy lệnh trước khi rút.
                 </p>
                 <form
-                  className="trade-form account-form"
+                  className={`trade-form account-form ${fundingOnly ? styles.fundingForm : ''}`}
                   onSubmit={(e) => {
                     e.preventDefault();
                     preview({ kind, manager: data.manager, coin: selectedCoin, amount });
                   }}
                 >
-                  <label>
-                    Thao tác tài sản
-                    <select
-                      value={kind}
-                      disabled={busy}
-                      onChange={(e) => {
-                        setKind(e.target.value as typeof kind);
-                        invalidate();
-                      }}
-                    >
-                      <option value="deposit">Nạp vào tài khoản</option>
-                      <option value="withdraw">Rút về ví</option>
-                    </select>
-                  </label>
+                  {fundingOnly ? (
+                    <fieldset className={styles.actionTabs}>
+                      <legend>Thao tác tài sản</legend>
+                      <button
+                        type="button"
+                        aria-pressed={kind === 'deposit'}
+                        disabled={busy}
+                        onClick={() => {
+                          setKind('deposit');
+                          invalidate();
+                        }}
+                      >
+                        Nạp vào tài khoản
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={kind === 'withdraw'}
+                        disabled={busy}
+                        onClick={() => {
+                          setKind('withdraw');
+                          invalidate();
+                        }}
+                      >
+                        Rút về ví
+                      </button>
+                    </fieldset>
+                  ) : (
+                    <label>
+                      Thao tác tài sản
+                      <select
+                        value={kind}
+                        disabled={busy}
+                        onChange={(e) => {
+                          setKind(e.target.value as typeof kind);
+                          invalidate();
+                        }}
+                      >
+                        <option value="deposit">Nạp vào tài khoản</option>
+                        <option value="withdraw">Rút về ví</option>
+                      </select>
+                    </label>
+                  )}
                   <label>
                     Token nạp/rút
                     <select
@@ -606,6 +669,7 @@ function TradingAccountDesk({
           manager={data?.manager}
           version={version}
           marketId={marketId}
+          className={fundingOnly ? styles.activity : undefined}
         >
           {data ? (
             <OpenOrders
