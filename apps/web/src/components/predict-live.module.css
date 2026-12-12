@@ -131,15 +131,28 @@
   margin-bottom: 16px;
 }
 
-.ticketHeading h3,
-.ticketHeading p {
-  margin: 0 0 5px;
+.ticketHeading h3 {
+  font-size: 18px;
+  margin: 0 0 14px;
 }
-
 .ticketHeading p {
-  font-size: 14px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+  margin: 5px 0;
 }
-
+.ticketHeading .contract {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+.ticketHeading .live {
+  color: var(--color-buy);
+  font: inherit;
+  font-size: 12px;
+}
 .ticketClose,
 .ticketSlippage select {
   min-height: 44px;
@@ -374,7 +387,7 @@
   outline-offset: 2px;
 }
 
-.accountBox > div > span,
+.balanceInfo span,
 .depositForm small {
   color: var(--color-text-muted);
   font-size: 11px;
@@ -391,6 +404,35 @@
   background: var(--color-background);
 }
 
+.tradeActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--color-surface-raised);
+  gap: 4px;
+}
+.tradeActions button {
+  min-height: 40px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.tradeActions button[aria-pressed='true'] {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.tradeActions button:last-child[aria-pressed='true'] {
+  background: var(--color-sell);
+}
+.tradeActions button[aria-pressed='false']:hover {
+  color: var(--color-text);
+}
 .ticketDialog .outcomeChoices {
   margin-top: 12px;
 }
@@ -402,6 +444,7 @@
 .ticketDialog .outcomeChoices button[aria-pressed='true'] {
   border-color: currentColor;
   color: var(--color-buy);
+  background: color-mix(in srgb, currentColor 10%, transparent);
 }
 .ticketDialog .outcomeChoices button:last-child[aria-pressed='true'] {
   color: var(--color-sell);
@@ -424,13 +467,33 @@
 }
 
 .accountBox {
-  align-items: flex-start;
+  flex-direction: column;
+  align-items: stretch;
   padding: 12px;
   margin-block: 12px;
   border-radius: var(--radius-control);
 }
 
-.accountBox > div {
+.connect {
+  width: 100%;
+}
+.connect :global(mysten-dapp-kit-connect-button),
+.connect :global(mysten-dapp-kit-connect-button)::part(trigger),
+.connect button {
+  width: 100%;
+}
+.connect :global(mysten-dapp-kit-connect-button) span {
+  color: var(--color-on-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+.ticketDialog small.note {
+  display: block;
+  margin: 9px 0 16px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+.balanceInfo {
   display: grid;
   gap: 4px;
   min-width: 0;
@@ -831,12 +894,16 @@
 
 @media (max-width: 520px) {
   .panelHeading,
-  .accountBox,
   .alert {
     align-items: flex-start;
     flex-direction: column;
   }
 
+  .outcomeChoices button {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
   .inputRow button {
     max-width: none;
     margin-left: auto;

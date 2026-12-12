@@ -4,6 +4,7 @@ import type { MintPlan, QueuedOrderView, SellPlan } from '@mysten/deepbook-v3/pr
 import { cost } from '@mysten/deepbook-v3/predict';
 import { useCurrentAccount, useCurrentClient, useCurrentNetwork } from '@mysten/dapp-kit-react';
 import Link from 'next/link';
+import { PredictAssetIcon } from './predict-asset-icon';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PredictBoard, PredictMarketDetail } from '../lib/predict-live';
 import {
@@ -175,7 +176,8 @@ function PredictMarketDetailView({
         <div>
           <p className={styles.detailKicker}>PREDICT · SUI TESTNET</p>
           <h1 id="predict-detail-title">
-            {detail.underlying} trên {money(detail.strike)} USD?
+            <PredictAssetIcon symbol={detail.underlying} size={28} /> {detail.underlying} trên{' '}
+            {money(detail.strike)} USD?
           </h1>
           <p>Hợp đồng dự đoán theo mốc giá oracle tại thời điểm quyết toán.</p>
         </div>
@@ -1254,10 +1256,11 @@ export function PredictLive({
               <div className={styles.ticketHeading}>
                 <div>
                   <h3 id="predict-ticket-heading">Phiếu dự đoán</h3>
-                  <p>
-                    {selected.underlying ?? 'BTC'} trên ${money(selected.strike)}? · Quyết toán{' '}
-                    {expiry(selected.expiryMs)} · UTC+7
+                  <p className={styles.contract}>
+                    <PredictAssetIcon symbol={selected.underlying ?? 'BTC'} size={26} />
+                    {selected.underlying ?? 'BTC'} trên {money(selected.strike)} USD?
                   </p>
+                  <p>Quyết toán {expiry(selected.expiryMs)} · UTC+7</p>
                   <small className={selectedIsOpen ? styles.live : styles.count}>
                     {selectedIsOpen ? 'Đang nhận lệnh qua hàng đợi' : 'Đã ngừng nhận lệnh'}
                   </small>
@@ -1289,7 +1292,7 @@ export function PredictLive({
                 </a>
               </details>
 
-              <div className={styles.sideButtons} aria-label="Hành động giao dịch">
+              <div className={styles.tradeActions} role="group" aria-label="Hành động giao dịch">
                 <button
                   type="button"
                   aria-pressed={actionMode === 'buy'}
@@ -1351,7 +1354,7 @@ export function PredictLive({
               )}
 
               <div className={styles.accountBox}>
-                <div>
+                <div className={styles.balanceInfo}>
                   <strong>Tài khoản Predict</strong>
                   <span>
                     {!connectedToTestnet
@@ -1363,7 +1366,11 @@ export function PredictLive({
                           : `${money(accountBalance)} DUSDC khả dụng · ${positions.length} vị thế mở`}
                   </span>
                 </div>
-                {!account && <WalletControlLoader />}
+                {!account && (
+                  <div className={styles.connect}>
+                    <WalletControlLoader />
+                  </div>
+                )}
                 {connectedToTestnet && hasAccount && (
                   <small>
                     Ví: {walletBalance === undefined ? '—' : `${money(walletBalance)} DUSDC`}
