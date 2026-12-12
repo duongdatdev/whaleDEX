@@ -189,23 +189,31 @@ export function OpenOrders({
         <p role="status">Đang đọc lệnh mở on-chain…</p>
       ) : error ? (
         <p role="alert">
-          Không đọc được lệnh mở. Hãy làm mới; dữ liệu lỗi không có nghĩa là không có lệnh.
+          {fundingOnly
+            ? 'Không đọc được lệnh mở. Làm mới để thử lại; lỗi đọc không đồng nghĩa không có lệnh.'
+            : 'Không đọc được lệnh mở. Hãy làm mới; dữ liệu lỗi không có nghĩa là không có lệnh.'}
         </p>
       ) : (
         snapshot && (
           <>
-            <p className={fundingOnly && !snapshotFresh ? fundingStyles.stale : undefined}>
-              Cập nhật {Math.max(0, Math.floor((now - snapshot.updatedAt) / 1000))} giây trước
-              {now - snapshot.updatedAt > 30000
-                ? fundingOnly
-                  ? ' · Dữ liệu cũ — làm mới trước khi hủy lệnh'
-                  : ' · Dữ liệu cũ, hãy làm mới.'
-                : ''}
-              . Đây là ảnh chụp on-chain, không tự cập nhật theo thời gian thực.
-            </p>
-            {snapshot.orders.length === 0 ? (
+            {fundingOnly ? (
+              <div
+                className={`${fundingStyles.orderMeta} ${!snapshotFresh ? fundingStyles.stale : ''}`}
+              >
+                <span>{Math.max(0, Math.floor((now - snapshot.updatedAt) / 1000))} giây trước</span>
+                <span>Ảnh chụp on-chain</span>
+                {!snapshotFresh && <strong>Dữ liệu cũ · làm mới trước khi hủy</strong>}
+              </div>
+            ) : (
               <p>
-                Chưa có lệnh mở cho tài khoản này.{' '}
+                Cập nhật {Math.max(0, Math.floor((now - snapshot.updatedAt) / 1000))} giây trước
+                {now - snapshot.updatedAt > 30000 ? ' · Dữ liệu cũ, hãy làm mới.' : ''}. Đây là ảnh
+                chụp on-chain, không tự cập nhật theo thời gian thực.
+              </p>
+            )}
+            {snapshot.orders.length === 0 ? (
+              <p className={fundingOnly ? fundingStyles.emptyOrders : undefined}>
+                {fundingOnly ? 'Chưa có lệnh mở.' : 'Chưa có lệnh mở cho tài khoản này. '}
                 {fundingOnly ? (
                   <Link href={marketId === 'SUI_DBUSDC' ? '/trade' : `/trade?market=${marketId}`}>
                     Mở bàn giao dịch
