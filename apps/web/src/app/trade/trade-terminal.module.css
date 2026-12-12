@@ -326,31 +326,29 @@
   font-size: 12px;
 }
 .layout :global(.spot-account label) {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 6px;
-  padding: 0 9px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
   font-size: 12px;
   color: var(--color-text-muted);
 }
-.layout :global(.spot-account label:focus-within) {
-  border-color: var(--color-primary);
-}
-.layout :global(.spot-account label :is(input, select)) {
+.layout :global(.spot-account label :is(input:not([type='range']), select)) {
   background: var(--color-surface);
-  padding: 2px;
-  text-align: right;
-  border: 0;
-  width: 37%;
-  font: inherit;
+  padding: 6px 10px;
+  width: 100%;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
   color: var(--color-text);
 }
+.layout :global(.spot-account label :is(input:not([type='range']), select):focus) {
+  border-color: var(--color-primary);
+  outline: 1px solid var(--color-primary);
+  outline-offset: 0;
+  box-shadow: none;
+}
 .layout :global(.spot-account .allocation) {
-  border: none;
-  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .layout :global(.spot-account .allocation input) {
   flex: 1;
