@@ -59,7 +59,98 @@ export const migrations = [
     PRIMARY KEY (namespace, id)
   )`,
   },
+  {
+    id: '002_service_document_expiry_index',
+    sql: `CREATE INDEX service_documents_expiry
+    ON service_documents (namespace, ((state->>'expiresAt')::numeric))
+    WHERE state->>'expiresAt' ~ '^[0-9]+$'`,
+  },
 ];
+
+export const expiringDocumentNamespaces = [
+  'demo_sessions',
+  'wallet_sessions',
+  'admin_wallet_sessions',
+  'wallet_challenges',
+  'admin_wallet_challenges',
+] as const;
+
+export type ExpiredDocumentCleanupOptions = {
+  now: number;
+  limit?: number;
+  dryRun?: boolean;
+};
+export type ExpiredDocumentCleanupResult = {
+  dryRun: boolean;
+  limit: number;
+  total: number;
+  namespaces: Record<(typeof expiringDocumentNamespaces)[number], number>;
+};
+
+export async function pruneExpiredDocuments(
+  database: Database,
+  { now, limit = 100, dryRun = false }: ExpiredDocumentCleanupOptions,
+): Promise<ExpiredDocumentCleanupResult> {
+  if (!Number.isSafeInteger(now) || now < 0) throw new Error('INVALID_CLEANUP_TIME');
+  if (!Number.isInteger(limit) || limit < 1 || limit > 1000)
+    throw new Error('INVALID_CLEANUP_LIMIT');
+  return database.transaction(async (db) => {
+    const namespaces = Object.fromEntries(
+      expiringDocumentNamespaces.map((namespace) => [namespace, 0]),
+    ) as ExpiredDocumentCleanupResult['namespaces'];
+    const expiredDemoIds: string[] = [];
+
+    for (const namespace of expiringDocumentNamespaces) {
+      const sql = dryRun
+        ? `WITH expired AS MATERIALIZED (
+            SELECT ctid, id FROM service_documents
+            WHERE namespace = $1 AND state->>'expiresAt' ~ '^[0-9]+$'
+              AND (state->>'expiresAt')::numeric <= $2::numeric
+            ORDER BY (state->>'expiresAt')::numeric, id
+            LIMIT $3 FOR UPDATE SKIP LOCKED
+          ) SELECT id FROM expired`
+        : `WITH expired AS MATERIALIZED (
+            SELECT ctid, id FROM service_documents
+            WHERE namespace = $1 AND state->>'expiresAt' ~ '^[0-9]+$'
+              AND (state->>'expiresAt')::numeric <= $2::numeric
+            ORDER BY (state->>'expiresAt')::numeric, id
+            LIMIT $3 FOR UPDATE SKIP LOCKED
+          ) DELETE FROM service_documents AS documents
+            USING expired WHERE documents.ctid = expired.ctid
+            RETURNING documents.id`;
+      const result = await db.query<{ id: string }>(sql, [namespace, now, limit]);
+      namespaces[namespace] = result.rows.length;
+      if (!dryRun && namespace === 'demo_sessions')
+        expiredDemoIds.push(...result.rows.map(({ id }) => id));
+    }
+
+    if (!dryRun && expiredDemoIds.length) {
+      await db.query(
+        `UPDATE service_documents
+        SET state = jsonb_set(
+          state,
+          '{ids}',
+          COALESCE((
+            SELECT jsonb_agg(to_jsonb(s.session_id))
+            FROM jsonb_array_elements_text(state->'ids') AS s(session_id)
+            WHERE NOT (s.session_id = ANY($1::text[]))
+          ), '[]'::jsonb),
+          false
+        ), version = version + 1, updated_at = now()
+        WHERE namespace = 'alert_registry' AND id = 'sessions'
+          AND jsonb_typeof(state->'ids') = 'array'`,
+        [expiredDemoIds],
+      );
+    }
+
+    return {
+      dryRun,
+      limit,
+      total: Object.values(namespaces).reduce((total, count) => total + count, 0),
+      namespaces,
+    };
+  });
+}
 
 export async function migrate(database: Database, pendingMigrations = migrations) {
   await database.transaction(async (db) => {

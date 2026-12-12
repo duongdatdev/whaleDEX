@@ -1,6 +1,13 @@
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createDatabase, createDocumentStore, migrate, migrations } from './db.js';
+import {
+  createDatabase,
+  createDocumentStore,
+  expiringDocumentNamespaces,
+  migrate,
+  migrations,
+  pruneExpiredDocuments,
+} from './db.js';
 import { createStorageRuntime } from './storage-runtime.js';
 
 const connectionString = process.env.TEST_DATABASE_URL;
@@ -125,6 +132,87 @@ integration('PostgreSQL integration', () => {
       expect(await runtime.documentStore.get('runtime', 'recovered')).toEqual({ ready: true });
     } finally {
       await runtime.close();
+    }
+  });
+
+  it('previews then deletes only known expired documents in bounded batches', async () => {
+    const { database } = scopedDatabase;
+    const store = createDocumentStore(database);
+    const now = 100_000;
+    for (const namespace of expiringDocumentNamespaces) {
+      const expiredId = `expired-${namespace}`;
+      const activeId = `active-${namespace}`;
+      await store.update(namespace, expiredId, { expiresAt: now - 1 }, () => undefined);
+      await store.update(namespace, activeId, { expiresAt: now + 1 }, () => undefined);
+      await store.update(namespace, `legacy-${namespace}`, { legacy: true }, () => undefined);
+    }
+    await store.update(
+      'alert_registry',
+      'sessions',
+      { ids: ['expired-demo_sessions', 'active-demo_sessions', 'legacy-demo_sessions', 'orphan'] },
+      () => undefined,
+    );
+    await store.update('portfolio_history', 'keep', { expiresAt: now - 1 }, () => undefined);
+
+    const preview = await pruneExpiredDocuments(database, { now, limit: 1, dryRun: true });
+    expect(preview.total).toBe(expiringDocumentNamespaces.length);
+    expect(preview.namespaces.demo_sessions).toBe(1);
+    expect(await store.get('demo_sessions', 'expired-demo_sessions')).toEqual({
+      expiresAt: now - 1,
+    });
+    expect(await store.get('alert_registry', 'sessions')).toEqual({
+      ids: ['expired-demo_sessions', 'active-demo_sessions', 'legacy-demo_sessions', 'orphan'],
+    });
+
+    const deleted = await pruneExpiredDocuments(database, { now, limit: 1 });
+    expect(deleted).toMatchObject({ dryRun: false, total: expiringDocumentNamespaces.length });
+    for (const namespace of expiringDocumentNamespaces) {
+      expect(await store.get(namespace, `expired-${namespace}`)).toBeNull();
+      expect(await store.get(namespace, `active-${namespace}`)).toEqual({ expiresAt: now + 1 });
+      expect(await store.get(namespace, `legacy-${namespace}`)).toEqual({ legacy: true });
+    }
+    expect(await store.get('alert_registry', 'sessions')).toEqual({
+      ids: ['active-demo_sessions', 'legacy-demo_sessions', 'orphan'],
+    });
+    expect(await store.get('portfolio_history', 'keep')).toEqual({ expiresAt: now - 1 });
+    expect((await pruneExpiredDocuments(database, { now, limit: 1 })).total).toBe(0);
+  });
+
+  it('upgrades a legacy document store and preserves data across a database restart', async () => {
+    const legacySchema = `${schema}_legacy`;
+    await adminPool.query(`CREATE SCHEMA ${legacySchema}`);
+    const legacyUrl = new URL(connectionString!);
+    legacyUrl.searchParams.set('options', `-c search_path=${legacySchema}`);
+    const firstStorage = createDatabase(legacyUrl.toString());
+    try {
+      await migrate(firstStorage.database, [migrations[0]!]);
+      const legacyStore = createDocumentStore(firstStorage.database);
+      await legacyStore.update('demo_sessions', 'existing-session', { expiresAt: 200_000 }, () => {
+        // Preserve the data written by the pre-index schema.
+      });
+      await firstStorage.close();
+
+      const restartedStorage = createDatabase(legacyUrl.toString());
+      try {
+        await migrate(restartedStorage.database);
+        expect(
+          await createDocumentStore(restartedStorage.database).get(
+            'demo_sessions',
+            'existing-session',
+          ),
+        ).toEqual({ expiresAt: 200_000 });
+        const index = await restartedStorage.database.query<{ exists: boolean }>(
+          `SELECT EXISTS (
+            SELECT 1 FROM pg_indexes
+            WHERE schemaname = current_schema() AND indexname = 'service_documents_expiry'
+          ) AS exists`,
+        );
+        expect(index.rows[0]?.exists).toBe(true);
+      } finally {
+        await restartedStorage.close();
+      }
+    } finally {
+      await adminPool.query(`DROP SCHEMA IF EXISTS ${legacySchema} CASCADE`);
     }
   });
 });

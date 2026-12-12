@@ -82,6 +82,49 @@ it('keeps liveness up while storage is unconfigured and reports storage readines
   }
 });
 
+it('previews expired documents before deleting them when storage is ready', async () => {
+  const cleanupExpiredDocuments = vi.fn(async ({ dryRun }: { dryRun?: boolean }) => ({
+    dryRun: dryRun ?? false,
+    limit: 100,
+    total: dryRun ? 1 : 1,
+    namespaces: { demo_sessions: 1 },
+  }));
+  const app = buildApp(
+    {},
+    { defaultNetwork: 'testnet' },
+    {
+      checkSui: async () => ({ status: 'ok', network: 'testnet', checkpoint: '42' }),
+      storageStatus: () => 'ready',
+      cleanupExpiredDocuments,
+    },
+  );
+  try {
+    await app.ready();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(cleanupExpiredDocuments.mock.calls.map(([options]) => options.dryRun)).toEqual([
+      true,
+      false,
+    ]);
+  } finally {
+    await app.close();
+  }
+});
+
+it('does not start cleanup while storage is unavailable', async () => {
+  const cleanupExpiredDocuments = vi.fn();
+  const app = buildApp(
+    {},
+    { defaultNetwork: 'testnet' },
+    { storageStatus: () => 'unavailable', cleanupExpiredDocuments },
+  );
+  try {
+    await app.ready();
+    expect(cleanupExpiredDocuments).not.toHaveBeenCalled();
+  } finally {
+    await app.close();
+  }
+});
+
 it('GET /health returns the public health contract', async () => {
   const app = buildApp();
   try {
