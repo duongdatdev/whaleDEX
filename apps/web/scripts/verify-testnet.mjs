@@ -75,7 +75,7 @@ async function verify(url, signal, owner) {
       lotSize: String(params.lotSize),
       minSize: String(params.minSize),
     };
-    if (Object.values(rules).some((value) => !/^\d+$/.test(value) || BigInt(value) === 0n))
+    if (Object.values(rules).some((value) => !Number.isFinite(Number(value)) || Number(value) <= 0))
       throw new VerificationError('POOL_RULES_INVALID');
     const quotes = [];
     for (const side of ['sell', 'buy']) {
@@ -93,7 +93,14 @@ async function verify(url, signal, owner) {
         include: { commandResults: true },
       });
       if (res.FailedTransaction) {
-        quotes.push({ side, inputSymbol, amount: String(amount), status: 'simulation_failed' });
+        const emptyBook = book.bid_prices.length === 0 && book.ask_prices.length === 0;
+        quotes.push({
+          side,
+          inputSymbol,
+          amount: String(amount),
+          status: emptyBook ? 'no_liquidity' : 'simulation_failed',
+          reason: emptyBook ? 'empty_order_book' : 'simulation_failed',
+        });
         continue;
       }
       const [baseOut, quoteOut, deepFee] = res.commandResults[0].returnValues.map((v) =>
@@ -231,10 +238,20 @@ try {
   const providers = parseProviders(process.env.SUI_VERIFY_URLS);
   const report = await readWithProviders(providers, (url, signal) => verify(url, signal, owner));
   const api = await verifyApi(Object.keys(marketAssetSymbols));
-  const passed = Boolean(report.result && api.ready);
+  const tradingReady = Boolean(
+    report.result?.pools.every((pool) => pool.quotes.every((quote) => quote.status === 'quoted')),
+  );
+  const passed = Boolean(report.result && api.ready && tradingReady);
   console.log(
     JSON.stringify(
-      { checkedAt: new Date().toISOString(), readOnly: true, ...report, api, passed },
+      {
+        checkedAt: new Date().toISOString(),
+        readOnly: true,
+        ...report,
+        api,
+        tradingReady,
+        passed,
+      },
       null,
       2,
     ),
