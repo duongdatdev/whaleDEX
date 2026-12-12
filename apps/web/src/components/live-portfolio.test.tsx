@@ -62,3 +62,72 @@ it('loads observed history only when enabled and supports 7 or 30 days', async (
     ).toBe(true),
   );
 });
+
+it('shows the currently valued portion and names balances missing reference prices', async () => {
+  const owner = '0x' + 'b'.repeat(64);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({
+        network: 'testnet',
+        owner,
+        updatedAt: 100,
+        balances: [
+          { symbol: 'SUI', coinType: '0x2::sui::SUI', decimals: 9, raw: '1000000000' },
+          { symbol: 'WAL', coinType: '0xwal::wal::WAL', decimals: 9, raw: '2000000000' },
+        ],
+        valuation: {
+          quote: 'DBUSDC',
+          asOf: 100,
+          partialValue: 2.5,
+          valuedAssets: 1,
+          totalAssets: 2,
+          missingPrices: [{ symbol: 'WAL', raw: '2000000000', decimals: 9 }],
+        },
+      }),
+    ),
+  );
+  render(<LivePortfolio owner={owner} />);
+  expect(await screen.findByText(/2,5 DBUSDC/)).toBeInTheDocument();
+  expect(screen.getByText(/1\/2 tài sản được định giá/)).toBeInTheDocument();
+  expect(screen.getByText('WAL: 2')).toBeInTheDocument();
+});
+
+it('does not plot a zero point when every positive balance is missing a price', async () => {
+  const owner = '0x' + 'c'.repeat(64);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string | URL) =>
+      String(input).includes('/portfolio/history')
+        ? Response.json({
+            owner,
+            scope: 'supported-wallet-tokens',
+            quote: 'DBUSDC',
+            requestedDays: 30,
+            recordedDays: 1,
+            complete: false,
+            pnl: null,
+            snapshots: [
+              {
+                time: 100,
+                value: null,
+                partialValue: 0,
+                valuedAssets: 0,
+                totalAssets: 1,
+                missingPrices: ['WAL'],
+                source: 'observed',
+              },
+            ],
+          })
+        : Response.json({
+            network: 'testnet',
+            owner,
+            updatedAt: 100,
+            balances: [{ symbol: 'WAL', coinType: '0xwal::wal::WAL', decimals: 9, raw: '1' }],
+          }),
+    ),
+  );
+  render(<LivePortfolio owner={owner} historyEnabled />);
+  await screen.findByText(/1\/30 ngày/);
+  expect(screen.queryByRole('img', { name: /Giá trị DBUSDC/ })).not.toBeInTheDocument();
+});

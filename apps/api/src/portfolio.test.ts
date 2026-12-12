@@ -96,7 +96,62 @@ it('returns exact provider token amounts and rejects invalid addresses without R
   const app = buildApp({}, undefined, { loadPortfolio, now: () => 10 });
   expect((await app.inject('/v1/portfolio?address=bad')).statusCode).toBe(400);
   expect(loadPortfolio).not.toHaveBeenCalled();
-  expect((await app.inject(`/v1/portfolio?address=${owner}`)).json()).toEqual(wallet);
+  expect((await app.inject(`/v1/portfolio?address=${owner}`)).json()).toMatchObject({
+    ...wallet,
+    valuation: {
+      quote: 'DBUSDC',
+      partialValue: 0,
+      valuedAssets: 0,
+      totalAssets: 1,
+      missingPrices: [{ symbol: 'SUI', raw: '123456789123456789', decimals: 9 }],
+    },
+  });
+  await app.close();
+});
+
+it('returns partial live valuation without a session and preserves wallet access when history storage fails', async () => {
+  const wallet = {
+    owner,
+    network: 'testnet' as const,
+    updatedAt: 10,
+    balances: [
+      { symbol: 'SUI' as const, coinType: '0x2::sui::SUI', decimals: 9, raw: '2500000000' },
+      {
+        symbol: 'DBUSDC' as const,
+        coinType: '0xstable::dbusdc::DBUSDC',
+        decimals: 6,
+        raw: '3000000',
+      },
+      { symbol: 'WAL' as const, coinType: '0xwal::wal::WAL', decimals: 9, raw: '4000000000' },
+      { symbol: 'DEEP' as const, coinType: '0xdeep::deep::DEEP', decimals: 6, raw: '0' },
+    ],
+  };
+  const store = {
+    get: async () => {
+      throw new Error('database unavailable');
+    },
+  } as unknown as import('./db.js').DocumentStore;
+  const app = buildApp({}, undefined, {
+    store,
+    now: () => 10,
+    loadPortfolio: async () => wallet,
+    loadPortfolioPrices: async () => [
+      { symbol: 'SUI', price: 2, asOf: 10 },
+      { symbol: 'DBUSDT', price: 0.99, asOf: 10 },
+    ],
+  });
+  const response = await app.inject({ url: `/v1/portfolio?address=${owner}` });
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toMatchObject({
+    balances: wallet.balances,
+    valuation: {
+      quote: 'DBUSDC',
+      partialValue: 8,
+      valuedAssets: 2,
+      totalAssets: 3,
+      missingPrices: [{ symbol: 'WAL', raw: '4000000000', decimals: 9 }],
+    },
+  });
   await app.close();
 });
 it('reports provider failure and never invents balances', async () => {

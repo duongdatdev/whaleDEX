@@ -19,18 +19,21 @@ export function LivePortfolio({
   owner,
   historyEnabled = false,
   showBalances = true,
+  showValuation = showBalances,
 }: {
   owner?: string;
   historyEnabled?: boolean;
   showBalances?: boolean;
+  showValuation?: boolean;
 }) {
-  if (!showBalances && !historyEnabled) return null;
+  if (!showBalances && !historyEnabled && !showValuation) return null;
   return owner ? (
     <PortfolioForOwner
       key={owner}
       owner={owner}
       historyEnabled={historyEnabled}
       showBalances={showBalances}
+      showValuation={showValuation}
     />
   ) : (
     <p>Kết nối ví để đọc danh mục Testnet.</p>
@@ -40,10 +43,12 @@ function PortfolioForOwner({
   owner,
   historyEnabled,
   showBalances,
+  showValuation,
 }: {
   owner: string;
   historyEnabled: boolean;
   showBalances: boolean;
+  showValuation: boolean;
 }) {
   const [wallet, setWallet] = useState<PortfolioWallet>();
   const [history, setHistory] = useState<PortfolioHistory>();
@@ -86,15 +91,46 @@ function PortfolioForOwner({
     void load();
     return () => controller.abort();
   }, [days, historyEnabled, owner, revision]);
-  const valued = history?.snapshots.filter((point) => point.value !== null) ?? [];
-  const max = Math.max(1, ...valued.map((point) => point.value!));
+  const plotted =
+    history?.snapshots.flatMap((point) => {
+      const value = point.value ?? point.partialValue;
+      return value === undefined || (point.value === null && point.valuedAssets === 0)
+        ? []
+        : [{ ...point, plottedValue: value }];
+    }) ?? [];
+  const max = Math.max(1, ...plotted.map((point) => point.plottedValue));
+  const fullSegments: string[][] = [];
+  let segment: string[] = [];
+  for (const [index, point] of (history?.snapshots ?? []).entries()) {
+    if (point.value === null) {
+      if (segment.length) fullSegments.push(segment);
+      segment = [];
+      continue;
+    }
+    segment.push(
+      `${10 + (index * 580) / Math.max(1, (history?.snapshots.length ?? 1) - 1)},${150 - (point.value * 140) / max}`,
+    );
+  }
+  if (segment.length) fullSegments.push(segment);
   return (
     <section
       className={styles.positions}
-      aria-label={showBalances ? 'Tổng quan danh mục Testnet' : 'Lịch sử định giá ví'}
+      aria-label={
+        showBalances
+          ? 'Tổng quan danh mục Testnet'
+          : historyEnabled
+            ? 'Lịch sử định giá ví'
+            : 'Định giá danh mục hiện tại'
+      }
     >
       <div className={styles.panelTitle}>
-        {showBalances ? <h2>Số dư ví Testnet</h2> : <h3>Giá trị lịch sử được ghi nhận</h3>}
+        {showBalances ? (
+          <h2>Số dư ví Testnet</h2>
+        ) : historyEnabled ? (
+          <h3>Giá trị lịch sử được ghi nhận</h3>
+        ) : (
+          <h3>Định giá danh mục hiện tại</h3>
+        )}
         <button
           className="btn btn-secondary"
           disabled={pending}
@@ -103,7 +139,7 @@ function PortfolioForOwner({
             setRevision((value) => value + 1);
           }}
         >
-          {showBalances ? 'Đọc lại số dư' : 'Làm mới lịch sử'}
+          {showBalances ? 'Đọc lại số dư' : historyEnabled ? 'Làm mới lịch sử' : 'Đọc lại giá trị'}
         </button>
       </div>
       {showBalances && <p>Chỉ đọc các token hỗ trợ trong ví Testnet.</p>}
@@ -136,6 +172,33 @@ function PortfolioForOwner({
           {!wallet.balances.length && <p>Ví chưa có token được hỗ trợ.</p>}
         </>
       )}
+      {showValuation && wallet?.valuation && (
+        <div aria-label="Định giá danh mục hiện tại">
+          <h3>Giá trị hiện tại · DBUSDC</h3>
+          <p>
+            {wallet.valuation.totalAssets > 0 && wallet.valuation.valuedAssets === 0
+              ? 'Chưa định giá được'
+              : `${wallet.valuation.partialValue.toLocaleString('vi-VN', { maximumFractionDigits: 8 })} DBUSDC`}
+            {' · '}
+            {wallet.valuation.valuedAssets}/{wallet.valuation.totalAssets} tài sản được định giá
+          </p>
+          {wallet.valuation.missingPrices.length > 0 && (
+            <>
+              <p role="status">Thiếu giá tham chiếu cho các tài sản sau:</p>
+              <ul>
+                {wallet.valuation.missingPrices.map((coin) => (
+                  <li key={coin.symbol}>
+                    {coin.symbol}: {formatRawAmount(coin.raw, coin.decimals)}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <small>
+            Giá tham chiếu lúc {new Date(wallet.valuation.asOf).toLocaleString('vi-VN')}
+          </small>
+        </div>
+      )}
       {historyEnabled && showBalances && <h3>Giá trị lịch sử được ghi nhận</h3>}
       {historyEnabled && (
         <label>
@@ -163,24 +226,48 @@ function PortfolioForOwner({
               : 'Chưa đủ lịch sử hoặc giá quy đổi.'}{' '}
             Không tính lãi/lỗ khi chưa có đầy đủ dòng tiền.
           </p>
-          {valued.length > 1 && (
+          {plotted.length > 0 && (
             <svg
               viewBox="0 0 600 160"
               role="img"
-              aria-label="Các giá trị ví đã quan sát, quy đổi DBUSDC"
+              aria-label="Giá trị DBUSDC đã quan sát; điểm một phần được đánh dấu riêng và không nối với đường định giá đầy đủ"
             >
-              <polyline
-                fill="none"
-                stroke="currentColor"
-                points={valued
-                  .map(
-                    (point, index) =>
-                      `${10 + (index * 580) / (valued.length - 1)},${150 - (point.value! * 140) / max}`,
-                  )
-                  .join(' ')}
-              />
+              {fullSegments
+                .filter((points) => points.length > 1)
+                .map((points, index) => (
+                  <polyline
+                    key={`complete-${index}`}
+                    fill="none"
+                    stroke="currentColor"
+                    points={points.join(' ')}
+                  />
+                ))}
+              {(history?.snapshots ?? []).map((point, index) =>
+                point.value === null &&
+                point.partialValue !== undefined &&
+                (point.valuedAssets === undefined || point.valuedAssets > 0) ? (
+                  <circle
+                    key={point.time}
+                    cx={10 + (index * 580) / Math.max(1, (history?.snapshots.length ?? 1) - 1)}
+                    cy={150 - (point.partialValue * 140) / max}
+                    r="4"
+                    fill="var(--color-warning)"
+                  >
+                    <title>
+                      Định giá một phần: {point.partialValue.toLocaleString('vi-VN')} DBUSDC; độ phủ{' '}
+                      {point.valuedAssets ?? 0}/{point.totalAssets ?? '?'} tài sản
+                    </title>
+                  </circle>
+                ) : null,
+              )}
             </svg>
           )}
+          {plotted.some(
+            (point) =>
+              point.value === null &&
+              point.partialValue !== undefined &&
+              (point.valuedAssets === undefined || point.valuedAssets > 0),
+          ) && <p>Điểm màu vàng là giá trị một phần, không thể so sánh như lãi/lỗ.</p>}
           {history.snapshots.length ? (
             <table>
               <caption>Giá trị quan sát, không nội suy ngày thiếu</caption>
@@ -198,7 +285,14 @@ function PortfolioForOwner({
                     <td>
                       {point.value === null
                         ? 'Chưa đủ dữ liệu'
-                        : point.value.toLocaleString('vi-VN')}
+                        : `${point.value.toLocaleString('vi-VN')} DBUSDC`}
+                      {point.value === null && point.partialValue !== undefined && (
+                        <small>
+                          {' '}
+                          (một phần: {point.partialValue.toLocaleString('vi-VN')} DBUSDC,{' '}
+                          {point.valuedAssets ?? 0}/{point.totalAssets ?? '?'} tài sản)
+                        </small>
+                      )}
                     </td>
                     <td>{point.missingPrices.join(', ') || 'Không'}</td>
                   </tr>
