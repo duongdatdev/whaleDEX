@@ -155,6 +155,34 @@ it('returns partial live valuation without a session and preserves wallet access
   });
   await app.close();
 });
+
+it('expires a reference that becomes stale while price loading is in flight', async () => {
+  let time = 10;
+  const app = buildApp({}, undefined, {
+    now: () => time,
+    loadPortfolio: async () => ({
+      network: 'testnet' as const,
+      owner,
+      updatedAt: 10,
+      balances: [
+        { symbol: 'SUI' as const, coinType: '0x2::sui::SUI', decimals: 9, raw: '1000000000' },
+      ],
+    }),
+    loadPortfolioPrices: async () => {
+      time = 400_011;
+      return [{ symbol: 'SUI', price: 2, asOf: 10 }];
+    },
+  });
+  const response = await app.inject({ url: `/v1/portfolio?address=${owner}` });
+  expect(response.statusCode).toBe(200);
+  expect(response.json().valuation).toMatchObject({
+    asOf: 400_011,
+    partialValue: 0,
+    valuedAssets: 0,
+    missingPrices: [{ symbol: 'SUI' }],
+  });
+  await app.close();
+});
 it('reports provider failure and never invents balances', async () => {
   const app = buildApp({}, undefined, {
     loadPortfolio: async () => {
