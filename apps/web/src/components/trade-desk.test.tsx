@@ -292,6 +292,9 @@ it('keeps tracking a submitted transaction after the connected account changes',
   await act(async () => {
     confirm({ Transaction: { digest } });
   });
+  expect(screen.queryByRole('region', { name: 'Lịch sử giao dịch' })).not.toBeInTheDocument();
+  switchAccount(null);
+  view.rerender(<TradeDesk onConfirmed={onConfirmed} />);
   expect(screen.getByRole('region', { name: 'Lịch sử giao dịch' })).toHaveTextContent(
     'Đã xác nhận',
   );
@@ -317,6 +320,9 @@ it('keeps tracking a submitted transaction after the network changes', async () 
   await act(async () => {
     confirm({ Transaction: { digest } });
   });
+  expect(screen.queryByRole('region', { name: 'Lịch sử giao dịch' })).not.toBeInTheDocument();
+  switchNetwork('testnet');
+  view.rerender(<TradeDesk onConfirmed={onConfirmed} />);
   expect(screen.getByRole('region', { name: 'Lịch sử giao dịch' })).toHaveTextContent(
     'Đã xác nhận',
   );
@@ -492,7 +498,7 @@ it('recovers a stored digest after reconnect without submitting it again', async
   expect(mocks.sign).not.toHaveBeenCalled();
 });
 
-it('keeps another wallet history visible without blocking the connected wallet', async () => {
+it('keeps another wallet transaction isolated from the connected wallet', async () => {
   const otherOwner = `0x${'2'.repeat(64)}`;
   localStorage.setItem(
     `whaledex:transaction:v2:testnet:${otherOwner}:${digest}`,
@@ -508,7 +514,7 @@ it('keeps another wallet history visible without blocking the connected wallet',
   mocks.current = { ...mocks.account, address: `0x${'3'.repeat(64)}` };
   render(<TradeDesk view="trade" onConfirmed={vi.fn()} />);
 
-  expect(screen.getByRole('region', { name: 'Lịch sử giao dịch' })).toHaveTextContent(otherOwner);
+  expect(screen.queryByRole('region', { name: 'Lịch sử giao dịch' })).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Số lượng DBUSDC'), { target: { value: '2' } });
   expect(screen.getByRole('button', { name: 'Xem lại giao dịch' })).toBeEnabled();
   expect(mocks.sign).not.toHaveBeenCalled();

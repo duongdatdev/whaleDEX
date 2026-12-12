@@ -77,6 +77,7 @@ export function useTradingTransaction(onConfirmed: () => void) {
     (tx) =>
       tx.owner.toLowerCase() === account?.address.toLowerCase() && tx.network === client.network,
   );
+  const historyRecords = account ? walletRecords : records.filter((tx) => tx.network === 'testnet');
   const record =
     walletRecords.find((tx) => key(tx) === focusKey) ??
     [...walletRecords]
@@ -347,7 +348,7 @@ export function useTradingTransaction(onConfirmed: () => void) {
 
   return {
     record,
-    records,
+    records: historyRecords,
     busy,
     checking,
     unresolved,
