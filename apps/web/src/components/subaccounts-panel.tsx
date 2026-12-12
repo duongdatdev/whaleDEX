@@ -28,6 +28,13 @@ import {
 } from '../lib/subaccounts';
 import styles from './subaccounts-panel.module.css';
 import { dAppKit } from '../lib/dapp-kit';
+import {
+  isFinalTransactionStatus,
+  readTransactionHistory,
+  writeTransactionHistory,
+  type TransactionHistoryRecord,
+  type TransactionStatus,
+} from '../lib/transaction-history';
 
 const COINS = accountAssetSymbols.map((key) => ({
   key,
@@ -42,6 +49,159 @@ type Review = {
   destinationId?: string;
 };
 type ManagerBalance = Awaited<ReturnType<typeof readBalanceManagerPortfolio>>;
+type SubaccountRecord = {
+  network: string;
+  scope?: string;
+  owner: string;
+  digest?: string;
+  action: string;
+  status: TransactionStatus;
+  updatedAt: number;
+  pendingId?: string;
+  managerId?: string;
+  recovery?: string;
+  [key: string]: unknown;
+};
+const HISTORY_SCOPE = 'subaccounts';
+const ACTION_PREFIX = 'subaccounts:';
+const PENDING_KEY = 'whaledex:testnet:subaccounts:pending:';
+function timestamp() {
+  return Date.now();
+}
+function createPendingId() {
+  return `${timestamp()}-${Math.random().toString(36).slice(2)}`;
+}
+const labels: Record<TransactionStatus, string> = {
+  'awaiting-signature': 'Đang chờ ký',
+  submitted: 'Đã gửi, chờ xác nhận',
+  confirmed: 'Đã xác nhận on-chain',
+  failed: 'Thất bại on-chain',
+  rejected: 'Đã từ chối ký',
+  unknown: 'Chưa xác định kết quả',
+  superseded: 'Đã tiếp tục sau cảnh báo; giao dịch cũ vẫn có thể hoàn tất',
+};
+
+function readHistory(owner: string): SubaccountRecord[] {
+  try {
+    const records = readTransactionHistory(window.localStorage).filter(
+      (record) =>
+        record.scope === HISTORY_SCOPE &&
+        record.owner.toLowerCase() === owner.toLowerCase() &&
+        record.action?.startsWith(ACTION_PREFIX),
+    ) as SubaccountRecord[];
+    const pendingPrefix = `${PENDING_KEY}${owner.toLowerCase()}`;
+    for (let index = 0; index < window.localStorage.length; index += 1) {
+      const storageKey = window.localStorage.key(index);
+      if (
+        !storageKey ||
+        !(storageKey === pendingPrefix || storageKey.startsWith(`${pendingPrefix}:`))
+      )
+        continue;
+      try {
+        const pending = JSON.parse(
+          window.localStorage.getItem(storageKey) ?? 'null',
+        ) as SubaccountRecord | null;
+        if (
+          pending &&
+          pending.scope === HISTORY_SCOPE &&
+          pending.owner?.toLowerCase() === owner.toLowerCase() &&
+          pending.network === 'testnet' &&
+          pending.action?.startsWith(ACTION_PREFIX) &&
+          typeof pending.updatedAt === 'number' &&
+          (pending.digest === undefined || /^[1-9A-HJ-NP-Za-km-z]{43,44}$/.test(pending.digest))
+        )
+          records.push(pending);
+      } catch {
+        // Ignore a damaged pending item without hiding the rest of the history.
+      }
+    }
+    return records.sort((a, b) => a.updatedAt - b.updatedAt);
+  } catch {
+    return [];
+  }
+}
+
+function mergeHistoryRecord(current: SubaccountRecord | undefined, next: SubaccountRecord) {
+  if (!current) return next;
+  const priority = (status: TransactionStatus) =>
+    ['confirmed', 'failed', 'rejected'].includes(status) ? 2 : status === 'superseded' ? 1 : 0;
+  if (priority(current.status) !== priority(next.status))
+    return priority(current.status) > priority(next.status) ? current : next;
+  return current.updatedAt >= next.updatedAt ? current : next;
+}
+
+const localOperationLeases = new Set<string>();
+async function withOperationLease<T>(owner: string, operation: () => Promise<T>): Promise<T> {
+  const leaseName = `whaledex:operation:testnet:subaccounts:${owner.toLowerCase()}`;
+  if (typeof navigator !== 'undefined' && navigator.locks) {
+    return navigator.locks.request(
+      leaseName,
+      { mode: 'exclusive', ifAvailable: true },
+      async (lock) => {
+        if (!lock)
+          throw new Error(
+            'Giao dịch tài khoản phụ đang chạy ở tab khác. Kiểm tra lịch sử trước khi tiếp tục.',
+          );
+        return operation();
+      },
+    );
+  }
+  if (localOperationLeases.has(leaseName))
+    throw new Error('Giao dịch tài khoản phụ đang chạy. Chờ hoàn tất rồi kiểm tra lịch sử.');
+  localOperationLeases.add(leaseName);
+  const token = createPendingId();
+  let storage: Storage | undefined;
+  let refreshTimer: ReturnType<typeof setInterval> | undefined;
+  try {
+    try {
+      storage = window.localStorage;
+      const key = `${leaseName}:lease`;
+      const current = JSON.parse(storage.getItem(key) ?? 'null') as {
+        token?: string;
+        expiresAt?: number;
+      } | null;
+      if (current?.token && (current.expiresAt ?? 0) > timestamp())
+        throw new Error(
+          'Giao dịch tài khoản phụ đang chạy ở tab khác. Kiểm tra lịch sử trước khi tiếp tục.',
+        );
+      const lease = JSON.stringify({ token, expiresAt: timestamp() + 300_000 });
+      storage.setItem(key, lease);
+      if (
+        (JSON.parse(storage.getItem(key) ?? 'null') as { token?: string } | null)?.token !== token
+      )
+        throw new Error('Không khóa được thao tác tài khoản phụ ở tab khác.');
+      refreshTimer = setInterval(() => {
+        try {
+          const active = JSON.parse(storage!.getItem(key) ?? 'null') as { token?: string } | null;
+          if (active?.token === token)
+            storage!.setItem(key, JSON.stringify({ token, expiresAt: timestamp() + 300_000 }));
+        } catch {
+          // The operation can continue with the in-memory lease if storage is interrupted.
+        }
+      }, 60_000);
+    } catch (caught) {
+      if (
+        caught instanceof Error &&
+        (caught.message.includes('đang chạy') || caught.message.includes('Không khóa được'))
+      )
+        throw caught;
+      storage = undefined;
+    }
+    return await operation();
+  } finally {
+    if (refreshTimer) clearInterval(refreshTimer);
+    if (storage) {
+      try {
+        const key = `${leaseName}:lease`;
+        const active = JSON.parse(storage.getItem(key) ?? 'null') as { token?: string } | null;
+        if (active?.token === token) storage.removeItem(key);
+      } catch {
+        // Expiration allows recovery if lease release storage fails.
+      }
+    }
+    localOperationLeases.delete(leaseName);
+  }
+}
 
 export function SubaccountsPanel() {
   const account = useCurrentAccount({ dAppKit });
@@ -63,7 +223,42 @@ function SubaccountsSession() {
   const [amount, setAmount] = useState('');
   const [review, setReview] = useState<Review>();
   const [createReview, setCreateReview] = useState(false);
-  const [pendingCreateDigest, setPendingCreateDigest] = useState('');
+  const [registrationReviewId, setRegistrationReviewId] = useState('');
+  const [registrationVerifiedAbsent, setRegistrationVerifiedAbsent] = useState(false);
+  const [registrationDismissed, setRegistrationDismissed] = useState(false);
+  const [history, setHistory] = useState<SubaccountRecord[]>(() =>
+    account ? readHistory(account.address) : [],
+  );
+  const [storageAvailable, setStorageAvailable] = useState(true);
+  const unresolved = history.some(
+    (record) =>
+      ['awaiting-signature', 'submitted', 'unknown'].includes(record.status) ||
+      (record.action === `${ACTION_PREFIX}create` &&
+        record.recovery === 'resolve-manager' &&
+        record.status !== 'superseded'),
+  );
+  const pendingCreation = [...history]
+    .reverse()
+    .find(
+      (record) =>
+        record.action === `${ACTION_PREFIX}create` &&
+        record.digest &&
+        (record.recovery === 'resolve-manager' ||
+          ['submitted', 'unknown', 'awaiting-signature'].includes(record.status)),
+    );
+  const registrationTarget = registrationDismissed
+    ? ''
+    : registrationReviewId ||
+      [...history]
+        .reverse()
+        .find(
+          (record) =>
+            record.action === `${ACTION_PREFIX}create` &&
+            record.status === 'confirmed' &&
+            record.recovery === 'registration' &&
+            typeof record.managerId === 'string',
+        )?.managerId ||
+      '';
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -111,71 +306,214 @@ function SubaccountsSession() {
     };
   }, [refresh]);
 
+  useEffect(() => {
+    if (!account) return;
+    const sync = () => {
+      try {
+        setHistory(readHistory(account.address));
+        setStorageAvailable(true);
+      } catch {
+        setStorageAvailable(false);
+      }
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, [account]);
+
   const coin = COINS.find((item) => item.key === coinKey)!;
 
-  async function execute(transaction: Transaction) {
-    if (!account) throw new Error('Kết nối ví trước khi tiếp tục.');
-    const active = kit.stores.$connection.get().account;
-    if (
-      !active ||
-      active.address !== account.address ||
-      !active.chains.includes('sui:testnet') ||
-      kit.stores.$currentNetwork.get() !== 'testnet'
-    ) {
-      throw new Error('Ví hoặc mạng đã đổi. Kết nối ví Sui Testnet rồi thử lại.');
-    }
-    const result = await kit.signAndExecuteTransaction({
-      transaction,
-      account: active,
-      network: 'testnet',
-    });
-    const submitted = result.Transaction ?? result.FailedTransaction;
-    if (!submitted) throw new Error('Ví chưa trả về trạng thái giao dịch.');
-    if (result.FailedTransaction) throw new Error('Giao dịch thất bại on-chain.');
-    let confirmed;
+  function saveRecord(candidate: SubaccountRecord) {
+    const stamped = { ...candidate, updatedAt: timestamp() };
+    stamped.pendingId ??= createPendingId();
+    const pendingKey = `${PENDING_KEY}${stamped.owner.toLowerCase()}:${stamped.pendingId}`;
+    let persisted = false;
     try {
-      confirmed = await client.core.waitForTransaction({
-        digest: submitted.digest,
-        timeout: 20_000,
-      });
+      if (!stamped.digest) {
+        window.localStorage.setItem(pendingKey, JSON.stringify(stamped));
+      } else {
+        writeTransactionHistory(
+          window.localStorage,
+          readTransactionHistory(window.localStorage),
+          stamped as TransactionHistoryRecord,
+        );
+      }
+      persisted = true;
+      setStorageAvailable(true);
     } catch {
-      setStatus(
-        `Đã gửi giao dịch nhưng chưa xác nhận. Digest: ${submitted.digest}. Không gửi lại giao dịch này.`,
-      );
-      return { digest: submitted.digest, confirmed: false };
+      setStorageAvailable(false);
     }
-    if (confirmed.FailedTransaction) throw new Error('Giao dịch thất bại on-chain.');
-    return { digest: submitted.digest, confirmed: true };
+    setHistory((current) => {
+      const merged = new Map<string, SubaccountRecord>();
+      const identity = (item: SubaccountRecord) =>
+        item.digest ? `${item.digest}:${item.action}` : `pending:${item.pendingId ?? item.action}`;
+      for (const item of [...current, ...(persisted ? readHistory(stamped.owner) : [])]) {
+        const key = identity(item);
+        merged.set(key, mergeHistoryRecord(merged.get(key), item));
+      }
+      const key = identity(stamped);
+      merged.set(key, mergeHistoryRecord(merged.get(key), stamped));
+      return [...merged.values()].sort((a, b) => a.updatedAt - b.updatedAt);
+    });
+  }
+
+  async function execute(
+    transaction: Transaction,
+    action: string,
+    extra: Pick<Partial<SubaccountRecord>, 'managerId' | 'recovery'> = {},
+  ) {
+    if (!account) throw new Error('Kết nối ví trước khi tiếp tục.');
+    return withOperationLease(account.address, async () => {
+      const unresolvedRecord = readHistory(account.address).find(
+        (record) =>
+          ['awaiting-signature', 'submitted', 'unknown'].includes(record.status) ||
+          (record.action === `${ACTION_PREFIX}create` &&
+            record.recovery === 'resolve-manager' &&
+            record.status !== 'superseded'),
+      );
+      if (unresolvedRecord)
+        throw new Error('Có giao dịch tài khoản phụ chưa rõ kết quả. Kiểm tra trước khi tiếp tục.');
+      if (action === 'register' && extra.managerId) {
+        const alreadyRegistered = await listSubaccounts(client, account.address);
+        if (alreadyRegistered.some((manager) => manager.id === extra.managerId)) {
+          await clearRegistrationRecovery(extra.managerId);
+          throw new Error(
+            'BalanceManager đã đăng ký on-chain. Đã kiểm tra, không gửi giao dịch trùng.',
+          );
+        }
+      }
+      const active = kit.stores.$connection.get().account;
+      if (
+        !active ||
+        active.address.toLowerCase() !== account.address.toLowerCase() ||
+        !active.chains.includes('sui:testnet') ||
+        kit.stores.$currentNetwork.get() !== 'testnet' ||
+        network !== 'testnet' ||
+        client.network !== 'testnet'
+      ) {
+        throw new Error('Ví hoặc mạng đã đổi. Kết nối ví Sui Testnet rồi thử lại.');
+      }
+      let preparedDigest: string | undefined;
+      try {
+        preparedDigest = await transaction.getDigest();
+      } catch {
+        // Retain a digestless placeholder until the wallet returns its submitted digest.
+      }
+      let tracked: SubaccountRecord = {
+        ...extra,
+        network: 'testnet',
+        scope: HISTORY_SCOPE,
+        owner: account.address,
+        digest: preparedDigest,
+        action: `${ACTION_PREFIX}${action}`,
+        status: 'awaiting-signature',
+        updatedAt: timestamp(),
+        pendingId: createPendingId(),
+      };
+      saveRecord(tracked);
+      let result;
+      try {
+        result = await kit.signAndExecuteTransaction({
+          transaction,
+          account: active,
+          network: 'testnet',
+        });
+      } catch (caught) {
+        const rejected =
+          typeof caught === 'object' &&
+          caught !== null &&
+          'code' in caught &&
+          ((caught as { code?: unknown }).code === 4001 ||
+            (caught as { code?: unknown }).code === 4001000);
+        saveRecord({ ...tracked, status: rejected ? 'rejected' : 'unknown' });
+        throw caught;
+      }
+      const submitted = result.Transaction ?? result.FailedTransaction;
+      if (!submitted) {
+        saveRecord({ ...tracked, status: 'unknown' });
+        throw new Error('Ví chưa trả digest giao dịch. Hãy kiểm tra lịch sử trước khi tiếp tục.');
+      }
+      if (!preparedDigest || preparedDigest !== submitted.digest)
+        saveRecord({
+          ...tracked,
+          status: 'superseded',
+          action: `${tracked.action} · Digest ban đầu`,
+        });
+      tracked = { ...tracked, digest: submitted.digest, status: 'submitted' };
+      saveRecord(tracked);
+      if (result.FailedTransaction) {
+        saveRecord({ ...tracked, status: 'failed' });
+        throw new Error('Giao dịch thất bại on-chain.');
+      }
+      let confirmed;
+      try {
+        confirmed = await client.core.waitForTransaction({
+          digest: submitted.digest,
+          timeout: 20_000,
+        });
+      } catch {
+        saveRecord({ ...tracked, status: 'unknown' });
+        setStatus(
+          `Đã gửi giao dịch nhưng chưa xác nhận. Digest: ${submitted.digest}. Không gửi lại giao dịch này.`,
+        );
+        return { digest: submitted.digest, confirmed: false };
+      }
+      const outcome = confirmed.Transaction ?? confirmed.FailedTransaction;
+      if (!outcome || outcome.digest !== submitted.digest) {
+        saveRecord({ ...tracked, status: 'unknown' });
+        throw new Error('Phản hồi xác nhận không khớp digest. Kiểm tra trước khi tiếp tục.');
+      }
+      const transactionSucceeded = (
+        confirmed.Transaction as unknown as
+          { effects?: { status?: { success?: boolean } } } | undefined
+      )?.effects?.status?.success;
+      if (transactionSucceeded === false) {
+        saveRecord({ ...tracked, status: 'failed' });
+        throw new Error('Giao dịch thất bại on-chain.');
+      }
+      saveRecord({ ...tracked, status: 'confirmed' });
+      return { digest: submitted.digest, confirmed: true };
+    });
+  }
+
+  async function resolveCreatedManager(digest: string) {
+    if (!account) return;
+    const result = await client.core.getTransaction({
+      digest,
+      include: { effects: true, objectTypes: true },
+    });
+    const outcome = result.Transaction ?? result.FailedTransaction;
+    if (!outcome || outcome.digest !== digest)
+      throw new Error('Không xác minh được digest tạo BalanceManager.');
+    const creation = readHistory(account.address).find(
+      (record) => record.digest === digest && record.action === `${ACTION_PREFIX}create`,
+    );
+    if (result.FailedTransaction || result.Transaction?.effects?.status.success === false) {
+      if (creation) saveRecord({ ...creation, status: 'failed', recovery: undefined });
+      throw new Error('Giao dịch tạo BalanceManager thất bại on-chain.');
+    }
+    if (creation) saveRecord({ ...creation, status: 'confirmed', recovery: 'resolve-manager' });
+    const managerId = await resolveCreatedSubaccount(client, result);
+    if (creation)
+      saveRecord({ ...creation, status: 'confirmed', recovery: 'registration', managerId });
+    setRegistrationReviewId(managerId);
+    setRegistrationDismissed(false);
+    setStatus(`Đã tạo BalanceManager ${managerId}. Xem lại giao dịch đăng ký riêng trước khi ký.`);
+    await refresh();
   }
 
   async function createManager() {
-    if (!account || busy) return;
+    if (!account || busy || unresolved) return;
     setBusy(true);
     setError('');
     setStatus('');
     try {
-      const creation = await prepareSubaccountCreation(client, account.address);
-      const created = await execute(creation);
+      const prepared = await prepareSubaccountCreation(client, account.address);
+      const created = await execute(prepared, 'create', { recovery: 'resolve-manager' });
       if (!created.confirmed) {
-        setPendingCreateDigest(created.digest);
-        setCreateReview(false);
         return;
       }
-      const executed = await client.core.getTransaction({
-        digest: created.digest,
-        include: { effects: true, objectTypes: true },
-      });
-      const managerId = await resolveCreatedSubaccount(client, executed);
-      setPendingCreateDigest(created.digest);
-      const registration = await prepareSubaccountRegistration(client, account.address, managerId);
-      const registered = await execute(registration);
+      await resolveCreatedManager(created.digest);
       setCreateReview(false);
-      if (!registered.confirmed) return;
-      setPendingCreateDigest('');
-      setStatus(
-        `Đã tạo và đăng ký BalanceManager ${managerId}. Mã giao dịch đăng ký: ${registered.digest}`,
-      );
-      await refresh();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Không tạo được tài khoản phụ.');
     } finally {
@@ -183,28 +521,89 @@ function SubaccountsSession() {
     }
   }
 
-  async function resumeRegistration() {
-    if (!account || !pendingCreateDigest || busy) return;
+  async function resumeCreation(digest: string) {
+    if (!account || !digest || busy) return;
     setBusy(true);
     setError('');
     try {
-      const executed = await client.core.getTransaction({
-        digest: pendingCreateDigest,
-        include: { effects: true, objectTypes: true },
-      });
-      const managerId = await resolveCreatedSubaccount(client, executed);
-      const registration = await prepareSubaccountRegistration(client, account.address, managerId);
-      const registered = await execute(registration);
-      if (!registered.confirmed) return;
-      setPendingCreateDigest('');
-      setStatus(`Đã đăng ký BalanceManager ${managerId}. Digest: ${registered.digest}`);
-      setPendingCreateDigest('');
-      await refresh();
+      await resolveCreatedManager(digest);
     } catch (caught) {
       setError(
         caught instanceof Error
           ? caught.message
           : 'Chưa thể hoàn tất đăng ký. Giao dịch tạo đã được lưu để thử lại.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function registerManager(managerId: string) {
+    if (!account || !managerId || busy || unresolved) return;
+    setBusy(true);
+    setError('');
+    try {
+      const existing = await listSubaccounts(client, account.address);
+      if (existing.some((manager) => manager.id === managerId)) {
+        await clearRegistrationRecovery(managerId);
+        setStatus(`BalanceManager ${managerId} đã đăng ký on-chain; không gửi giao dịch trùng.`);
+        return;
+      }
+      if (!registrationVerifiedAbsent) {
+        throw new Error('Kiểm tra trạng thái đăng ký trên chain trước khi ký giao dịch này.');
+      }
+      setRegistrationVerifiedAbsent(false);
+      const registration = await prepareSubaccountRegistration(client, account.address, managerId);
+      const registered = await execute(registration, 'register', { managerId });
+      if (!registered.confirmed) return;
+      const registeredManagers = await listSubaccounts(client, account.address);
+      if (registeredManagers.some((manager) => manager.id === managerId)) {
+        await clearRegistrationRecovery(managerId);
+        setStatus(`Đã đăng ký BalanceManager ${managerId}. Digest: ${registered.digest}`);
+      } else {
+        setRegistrationVerifiedAbsent(false);
+        setStatus(
+          `Giao dịch đăng ký đã xác nhận · ${registered.digest}. Đang chờ danh sách on-chain cập nhật.`,
+        );
+      }
+      await refresh();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Không đăng ký được BalanceManager.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function clearRegistrationRecovery(managerId: string) {
+    if (!account) return;
+    const creation = readHistory(account.address).find(
+      (record) => record.action === `${ACTION_PREFIX}create` && record.managerId === managerId,
+    );
+    if (creation) saveRecord({ ...creation, status: 'confirmed', recovery: undefined, managerId });
+    setRegistrationReviewId('');
+    setRegistrationVerifiedAbsent(false);
+    setRegistrationDismissed(false);
+  }
+
+  async function verifyRegistration(managerId: string) {
+    if (!account || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const registered = await listSubaccounts(client, account.address);
+      if (registered.some((manager) => manager.id === managerId)) {
+        await clearRegistrationRecovery(managerId);
+        setStatus(`Đã xác minh BalanceManager ${managerId} đã đăng ký on-chain.`);
+      } else {
+        setRegistrationVerifiedAbsent(true);
+        setStatus(
+          'Chưa thấy BalanceManager trong danh sách đăng ký on-chain. Có thể xem lại và thử đăng ký sau.',
+        );
+      }
+      await refresh();
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : 'Không xác minh được trạng thái đăng ký.',
       );
     } finally {
       setBusy(false);
@@ -254,12 +653,14 @@ function SubaccountsSession() {
   }
 
   async function confirm() {
-    if (!review || !account || busy) return;
+    if (!review || !account || busy || unresolved) return;
     setBusy(true);
     setError('');
     try {
       setReview(undefined);
-      const outcome = await execute(review.prepared.transaction);
+      const outcome = await execute(review.prepared.transaction, review.operation, {
+        managerId: review.prepared.managerId,
+      });
       if (!outcome.confirmed) return;
       setStatus(
         `Đã xác nhận ${review.operation === 'deposit' ? 'nạp' : review.operation === 'withdraw' ? 'rút' : 'chuyển'} ${formatUnits(review.prepared.amount, coin.decimals)} ${coin.label}. Digest: ${outcome.digest}`,
@@ -271,6 +672,62 @@ function SubaccountsSession() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function checkTransaction(target: SubaccountRecord) {
+    if (!target.digest || busy || !account) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await client.core.getTransaction({
+        digest: target.digest,
+        include: { effects: true, objectTypes: true },
+      });
+      const outcome = result.Transaction ?? result.FailedTransaction;
+      if (!outcome || outcome.digest !== target.digest)
+        throw new Error('Không tìm thấy digest trên Sui Testnet.');
+      const latest =
+        readHistory(target.owner).find((record) => record.digest === target.digest) ?? target;
+      if (isFinalTransactionStatus(latest.status)) return;
+      const failed =
+        Boolean(result.FailedTransaction) || result.Transaction?.effects?.status.success === false;
+      saveRecord({ ...latest, status: failed ? 'failed' : 'confirmed' });
+      if (failed) setError('Giao dịch thất bại on-chain.');
+      else if (latest.action === `${ACTION_PREFIX}create`)
+        await resolveCreatedManager(target.digest);
+      else if (latest.action === `${ACTION_PREFIX}register` && latest.managerId) {
+        const registeredManagers = await listSubaccounts(client, account.address);
+        if (registeredManagers.some((manager) => manager.id === latest.managerId)) {
+          await clearRegistrationRecovery(latest.managerId);
+          setStatus(`Đã xác minh đăng ký BalanceManager · ${target.digest}`);
+        } else {
+          setRegistrationVerifiedAbsent(false);
+          setStatus(`Giao dịch đã xác nhận · ${target.digest}. Danh sách on-chain chưa cập nhật.`);
+        }
+        await refresh();
+      } else setStatus(`Đã xác nhận giao dịch · ${target.digest}`);
+    } catch (caught) {
+      const latest =
+        readHistory(target.owner).find((record) => record.digest === target.digest) ?? target;
+      if (latest.status !== 'superseded') saveRecord({ ...latest, status: 'unknown' });
+      setError(
+        caught instanceof Error
+          ? `${caught.message} Digest vẫn được giữ để tra cứu lại.`
+          : 'Chưa xác minh được giao dịch. Digest vẫn được giữ để tra cứu lại.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function continueAnyway(target: SubaccountRecord) {
+    if (!['awaiting-signature', 'unknown'].includes(target.status)) return;
+    if (
+      window.confirm(
+        'Giao dịch cũ vẫn có thể hoàn tất trên Sui. Tiếp tục có nguy cơ gửi trùng; digest và lịch sử cũ vẫn được giữ.',
+      )
+    )
+      saveRecord({ ...target, status: 'superseded' });
   }
 
   if (!account)
@@ -309,16 +766,97 @@ function SubaccountsSession() {
           {error}
         </p>
       )}
-      {pendingCreateDigest && (
-        <aside className={styles.review} aria-label="Tạo BalanceManager đang chờ">
-          <h3>Hoàn tất tài khoản đang tạo</h3>
-          <p>
-            Giao dịch tạo đã được gửi. Mở lại kết quả bằng digest rồi đăng ký BalanceManager, không
-            tạo thêm giao dịch mới.
-          </p>
-          <code>{pendingCreateDigest}</code>
-          <button type="button" onClick={() => void resumeRegistration()} disabled={busy}>
-            Tiếp tục đăng ký
+      {!storageAvailable && (
+        <p role="alert" className={styles.error}>
+          Bộ nhớ trình duyệt không khả dụng. Digest vẫn giữ trong phiên này nhưng có thể mất sau khi
+          tải lại.
+        </p>
+      )}
+      {history.length > 0 && (
+        <section className={styles.panel} aria-label="Lịch sử giao dịch tài khoản phụ">
+          <h3>Lịch sử giao dịch · {history.length}</h3>
+          <ul>
+            {[...history].reverse().map((item, index) => (
+              <li key={`${item.digest ?? 'pending'}:${item.action}:${index}`}>
+                {item.action?.replace(ACTION_PREFIX, '')} · {labels[item.status]} ·{' '}
+                {item.digest ? (
+                  <a
+                    href={`https://suiscan.xyz/testnet/tx/${item.digest}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {item.digest}
+                  </a>
+                ) : (
+                  'Chưa có digest'
+                )}
+                {item.digest &&
+                  ['awaiting-signature', 'submitted', 'unknown', 'superseded'].includes(
+                    item.status,
+                  ) && (
+                    <button
+                      type="button"
+                      onClick={() => void checkTransaction(item)}
+                      disabled={busy}
+                    >
+                      Kiểm tra
+                    </button>
+                  )}
+                {['awaiting-signature', 'unknown'].includes(item.status) && (
+                  <button type="button" onClick={() => continueAnyway(item)} disabled={busy}>
+                    Tiếp tục dù có nguy cơ gửi trùng
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {pendingCreation?.digest && (
+        <aside className={styles.review} aria-label="Khôi phục BalanceManager đang tạo">
+          <h3>Đọc kết quả tạo BalanceManager</h3>
+          <p>Đọc receipt bằng digest này. Không gửi lại giao dịch tạo.</p>
+          <code>{pendingCreation.digest}</code>
+          <button
+            type="button"
+            onClick={() => void resumeCreation(pendingCreation.digest!)}
+            disabled={busy}
+          >
+            Kiểm tra kết quả tạo
+          </button>
+        </aside>
+      )}
+      {registrationTarget && (
+        <aside className={styles.review} aria-label="Xem lại đăng ký BalanceManager">
+          <h3>Xem lại đăng ký BalanceManager</h3>
+          <p>BalanceManager đã được tạo. Đăng ký là giao dịch riêng và cần một lần ký mới.</p>
+          <code>{registrationTarget}</code>
+          <button
+            type="button"
+            onClick={() => void verifyRegistration(registrationTarget)}
+            disabled={busy}
+          >
+            Kiểm tra trạng thái đăng ký on-chain
+          </button>
+          {registrationVerifiedAbsent && (
+            <button
+              type="button"
+              onClick={() => void registerManager(registrationTarget)}
+              disabled={busy || unresolved}
+            >
+              Ký và gửi giao dịch đăng ký
+            </button>
+          )}
+          <button
+            type="button"
+            className={styles.cancel}
+            onClick={() => {
+              setRegistrationReviewId('');
+              setRegistrationDismissed(true);
+            }}
+            disabled={busy}
+          >
+            Để sau
           </button>
         </aside>
       )}
@@ -327,7 +865,7 @@ function SubaccountsSession() {
       ) : managers.length === 0 ? (
         <div className={styles.empty}>
           <p>Ví này chưa có BalanceManager đã đăng ký.</p>
-          <button type="button" onClick={() => setCreateReview(true)} disabled={busy}>
+          <button type="button" onClick={() => setCreateReview(true)} disabled={busy || unresolved}>
             Tạo BalanceManager đầu tiên
           </button>
         </div>
@@ -445,7 +983,11 @@ function SubaccountsSession() {
                 }}
                 placeholder="0"
               />
-              <button type="button" onClick={() => void prepare()} disabled={busy || !amount}>
+              <button
+                type="button"
+                onClick={() => void prepare()}
+                disabled={busy || unresolved || !amount}
+              >
                 Mô phỏng giao dịch
               </button>
               <p>
@@ -507,12 +1049,12 @@ function SubaccountsSession() {
         <aside className={styles.review} aria-label="Xem lại tạo tài khoản">
           <h3>Xem lại tạo tài khoản</h3>
           <p>
-            Tạo một BalanceManager trống trên Sui Testnet rồi đăng ký vào danh sách của ví. Ví sẽ
-            yêu cầu ký hai giao dịch liên tiếp.
+            Tạo một BalanceManager trống trên Sui Testnet. Sau khi xác nhận và đọc được ID on-chain,
+            bạn có thể xem lại giao dịch đăng ký riêng.
           </p>
           <p>Đối tượng được quản lý bởi địa chỉ ví hiện tại. Cần một ít SUI cho phí mạng.</p>
-          <button type="button" onClick={() => void createManager()} disabled={busy}>
-            Tạo và ký giao dịch
+          <button type="button" onClick={() => void createManager()} disabled={busy || unresolved}>
+            Ký và gửi giao dịch tạo
           </button>
           <button
             type="button"
