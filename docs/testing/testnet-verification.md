@@ -1,33 +1,32 @@
 # WHA-6 — Kiểm chứng Sui Testnet và nguồn token
 
-## Chạy lại
+## Điều kiện nghiệm thu
 
-Từ root, sau `pnpm install --frozen-lockfile`:
+Một luồng ký ví cần mã nguồn, kiểm thử đạt và kết quả đã đối chiếu trên Sui Testnet. Bằng chứng chỉ đọc bên dưới được giữ theo ngày, kể cả khi phiên bản SDK hoặc danh mục đã đổi. **WHA-10 vẫn chờ kiểm chứng.**
 
-```powershell
-# Không bắt buộc: địa chỉ công khai để kiểm tra số dư, không phải private key.
-$env:SUI_TESTNET_ADDRESS = '<địa chỉ Sui Testnet của bạn>'
-pnpm --filter @whaledex/web verify:testnet
-Remove-Item Env:SUI_TESTNET_ADDRESS
-```
+| Thao tác         | Bằng chứng cần đối chiếu ngoài kết quả test                                                                                   |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Swap hoặc Market | Mã giao dịch, trạng thái thực thi, lượng nhận thực tế, phí và thay đổi số dư                                                  |
+| Limit            | Mã giao dịch đặt lệnh và mã lệnh. Đối chiếu lượng đã khớp, lượng còn mở và dữ liệu khớp riêng                                 |
+| Hủy              | Mã giao dịch hủy, trạng thái lệnh và phần vốn được giải phóng                                                                 |
+| Nạp hoặc rút     | Đúng chủ ví, đúng BalanceManager, thay đổi số dư hai bên và phí gas                                                           |
+| Kết quả chưa rõ  | Đọc lại cùng digest sau khi tải lại trang. Ghi nhận cảnh báo, khả năng tiếp tục, lịch sử còn lưu và việc không tự gửi lần hai |
 
-Nếu chỉ kiểm tra hạ tầng, bỏ biến địa chỉ. Script không đọc `.env` tự động, không ký,
-không gửi transaction, không yêu cầu faucet và không lưu khóa. Quote là simulation;
-số lượng probe có thể lớn hơn số dư ví vì không phải lệnh giao dịch.
+Mỗi lần kiểm chứng ghi ngày giờ kèm múi giờ, commit, mạng, cặp, kịch bản, ví và phiên bản, kết quả mong đợi, kết quả thực tế, bằng chứng đã che thông tin riêng và người kiểm tra. Trường hợp từ chối ký phải kiểm tra không phát sinh giao dịch mới. Nếu thiếu bằng chứng, ghi lý do chờ.
 
-Script xác minh network, package storage ID/original ID, pool từ registry, object type
-với đúng base/quote coin, decimals từ metadata; đọc book, lot/minimum size và quote
-hai chiều của `SUI_DBUSDC` và `DEEP_SUI`. Amount/fee dùng BCS integer string;
-book và params dùng số hiển thị từ SDK, không dùng để xây transaction.
+## Chạy kiểm tra chỉ đọc
 
-Exit 0 chỉ chứng minh lượt đọc hoàn tất. Cần kiểm tra `funding` và từng `quotes[].status`:
-`missing_tokens`, `no_liquidity`, `simulation_failed` không đủ điều kiện nghiệm thu swap.
-Exit 1 khi provider không dùng được hoặc xác minh thất bại. Báo cáo không in URL provider
-hay upstream error có thể chứa credential; số dư chỉ xuất khi operator truyền địa chỉ.
+Cài phụ thuộc và build shared theo [hướng dẫn chạy máy cục bộ](../operations/local-development.md). Khởi động API trước. Từ thư mục gốc chạy `pnpm --filter @whaledex/web verify:testnet`. Có thể đặt `SUI_TESTNET_ADDRESS` trong tiến trình bằng **địa chỉ công khai** nếu muốn kiểm tra số dư. CLI không tự nạp tệp môi trường, yêu cầu faucet, ký hoặc gửi giao dịch.
+
+[Script kiểm chứng](../../apps/web/scripts/verify-testnet.mjs) kiểm tra mạng, package, loại token và decimals, registry, pool, sổ lệnh, tham số và mô phỏng hai chiều cho từng cặp trong [marketAssetSymbols](../../packages/shared/src/accounts.ts). Hiện có 7 cặp và 6 token. CLI chọn API theo thứ tự `SUI_VERIFY_API_URL`, `API_ORIGIN`, `NEXT_PUBLIC_API_URL`, cuối cùng là `http://127.0.0.1:3001`.
+
+- `api.ready` yêu cầu danh mục đã xác minh, đúng số cặp và các lần đọc book, trades, candles, reference không trả `unavailable`. Xem từng kết quả vì thị trường có thể thiếu dữ liệu.
+- `tradingReady` yêu cầu mọi báo giá mô phỏng có trạng thái `quoted`. Kiểm tra `no_liquidity` hoặc `simulation_failed` theo từng chiều. Xem riêng số dư và funding vì số lượng mô phỏng có thể vượt số dư thực tế.
+- Mã thoát 0 yêu cầu có kết quả đọc, `api.ready` và `tradingReady`. Mã 1 báo kiểm tra thất bại hoặc chưa đạt. Cả hai đều không chứng minh giao dịch đã ký.
 
 ## Provider, timeout và fallback
 
-- Mặc định: `https://fullnode.testnet.sui.io:443`, gRPC qua SDK Sui 2.34.0.
+- Mặc định: `https://fullnode.testnet.sui.io:443`, gRPC qua SDK khai báo trong [manifest web](../../apps/web/package.json).
 - Tùy chọn `SUI_VERIFY_URLS`: 1–3 URL HTTPS phân cách dấu phẩy, theo thứ tự ưu tiên.
   Đây là env chỉ cho CLI kiểm chứng, không phải `NEXT_PUBLIC_*`; không commit credential.
 - Mỗi RPC timeout 10 giây, cả lượt kiểm chứng một provider tối đa 30 giây. Tối đa
@@ -112,9 +111,9 @@ không thay thế kiểm tra kết nối ví, số dư của ví thật, ký/xá
 
 ## WHA-10 — kiểm thử swap đã ký bằng ví thật
 
-Trạng thái: **In Progress**. Các test tự động của web dùng fixture/mock, còn lệnh
+**Đang chờ kiểm chứng.** Các test tự động của web dùng fixture/mock, còn lệnh
 `verify:testnet` chỉ đọc và mô phỏng quote; cả hai không chứng minh wallet signature hay
-transaction đã xác nhận. Lượt kiểm tra hiện tại không có `SUI_TESTNET_ADDRESS` và không
+transaction đã xác nhận. Lượt kiểm tra đã ghi nhận không có `SUI_TESTNET_ADDRESS` và không
 có phiên ví Testnet đang mở để chạy demo. Chưa có digest, ảnh chụp balance trước/sau hoặc
 peer review nên chưa đủ điều kiện Done.
 
@@ -162,7 +161,7 @@ ghi rõ blocker và giữ task In Progress; không đổi coin/pool để tạo 
 5. Sau số dư hợp lệ vẫn phải kiểm tra quote/fee/gas/liquidity mới và thực hiện WHA-10
    bằng ví thật. Token có số dư không chứng minh swap sẽ thành công.
 
-## Trạng thái DEP-01..03
+## Trạng thái DEP-01 đến DEP-03 theo các lần kiểm tra lịch sử
 
 - DEP-01: public provider smoke đạt; bounded retry/timeout/fallback CLI có test.
   Còn quota/SLA và provider dự phòng thật trước beta.

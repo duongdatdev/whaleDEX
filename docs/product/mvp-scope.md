@@ -27,4 +27,4 @@ Sui Mainnet, EVM/multi-chain, bridge, margin, perpetual, prediction market, farm
 
 ## Nghiệm thu
 
-Toàn bộ functional/non-functional requirements trong [PRD](prd.md) cần bằng chứng đúng loại: source/test cho hành vi xác định; giao dịch đã ký cùng digest và kết quả on-chain cho luồng tài sản; review thực tế cho accessibility/tương thích. Bằng chứng live không được thay bằng mock. Trạng thái hiện tại và khoảng trống được theo dõi tại [ghi nhận Testnet](../testnet-verification.md).
+Toàn bộ functional/non-functional requirements trong [PRD](prd.md) cần bằng chứng đúng loại: source/test cho hành vi xác định; giao dịch đã ký cùng digest và kết quả on-chain cho luồng tài sản; review thực tế cho accessibility/tương thích. Bằng chứng live không được thay bằng mock. Trạng thái hiện tại và khoảng trống được theo dõi tại [ghi nhận Testnet](../testing/testnet-verification.md).
