@@ -765,75 +765,98 @@ export function TradeDesk({
           aria-label="Lịch sử giao dịch"
         >
           <header className={activityStyles.header}>
-            <div>
-              <p className={activityStyles.eyebrow}>Sui Testnet · Giao dịch trên chuỗi</p>
-              <h2>Hoạt động giao dịch</h2>
+            <h2>Hoạt động giao dịch</h2>
+            <div className={activityStyles.headerMeta}>
+              <span className={activityStyles.network}>Testnet</span>
+              <span className={activityStyles.count}>{activityItems.length} giao dịch</span>
             </div>
-            <span className={activityStyles.count}>{activityItems.length} giao dịch</span>
           </header>
-          <ol className={activityStyles.list}>
-            {activityItems.map((item, index) => {
-              const isLatest = index === 0;
-              const isFocused = record?.digest === item.digest && record.owner === item.owner;
-              return (
-                <li
-                  className={`${activityStyles.item} ${isLatest ? activityStyles.latest : ''}`}
-                  key={`${item.network}:${item.owner}:${item.digest}`}
-                >
-                  <div className={activityStyles.itemTop}>
-                    <div className={activityStyles.titleGroup}>
-                      <strong>{item.action ?? 'Giao dịch'}</strong>
-                      {isLatest && <span className={activityStyles.latestLabel}>Mới nhất</span>}
-                    </div>
-                    <span
-                      className={`${activityStyles.status} ${transactionStatusClass(item.status)}`}
-                      title={TX_STATUS[item.status]}
-                    >
-                      <span aria-hidden="true" className={activityStyles.statusDot} />
-                      {transactionHistoryStatus(item.status)}
-                    </span>
-                  </div>
-                  <div className={activityStyles.details}>
-                    <span>{new Date(item.updatedAt).toLocaleString('vi-VN')}</span>
-                    <span className={activityStyles.wallet} aria-label={`Ví đầy đủ ${item.owner}`}>
-                      Ví <code title={item.owner}>{shorten(item.owner)}</code>
-                    </span>
-                    <a
-                      className={activityStyles.digest}
-                      href={`https://suiscan.xyz/${item.network}/tx/${item.digest}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label={`Mở Digest ${item.digest} trên SuiScan, mở tab mới`}
-                      title={`Digest đầy đủ: ${item.digest}`}
-                    >
-                      Digest <code>{shorten(item.digest)}</code> ↗
-                    </a>
-                  </div>
-                  {isFocused && item.status === 'confirmed' && renderFillReceipt()}
-                  {['unknown', 'submitted', 'awaiting-signature', 'superseded'].includes(
-                    item.status,
-                  ) && (
-                    <div className={activityStyles.actions}>
-                      {item.status === 'superseded' && (
-                        <p role="status">
-                          Giao dịch cũ vẫn có thể hoàn tất. Kiểm tra Digest trước khi tiếp tục giao
-                          dịch khác.
-                        </p>
+          <table className={activityStyles.table}>
+            <thead>
+              <tr>
+                <th scope="col">Giao dịch</th>
+                <th scope="col">Thời gian</th>
+                <th scope="col">Ví</th>
+                <th scope="col">Mã giao dịch</th>
+                <th scope="col">Trạng thái</th>
+              </tr>
+            </thead>
+            <tbody>
+              {activityItems.map((item, index) => {
+                const isLatest = index === 0;
+                const isFocused = record?.digest === item.digest && record.owner === item.owner;
+                return (
+                  <tr
+                    className={`${activityStyles.item} ${isLatest ? activityStyles.latest : ''}`}
+                    key={`${item.network}:${item.owner}:${item.digest}`}
+                  >
+                    <td data-label="Giao dịch">
+                      <div className={activityStyles.titleGroup}>
+                        <strong>{item.action ?? 'Giao dịch'}</strong>
+                        {isLatest && <span className={activityStyles.latestLabel}>Mới nhất</span>}
+                      </div>
+                    </td>
+                    <td data-label="Thời gian">
+                      {new Date(item.updatedAt).toLocaleString('vi-VN')}
+                    </td>
+                    <td data-label="Ví">
+                      <span
+                        className={activityStyles.wallet}
+                        aria-label={`Ví đầy đủ ${item.owner}`}
+                      >
+                        <code title={item.owner}>{shorten(item.owner)}</code>
+                      </span>
+                    </td>
+                    <td data-label="Mã giao dịch">
+                      <a
+                        className={activityStyles.digest}
+                        href={`https://suiscan.xyz/${item.network}/tx/${item.digest}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={`Mở Digest ${item.digest} trên SuiScan, mở tab mới`}
+                        title={`Digest đầy đủ: ${item.digest}`}
+                      >
+                        <code>{shorten(item.digest)}</code> ↗
+                      </a>
+                    </td>
+                    <td data-label="Trạng thái" className={activityStyles.statusCell}>
+                      <span
+                        className={`${activityStyles.status} ${transactionStatusClass(item.status)}`}
+                        title={TX_STATUS[item.status]}
+                      >
+                        <span aria-hidden="true" className={activityStyles.statusDot} />
+                        {transactionHistoryStatus(item.status)}
+                      </span>
+                      {isFocused && item.status === 'confirmed' && renderFillReceipt()}
+                      {['unknown', 'submitted', 'awaiting-signature', 'superseded'].includes(
+                        item.status,
+                      ) && (
+                        <div className={activityStyles.actions}>
+                          {item.status === 'superseded' && (
+                            <p role="status">
+                              Giao dịch cũ vẫn có thể hoàn tất. Kiểm tra Digest trước khi tiếp tục
+                              giao dịch khác.
+                            </p>
+                          )}
+                          <button disabled={checking || busy} onClick={() => tracker.check(item)}>
+                            {isFocused && checking ? 'Đang kiểm tra…' : 'Kiểm tra trạng thái'}
+                          </button>
+                          {isFocused && item.status === 'unknown' && (
+                            <button
+                              disabled={checking || busy}
+                              onClick={() => continueAnyway(item)}
+                            >
+                              Tiếp tục dù có nguy cơ gửi trùng
+                            </button>
+                          )}
+                        </div>
                       )}
-                      <button disabled={checking || busy} onClick={() => tracker.check(item)}>
-                        {isFocused && checking ? 'Đang kiểm tra…' : 'Kiểm tra trạng thái'}
-                      </button>
-                      {isFocused && item.status === 'unknown' && (
-                        <button disabled={checking || busy} onClick={() => continueAnyway(item)}>
-                          Tiếp tục dù có nguy cơ gửi trùng
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
           {!storageAvailable && (
             <p className={activityStyles.storageWarning} role="alert">
               Bộ nhớ trình duyệt không khả dụng. Digest đang hiển thị trong thẻ này nhưng có thể

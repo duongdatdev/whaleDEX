@@ -609,6 +609,13 @@ it('combines funding activity into one latest-first list with accessible full id
   render(<TradeDesk view="funding" onConfirmed={vi.fn()} />);
 
   expect(screen.getAllByRole('region', { name: 'Lịch sử giao dịch' })).toHaveLength(1);
+  expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+    'Giao dịch',
+    'Thời gian',
+    'Ví',
+    'Mã giao dịch',
+    'Trạng thái',
+  ]);
   expect(screen.getByText('Mới nhất')).toBeInTheDocument();
   expect(screen.getAllByLabelText(`Ví đầy đủ ${owner}`)).toHaveLength(2);
   expect(
