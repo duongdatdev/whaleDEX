@@ -42,6 +42,7 @@ jobs:
         with:
           cache: true
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @whaledex/shared build
       - run: pnpm --filter @whaledex/api test:postgres
         env:
           TEST_DATABASE_URL: postgresql://whaledex_test@127.0.0.1:5432/whaledex_test

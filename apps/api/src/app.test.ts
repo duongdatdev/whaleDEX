@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { buildApp } from './app.js';
 import { suiNetworksResponseSchema, suiReadinessSchema } from '@whaledex/shared';
+import { createStorageRuntime } from './storage-runtime.js';
 
 it('keeps liveness and public catalog independent of the upstream readiness check', async () => {
   const checkSui = vi
@@ -31,6 +32,7 @@ it('reports ready only when the configured Sui read succeeds', async () => {
     { defaultNetwork: 'testnet' },
     {
       checkSui: async () => ({ status: 'ok', network: 'testnet', checkpoint: '42' }),
+      storageStatus: () => 'ready',
     },
   );
   try {
@@ -43,6 +45,40 @@ it('reports ready only when the configured Sui read succeeds', async () => {
     });
   } finally {
     await app.close();
+  }
+});
+
+it('keeps liveness up while storage is unconfigured and reports storage readiness separately', async () => {
+  const storage = createStorageRuntime(undefined);
+  const app = buildApp(
+    {},
+    { defaultNetwork: 'testnet' },
+    {
+      checkSui: async () => ({ status: 'ok', network: 'testnet', checkpoint: '42' }),
+      storageStatus: () => storage.status,
+      store: storage.documentStore,
+    },
+  );
+  try {
+    expect((await app.inject('/health')).statusCode).toBe(200);
+    const ready = await app.inject('/ready');
+    expect(ready.statusCode).toBe(200);
+    expect(ready.json()).toMatchObject({ storage: { status: 'not_configured' } });
+    const fullReady = await app.inject('/ready/application');
+    expect(fullReady.statusCode).toBe(503);
+    expect(fullReady.json()).toMatchObject({ storage: { status: 'not_configured' } });
+    const status = await app.inject('/v1/status');
+    expect(status.statusCode).toBe(200);
+    expect(status.json()).toEqual({ storage: { status: 'not_configured' } });
+    const demo = await app.inject('/v1/demo/session');
+    const alerts = await app.inject('/v1/alerts');
+    expect(demo.statusCode).toBe(503);
+    expect(alerts.statusCode).toBe(503);
+    expect(demo.json()).toEqual(alerts.json());
+    expect(demo.json()).toMatchObject({ error: 'DATABASE_NOT_CONFIGURED' });
+  } finally {
+    await app.close();
+    await storage.close();
   }
 });
 

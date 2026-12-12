@@ -8,6 +8,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./storage-status": {
+      "types": "./dist/storage-status.d.ts",
+      "import": "./dist/storage-status.js",
+      "default": "./dist/storage-status.js"
     }
   },
   "files": [

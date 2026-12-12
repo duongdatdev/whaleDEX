@@ -1,5 +1,5 @@
 const allowed =
-  /^(?:demo\/session|auth\/(?:challenge|verify|session|logout)|admin\/(?:auth\/(?:challenge|verify|session|logout)|console|announcements)|announcements|alerts(?:\/(?:[a-f0-9-]{36}|import))?|portfolio(?:\/(?:history|pnl))?|points(?:\/checkin)?|wallet\/referrals(?:\/(?:create|redeem))?|activity-leaderboard|demo\/(?:points|referrals|claim|outcomes)(?:\/[a-z0-9-]+)*)$/;
+  /^(?:status|demo\/session|auth\/(?:challenge|verify|session|logout)|admin\/(?:auth\/(?:challenge|verify|session|logout)|console|announcements)|announcements|alerts(?:\/(?:[a-f0-9-]{36}|import))?|portfolio(?:\/(?:history|pnl))?|points(?:\/checkin)?|wallet\/referrals(?:\/(?:create|redeem))?|activity-leaderboard|demo\/(?:points|referrals|claim|outcomes)(?:\/[a-z0-9-]+)*)$/;
 
 async function readAdminBody(request: Request) {
   const reader = request.body?.getReader();
