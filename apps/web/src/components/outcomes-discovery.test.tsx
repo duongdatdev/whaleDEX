@@ -55,7 +55,9 @@ describe('OutcomesDiscovery', () => {
     );
     const { rerender } = render(view(board));
     act(() => vi.advanceTimersByTime(1_000));
-    rerender(view({ ...board, up: 0.65, down: 0.38 }));
+    rerender(view({ ...board, up: 0.6578, down: 0.38 }));
+    expect(screen.getByText('$0.6578')).toBeVisible();
+    expect(screen.getByText('$0.75')).toBeVisible();
     act(() => vi.advanceTimersByTime(1_000));
     expect(screen.getByRole('img', { name: /2 mốc trong phiên/ })).toBeInTheDocument();
 

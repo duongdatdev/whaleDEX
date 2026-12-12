@@ -273,7 +273,7 @@ describe('PredictLive', () => {
     expect(screen.getByRole('link', { name: /BTC trên.*51\.250/i })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /BTC trên.*50\.000/i })).not.toBeInTheDocument();
     await openTicket();
-    fireEvent.click(screen.getByRole('button', { name: 'Không 40.00¢' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Không $0.40' }));
     fireEvent.click(screen.getByRole('button', { name: 'Ngân sách' }));
     fireEvent.change(screen.getByLabelText('Ngân sách tối đa'), { target: { value: '5' } });
     fireEvent.click(screen.getByRole('button', { name: 'Xem lại lệnh' }));
@@ -301,9 +301,10 @@ describe('PredictLive', () => {
     fireEvent.click(within(featured).getByRole('button', { name: /^Không/ }));
 
     const ticket = await screen.findByRole('dialog', { name: 'Phiếu dự đoán' });
+    expect(within(ticket).getByRole('option', { name: '$0.05/hợp đồng' })).toHaveValue('5');
     expect(within(ticket).getByRole('presentation')).toHaveAttribute('src', '/coins/eth.svg');
     expect(within(ticket).getByRole('group', { name: 'Hành động giao dịch' })).toBeVisible();
-    expect(within(ticket).getByRole('button', { name: 'Không 40.00¢' })).toHaveAttribute(
+    expect(within(ticket).getByRole('button', { name: 'Không $0.40' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
@@ -343,7 +344,7 @@ describe('PredictLive', () => {
     fireEvent.click(screen.getByRole('button', { name: /Mua Không/ }));
     await waitFor(() => expect(showModal).toHaveBeenCalled());
     const ticket = await screen.findByRole('dialog', { name: 'Phiếu dự đoán' });
-    expect(within(ticket).getByRole('button', { name: 'Không 39.00¢' })).toHaveAttribute(
+    expect(within(ticket).getByRole('button', { name: 'Không $0.39' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );

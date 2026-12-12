@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
+import { formatPredictPrice } from './predict-price';
 import { PredictAssetIcon } from './predict-asset-icon';
 import type { PredictBoard } from '../lib/predict-live';
 import styles from './outcomes-discovery.module.css';
@@ -95,7 +96,7 @@ function SessionChart({ points }: { points: Point[] }) {
       <div className={styles.plot}>
         {[100, 75, 50, 25, 0].map((value) => (
           <span key={value} style={{ top: 100 - value + '%' }}>
-            {value}¢
+            {formatPredictPrice(value / 100)}
           </span>
         ))}
         {first && last && elapsed > 0 ? (
@@ -166,7 +167,7 @@ function OutcomeRow({
         <span style={{ width: pct + '%' }} />
       </span>
       <span className={styles.oddsX}>{payoutX(value)}</span>
-      <strong>{fmt(value * 100)}¢</strong>
+      <strong>{formatPredictPrice(value)}</strong>
     </button>
   );
 }
@@ -420,7 +421,7 @@ export function OutcomesDiscovery({
                             {board.underlying ?? 'BTC'} trên {fmt(board.strike)} USD
                           </span>
                           <small>{expiryLabel(board.expiryMs)}</small>
-                          <strong>Có {fmt(board.up * 100)}¢</strong>
+                          <strong>Có {formatPredictPrice(board.up)}</strong>
                         </button>
                       ))}
                     </nav>
@@ -456,7 +457,7 @@ export function OutcomesDiscovery({
                           >
                             <span>Có · trên mốc</span>
                             <small>{payoutX(featured.up)}</small>
-                            <strong>{fmt(featured.up * 100)}¢</strong>
+                            <strong>{formatPredictPrice(featured.up)}</strong>
                           </button>
                           <button
                             type="button"
@@ -465,7 +466,7 @@ export function OutcomesDiscovery({
                           >
                             <span>Không · dưới hoặc bằng</span>
                             <small>{payoutX(featured.down)}</small>
-                            <strong>{fmt(featured.down * 100)}¢</strong>
+                            <strong>{formatPredictPrice(featured.down)}</strong>
                           </button>
                         </div>
                         <SessionChart points={history[quoteKey(featured)] ?? []} />
@@ -504,14 +505,14 @@ export function OutcomesDiscovery({
                                   onClick={() => onTrade(board.id, 'up')}
                                   aria-label={'Có · ' + symbol + ' trên ' + fmt(board.strike)}
                                 >
-                                  Có <b>{fmt(board.up * 100)}¢</b>
+                                  Có <b>{formatPredictPrice(board.up)}</b>
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => onTrade(board.id, 'down')}
                                   aria-label={'Không · ' + symbol + ' trên ' + fmt(board.strike)}
                                 >
-                                  Không <b>{fmt(board.down * 100)}¢</b>
+                                  Không <b>{formatPredictPrice(board.down)}</b>
                                 </button>
                               </div>
                             </article>
