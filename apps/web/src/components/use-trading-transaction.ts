@@ -27,9 +27,19 @@ function key(tx: TxRecord) {
   return `${tx.network}:${tx.owner.toLowerCase()}:${tx.digest}`;
 }
 
+function readTradingHistory() {
+  try {
+    return (readTransactionHistory(localStorage) as TxRecord[]).filter(
+      (record) => record.scope === undefined || record.scope === 'trading',
+    );
+  } catch {
+    return [];
+  }
+}
+
 function restore(): TxRecord[] {
   try {
-    return readTransactionHistory(localStorage).map((data) => {
+    return readTradingHistory().map((data) => {
       const spotOrder = data.spotOrder as Partial<SpotReceiptKey> | undefined;
       const receiptMarket = accountHistoryMarketSchema.optional().safeParse(spotOrder?.market);
       return {
@@ -75,7 +85,9 @@ export function useTradingTransaction(onConfirmed: () => void) {
   }>();
   const walletRecords = records.filter(
     (tx) =>
-      tx.owner.toLowerCase() === account?.address.toLowerCase() && tx.network === client.network,
+      (tx.scope === undefined || tx.scope === 'trading') &&
+      tx.owner.toLowerCase() === account?.address.toLowerCase() &&
+      tx.network === client.network,
   );
   const historyRecords = account ? walletRecords : records.filter((tx) => tx.network === 'testnet');
   const record =
@@ -122,10 +134,13 @@ export function useTradingTransaction(onConfirmed: () => void) {
     const stamped = { ...candidate, updatedAt: Date.now() };
     setFocusKey(key(stamped));
     try {
-      const latest = readTransactionHistory(localStorage) as TxRecord[];
+      const latest = readTradingHistory();
       const merged = writeTransactionHistory(localStorage, latest, stamped) as TxRecord[];
-      recordsRef.current = merged;
-      setRecords(merged);
+      const tradingRecords = merged.filter(
+        (record) => record.scope === undefined || record.scope === 'trading',
+      );
+      recordsRef.current = tradingRecords;
+      setRecords(tradingRecords);
     } catch {
       setStorageAvailable(false);
       const current = recordsRef.current.find((tx) => key(tx) === key(stamped));
@@ -144,7 +159,7 @@ export function useTradingTransaction(onConfirmed: () => void) {
       )
         return;
       try {
-        const latest = readTransactionHistory(localStorage) as TxRecord[];
+        const latest = readTradingHistory();
         recordsRef.current = latest;
         setRecords(latest);
       } catch {
@@ -234,6 +249,7 @@ export function useTradingTransaction(onConfirmed: () => void) {
       const pending = previous.find(
         (tx) =>
           tx.owner === active.address &&
+          (tx.scope === undefined || tx.scope === 'trading') &&
           tx.network === 'testnet' &&
           ['awaiting-signature', 'submitted', 'unknown'].includes(tx.status),
       );
@@ -244,6 +260,7 @@ export function useTradingTransaction(onConfirmed: () => void) {
       try {
         submitted = {
           network: 'testnet',
+          scope: 'trading',
           digest: prepared.digest,
           owner: active.address,
           action: prepared.action,

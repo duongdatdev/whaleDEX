@@ -80,6 +80,18 @@ it('accepts a later chain result for a superseded digest but ignores stale unkno
   expect(readTransactionHistory(localStorage)[0]?.status).toBe('confirmed');
 });
 
+it('keeps independent product scopes for the same wallet and digest', () => {
+  const trading = record({ status: 'unknown', updatedAt: 2 });
+  const staking = record({ scope: 'staking', status: 'unknown', updatedAt: 3 });
+  writeTransactionHistory(localStorage, [], trading);
+  writeTransactionHistory(localStorage, [trading], staking);
+
+  expect(readTransactionHistory(localStorage).map((item) => item.scope ?? 'trading')).toEqual([
+    'trading',
+    'staking',
+  ]);
+});
+
 it('ignores a legacy record after it has already been copied, including on repeated reads', () => {
   localStorage.setItem(
     'whaledex:testnet:last-swap',

@@ -520,6 +520,25 @@ it('keeps another wallet transaction isolated from the connected wallet', async 
   expect(mocks.sign).not.toHaveBeenCalled();
 });
 
+it('does not let an unresolved staking transaction block spot trading', () => {
+  localStorage.setItem(
+    `whaledex:transaction:v2:testnet:staking:${mocks.account.address}:${digest}`,
+    JSON.stringify({
+      network: 'testnet',
+      scope: 'staking',
+      digest,
+      owner: mocks.account.address,
+      action: 'staking:stake',
+      status: 'unknown',
+      updatedAt: 1,
+    }),
+  );
+  render(<TradeDesk view="trade" onConfirmed={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('Số lượng DBUSDC'), { target: { value: '2' } });
+  expect(screen.getByRole('button', { name: 'Xem lại giao dịch' })).toBeEnabled();
+  expect(screen.queryByRole('region', { name: 'Lịch sử giao dịch' })).not.toBeInTheDocument();
+});
+
 it('keeps a continued unknown digest checkable and updates it if it confirms later', async () => {
   localStorage.setItem(
     `whaledex:transaction:v2:testnet:${mocks.account.address}:${digest}`,

@@ -9,6 +9,7 @@ export type TransactionStatus =
 
 export type TransactionHistoryRecord = {
   network: string;
+  scope?: string;
   digest: string;
   owner: string;
   action?: string;
@@ -42,6 +43,7 @@ function validRecord(value: unknown): value is TransactionHistoryRecord {
   return (
     typeof record.network === 'string' &&
     record.network.length > 0 &&
+    (record.scope === undefined || typeof record.scope === 'string') &&
     digestPattern.test(record.digest ?? '') &&
     ownerPattern.test(record.owner ?? '') &&
     statuses.has(record.status as TransactionStatus)
@@ -49,7 +51,7 @@ function validRecord(value: unknown): value is TransactionHistoryRecord {
 }
 
 function key(record: TransactionHistoryRecord) {
-  return `${RECORD_PREFIX}${encodeURIComponent(record.network)}:${record.owner.toLowerCase()}:${record.digest}`;
+  return `${RECORD_PREFIX}${encodeURIComponent(record.network)}:${encodeURIComponent(record.scope ?? 'trading')}:${record.owner.toLowerCase()}:${record.digest}`;
 }
 
 function merge(
@@ -86,6 +88,7 @@ function migrateLegacy(storage: Storage): TransactionHistoryRecord | undefined {
     const record: TransactionHistoryRecord = {
       ...value,
       network: 'testnet',
+      scope: typeof value.scope === 'string' ? value.scope : 'trading',
       digest: value.digest as string,
       owner: value.owner as string,
       status: statuses.has(value.status as TransactionStatus)
@@ -104,24 +107,24 @@ function migrateLegacy(storage: Storage): TransactionHistoryRecord | undefined {
 }
 
 export function readTransactionHistory(storage: Storage): TransactionHistoryRecord[] {
-  const records: TransactionHistoryRecord[] = [];
+  const records = new Map<string, TransactionHistoryRecord>();
   try {
     for (let index = 0; index < storage.length; index += 1) {
       const itemKey = storage.key(index);
       if (!itemKey?.startsWith(RECORD_PREFIX)) continue;
       try {
         const value: unknown = JSON.parse(storage.getItem(itemKey) ?? 'null');
-        if (validRecord(value)) records.push(value);
+        if (validRecord(value)) records.set(key(value), merge(records.get(key(value)), value));
       } catch {
         // Ignore one damaged record without hiding the rest of the user's history.
       }
     }
     const legacy = migrateLegacy(storage);
-    if (legacy && !records.some((record) => key(record) === key(legacy))) records.push(legacy);
+    if (legacy) records.set(key(legacy), merge(records.get(key(legacy)), legacy));
   } catch {
     // Storage may be disabled. Callers can still keep a live transaction in component state.
   }
-  return records.sort((a, b) => a.updatedAt - b.updatedAt);
+  return [...records.values()].sort((a, b) => a.updatedAt - b.updatedAt);
 }
 
 export function writeTransactionHistory(
