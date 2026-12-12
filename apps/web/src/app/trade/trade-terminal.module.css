@@ -44,10 +44,15 @@
   align-items: stretch;
   gap: 3px;
   grid-template-columns: minmax(0, 1fr) clamp(250px, 19vw, 370px) clamp(276px, 20vw, 360px);
-  grid-template-areas: 'header book form' 'depth book form' 'orders orders orders' 'status status status';
+  grid-template-areas:
+    'header book form'
+    'depth book form'
+    'orders orders orders'
+    'status status status'
+    'history history history';
   grid-template-rows:
     max-content minmax(clamp(464px, calc(76dvh - 94px), 810px), auto) minmax(152px, auto)
-    auto;
+    auto auto;
 }
 .layout :global(.terminal-workspace > .panel),
 .layout :global(.terminal-header) {
@@ -85,6 +90,9 @@
 .layout :global(.terminal-workspace > .terminal-status) {
   grid-area: status;
   padding: 12px;
+}
+.layout :global(.terminal-workspace > .transaction-history) {
+  grid-area: history;
 }
 .terminal :global(.terminal-workspace :is(h2, h3)) {
   font-size: 14px;
@@ -391,8 +399,13 @@
 @media (max-width: 1050px) {
   .layout :global(.trading-workspace.terminal-workspace) {
     grid-template-columns: minmax(0, 1fr) 288px;
-    grid-template-areas: 'header header' 'depth form' 'book orders' 'status status';
-    grid-template-rows: auto auto auto auto;
+    grid-template-areas:
+      'header header'
+      'depth form'
+      'book orders'
+      'status status'
+      'history history';
+    grid-template-rows: auto auto auto auto auto;
   }
   .layout :global(.terminal-book-body) {
     flex: auto;
@@ -402,7 +415,8 @@
 @media (max-width: 720px) {
   .layout :global(.trading-workspace.terminal-workspace) {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'header' 'depth' 'form' 'book' 'orders' 'status';
+    grid-template-areas: 'header' 'depth' 'form' 'book' 'orders' 'status' 'history';
+    grid-template-rows: auto auto auto auto auto auto auto;
   }
   .layout :global(.spot-jumps) {
     display: flex;

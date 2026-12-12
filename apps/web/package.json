@@ -10,6 +10,7 @@
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run && node --test scripts/read-providers.test.mjs",
+    "test:e2e": "playwright test",
     "verify:testnet": "node scripts/verify-testnet.mjs"
   },
   "dependencies": {
@@ -24,6 +25,7 @@
   },
   "devDependencies": {
     "@next/eslint-plugin-next": "16.3.4",
+    "@playwright/test": "^1.66.0",
     "@testing-library/jest-dom": "7.0.1",
     "@testing-library/react": "16.3.3",
     "@types/node": "24.13.3",
