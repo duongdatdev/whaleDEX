@@ -99,14 +99,13 @@ export function registerApplicationServices(
           limit: 100,
           dryRun: true,
         });
-        if (!preview.total) return;
-        app.log.info({ cleanup: preview }, 'Expired document cleanup preview');
+        if (preview.total) app.log.info({ cleanup: preview }, 'Expired document cleanup preview');
         const deleted = await dependencies.cleanupExpiredDocuments!({
           now: now(),
           limit: 100,
           dryRun: false,
         });
-        app.log.info({ cleanup: deleted }, 'Expired documents removed');
+        if (deleted.total) app.log.info({ cleanup: deleted }, 'Expired documents removed');
       })()
         .catch((error) => {
           app.log.warn(

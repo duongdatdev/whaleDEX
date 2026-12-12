@@ -14,5 +14,14 @@ export function createTestStore(): DocumentStore {
       documents.set(key, structuredClone(state));
       return result;
     },
+    async updateMany(operations) {
+      return operations.map((operation) => {
+        const key = `${operation.namespace}:${operation.id}`;
+        const state = structuredClone(documents.get(key) ?? operation.initial);
+        const output = operation.mutate(state);
+        documents.set(key, structuredClone(state));
+        return output;
+      });
+    },
   };
 }

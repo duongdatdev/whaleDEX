@@ -95,10 +95,38 @@ export function createStorageRuntime(
         throw error;
       }
     },
+    async getMany<T>(
+      namespace: string,
+      ids: string[],
+      options?: { alertsNeedingWorkBefore?: number },
+    ) {
+      if (status !== 'ready' || !storage) throw storageUnavailable(status);
+      try {
+        return await createDocumentStore(storage.database).getMany!<T>(namespace, ids, options);
+      } catch (error) {
+        if (isPostgresError(error)) {
+          setStatus('unavailable');
+          throw storageUnavailable(status);
+        }
+        throw error;
+      }
+    },
     async update<T, R>(namespace: string, id: string, initial: T, mutate: (state: T) => R) {
       if (status !== 'ready' || !storage) throw storageUnavailable(status);
       try {
         return await createDocumentStore(storage.database).update(namespace, id, initial, mutate);
+      } catch (error) {
+        if (isPostgresError(error)) {
+          setStatus('unavailable');
+          throw storageUnavailable(status);
+        }
+        throw error;
+      }
+    },
+    async updateMany(operations) {
+      if (status !== 'ready' || !storage) throw storageUnavailable(status);
+      try {
+        return await createDocumentStore(storage.database).updateMany!(operations);
       } catch (error) {
         if (isPostgresError(error)) {
           setStatus('unavailable');
