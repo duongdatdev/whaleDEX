@@ -69,10 +69,11 @@ it('selects a verified manager and displays account-scoped PnL with coverage gap
   vi.stubGlobal('fetch', fetcher);
   render(<PortfolioPnlPanel owner={owner} />);
   expect(await screen.findByText('Chưa đủ dữ liệu')).toBeInTheDocument();
-  expect(screen.getByText(/4 lượt khớp đã xác minh/)).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Độ phủ và giả định tính PnL'));
+  expect(screen.getByText('4', { exact: true })).toBeInTheDocument();
   expect(screen.getByText(/Cặp chưa đủ dữ liệu để quy đổi PnL: DBTC\/DBUSDC/)).toBeInTheDocument();
   expect(screen.getByText(/Token chưa xác minh đủ giá vốn: SUI, WAL/)).toBeInTheDocument();
-  expect(screen.getByText(/2 swap/)).toBeInTheDocument();
+  expect(screen.getByText('Swap').nextElementSibling).toHaveTextContent('2');
   fireEvent.change(screen.getByLabelText('Tài khoản DeepBook để tính PnL'), {
     target: { value: managers[1] },
   });
@@ -82,8 +83,8 @@ it('selects a verified manager and displays account-scoped PnL with coverage gap
     ),
   );
   expect(await screen.findByText('≈ 0,25 DBUSDC (ước tính)')).toBeInTheDocument();
-  expect(screen.getByText(/Giá vốn token nạp được ước tính/)).toBeInTheDocument();
-  expect(
-    screen.getByText(/Some SUI balance has no observed FIFO acquisition basis/),
-  ).toBeInTheDocument();
+  expect(screen.getByText('Giá vốn token nạp').nextElementSibling).toHaveTextContent(
+    'Ước tính tại thời điểm nạp',
+  );
+  expect(screen.getByText(/Token chưa xác minh đủ giá vốn: SUI, WAL/)).toBeInTheDocument();
 });
