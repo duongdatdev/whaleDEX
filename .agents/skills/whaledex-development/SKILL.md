@@ -11,7 +11,7 @@ Work from the repository root and follow every applicable `AGENTS.md`. Preserve 
 
 1. Inspect `git status` and locate relevant files with `rg` or `rg --files`.
 2. Read the closest source, tests, package manifest, and configuration before editing. If persistence exists for the requested area, inspect its schema and migrations first.
-3. Treat implemented code, schemas, configuration, and tests as evidence of current behavior. Treat `docs/prd-whaledex.md` as approved product scope, `docs/DOCS.md` as delivery order, and accepted ADRs as architecture decisions. Planned documentation is not evidence that a feature exists.
+3. Treat implemented code, schemas, configuration, and tests as evidence of current behavior. Treat `docs/product/prd.md` as canonical product requirements, `docs/product/roadmap.md` as delivery order, and accepted ADRs under `docs/architecture/adr/` as architecture decisions. Planned documentation is not evidence that a feature exists.
 4. For UI work, also read the relevant parts of `DESIGN.md`; preserve its tokens, responsive behavior, accessibility rules, and crisp flat visual language.
 5. When sources conflict, state the conflict and make the smallest coherent change that preserves the accepted product direction.
 
