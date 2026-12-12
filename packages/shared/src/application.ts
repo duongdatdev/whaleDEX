@@ -25,6 +25,22 @@ export const portfolioWalletSchema = z.object({
       raw: z.string().regex(/^\d+$/),
     }),
   ),
+  valuation: z
+    .object({
+      quote: z.literal('DBUSDC'),
+      asOf: z.number().int().nonnegative(),
+      partialValue: z.number().finite().nonnegative(),
+      valuedAssets: z.number().int().nonnegative(),
+      totalAssets: z.number().int().nonnegative(),
+      missingPrices: z.array(
+        z.object({
+          symbol: z.enum(['SUI', 'DBUSDC', 'DEEP', 'DBUSDT', 'WAL', 'DBTC']),
+          raw: z.string().regex(/^\d+$/),
+          decimals: z.number().int().min(0).max(18),
+        }),
+      ),
+    })
+    .optional(),
 });
 export type PortfolioWallet = z.infer<typeof portfolioWalletSchema>;
 export const portfolioHistorySchema = z.object({
@@ -40,6 +56,9 @@ export const portfolioHistorySchema = z.object({
       time: z.number(),
       value: z.number().finite().nonnegative().nullable(),
       missingPrices: z.array(z.string()),
+      partialValue: z.number().finite().nonnegative().optional(),
+      valuedAssets: z.number().int().nonnegative().optional(),
+      totalAssets: z.number().int().nonnegative().optional(),
       source: z.literal('observed'),
     }),
   ),

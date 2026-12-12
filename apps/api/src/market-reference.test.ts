@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { createReferenceReader } from './market-reference.js';
+import { createPortfolioPricesReader } from './market-reference.js';
 it('returns unknown valuation for old trades and unsupported DEEP without inventing USD', async () => {
   const read = vi
     .fn<typeof fetch>()
@@ -36,4 +37,37 @@ it('reads DEEP/SUI references in SUI without implying a USD price', async () => 
     market: 'DEEP_SUI',
     data: { quoteSymbol: 'SUI', prices: { SUI: 1, DBUSDC: null, DEEP: 0.02 } },
   });
+});
+
+it('values recent assets through direct DBUSDC markets or a fresh SUI cross and coalesces reads', async () => {
+  const read = vi.fn(async (input: string | URL | Request, _init?: RequestInit) => {
+    const market = String(input).split('/trades/')[1]?.split('?')[0];
+    const prices: Record<string, number> = {
+      SUI_DBUSDC: 2,
+      DEEP_SUI: 0.5,
+      DBUSDT_DBUSDC: 0.99,
+      WAL_SUI: 3,
+      DBTC_DBUSDC: 100,
+    };
+    const price = prices[market ?? ''];
+    return Response.json(
+      price === undefined
+        ? []
+        : [{ event_digest: market, timestamp: 1000, price, base_volume: 1, type: 'buy' }],
+    );
+  });
+  const reader = createPortfolioPricesReader(read, () => 1_001_000);
+  const [first, second] = await Promise.all([reader(), reader()]);
+  expect(read).toHaveBeenCalledTimes(7);
+  expect(first).toEqual(second);
+  expect(first).toEqual(
+    expect.arrayContaining([
+      { symbol: 'DBUSDC', price: 1, asOf: 1_001_000 },
+      { symbol: 'SUI', price: 2, asOf: 1_000_000 },
+      { symbol: 'DEEP', price: 1, asOf: 1_000_000 },
+      { symbol: 'DBUSDT', price: 0.99, asOf: 1_000_000 },
+      { symbol: 'WAL', price: 6, asOf: 1_000_000 },
+      { symbol: 'DBTC', price: 100, asOf: 1_000_000 },
+    ]),
+  );
 });

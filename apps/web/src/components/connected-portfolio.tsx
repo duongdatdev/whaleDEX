@@ -131,6 +131,7 @@ function PortfolioSession({
         owner={account.address}
         historyEnabled={expiresAt !== undefined}
         showBalances={false}
+        showValuation
       />
       {error && <p role="alert">{error}</p>}
     </section>

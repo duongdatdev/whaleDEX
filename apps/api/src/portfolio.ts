@@ -103,60 +103,94 @@ export function registerPortfolio(
       request.query,
     );
     if (!loadPortfolio) throw serviceError(503, 'Portfolio provider unavailable');
+    let wallet: PortfolioWallet;
     try {
-      const wallet = portfolioWalletSchema.parse(await loadPortfolio(address));
+      wallet = portfolioWalletSchema.parse(await loadPortfolio(address));
       if (wallet.owner !== address) throw new Error('Mismatched owner');
       if (wallet.updatedAt > now() || wallet.updatedAt < now() - 300000)
         throw new Error('Stale wallet');
-      if (store && (await hasMatchingWalletSession(request, address, store, now))) {
-        const prices = loadPortfolioPrices ? await loadPortfolioPrices().catch(() => []) : [];
-        let value = 0;
-        const missingPrices: string[] = [];
-        for (const coin of wallet.balances) {
-          if (BigInt(coin.raw) === 0n) continue;
-          const price =
-            coin.symbol === 'DBUSDC'
-              ? 1
-              : prices.find(
-                  (price) =>
-                    price.symbol === coin.symbol &&
-                    Number.isFinite(price.price) &&
-                    price.price > 0 &&
-                    price.asOf <= now() &&
-                    price.asOf >= now() - 300000,
-                )?.price;
-          if (price === undefined || BigInt(coin.raw) > BigInt(Number.MAX_SAFE_INTEGER)) {
-            missingPrices.push(coin.symbol);
-            continue;
-          }
-          value += (Number(coin.raw) / 10 ** coin.decimals) * price;
-        }
-        const snapshot = {
-          time: now(),
-          value: missingPrices.length || !Number.isFinite(value) ? null : value,
-          missingPrices,
-          source: 'observed' as const,
-        };
-        await store.update(
-          'portfolio_history',
-          address,
-          { snapshots: [] as PortfolioHistory['snapshots'] },
-          (state) => {
-            state.snapshots = [
-              ...state.snapshots.filter(
-                (point) => Math.floor(point.time / 86400000) !== Math.floor(now() / 86400000),
-              ),
-              snapshot,
-            ]
-              .sort((a, b) => a.time - b.time)
-              .slice(-366);
-          },
-        );
-      }
-      return wallet;
     } catch {
       throw serviceError(503, 'Portfolio provider unavailable');
     }
+    const observedAt = now();
+    const prices = loadPortfolioPrices ? await loadPortfolioPrices().catch(() => []) : [];
+    const freshPrices = new Map(
+      prices
+        .filter(
+          (price) =>
+            Number.isFinite(price.price) &&
+            price.price > 0 &&
+            price.asOf <= observedAt &&
+            price.asOf >= observedAt - 300000,
+        )
+        .map((price) => [price.symbol, price]),
+    );
+    freshPrices.set('DBUSDC', { symbol: 'DBUSDC', price: 1, asOf: observedAt });
+    const valuedAssets = wallet.balances.filter((coin) => BigInt(coin.raw) > 0n);
+    const missingPrices: NonNullable<PortfolioWallet['valuation']>['missingPrices'] = [];
+    let partialValue = 0;
+    let valuedCount = 0;
+    for (const coin of valuedAssets) {
+      const price = freshPrices.get(coin.symbol);
+      if (!price) {
+        missingPrices.push({ symbol: coin.symbol, raw: coin.raw, decimals: coin.decimals });
+        continue;
+      }
+      const raw = BigInt(coin.raw);
+      const scale = 10n ** BigInt(coin.decimals);
+      const amount = Number(raw / scale) + Number(raw % scale) / Number(scale);
+      const value = amount * price.price;
+      if (!Number.isFinite(value) || !Number.isFinite(partialValue + value)) {
+        missingPrices.push({ symbol: coin.symbol, raw: coin.raw, decimals: coin.decimals });
+        continue;
+      }
+      partialValue += value;
+      valuedCount++;
+    }
+    const valuation: NonNullable<PortfolioWallet['valuation']> = {
+      quote: 'DBUSDC',
+      asOf: observedAt,
+      partialValue,
+      valuedAssets: valuedCount,
+      totalAssets: valuedAssets.length,
+      missingPrices,
+    };
+
+    // Wallet reads and current valuation remain useful while history storage is unavailable.
+    if (store) {
+      try {
+        if (await hasMatchingWalletSession(request, address, store, now)) {
+          const snapshot: PortfolioHistory['snapshots'][number] = {
+            time: observedAt,
+            value: missingPrices.length ? null : partialValue,
+            partialValue,
+            valuedAssets: valuedCount,
+            totalAssets: valuedAssets.length,
+            missingPrices: missingPrices.map((coin) => coin.symbol),
+            source: 'observed',
+          };
+          await store.update(
+            'portfolio_history',
+            address,
+            { snapshots: [] as PortfolioHistory['snapshots'] },
+            (state) => {
+              state.snapshots = [
+                ...state.snapshots.filter(
+                  (point) =>
+                    Math.floor(point.time / 86400000) !== Math.floor(observedAt / 86400000),
+                ),
+                snapshot,
+              ]
+                .sort((a, b) => a.time - b.time)
+                .slice(-366);
+            },
+          );
+        }
+      } catch {
+        // History is optional; never fail the live wallet read because persistence is down.
+      }
+    }
+    return { ...wallet, valuation };
   });
   app.get('/v1/portfolio/history', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
