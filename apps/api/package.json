@@ -10,7 +10,8 @@
     "start": "node --enable-source-maps dist/server.js",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:postgres": "vitest run src/db.postgres.integration.test.ts"
   },
   "dependencies": {
     "@mysten/deepbook-v3": "2.6.4",

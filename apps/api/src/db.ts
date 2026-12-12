@@ -61,13 +61,13 @@ export const migrations = [
   },
 ];
 
-export async function migrate(database: Database) {
+export async function migrate(database: Database, pendingMigrations = migrations) {
   await database.transaction(async (db) => {
     await db.query("SELECT pg_advisory_xact_lock(hashtext('whaledex:migrations'))");
     await db.query(
       'CREATE TABLE IF NOT EXISTS service_migrations (id text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())',
     );
-    for (const migration of migrations) {
+    for (const migration of pendingMigrations) {
       const existing = await db.query('SELECT id FROM service_migrations WHERE id = $1', [
         migration.id,
       ]);
