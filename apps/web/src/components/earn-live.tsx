@@ -445,6 +445,15 @@ function ConnectedEarn({ owner, client }: { owner: string; client: SuiGrpcClient
       status: 'awaiting-signature',
     };
     try {
+      const current = kit.stores.$connection.get().account;
+      if (
+        !current ||
+        current.address.toLowerCase() !== owner.toLowerCase() ||
+        !current.chains.includes('sui:testnet') ||
+        kit.stores.$currentNetwork.get() !== 'testnet' ||
+        client.network !== 'testnet'
+      )
+        throw new Error('Ví hoặc mạng đã đổi. Kết nối lại Sui Testnet rồi xem lại giao dịch.');
       try {
         next = { ...next, digest: await review.transaction.getDigest() };
       } catch {
@@ -458,15 +467,6 @@ function ConnectedEarn({ owner, client }: { owner: string; client: SuiGrpcClient
         return;
       }
       save(next);
-      const current = kit.stores.$connection.get().account;
-      if (
-        !current ||
-        current.address.toLowerCase() !== owner.toLowerCase() ||
-        !current.chains.includes('sui:testnet') ||
-        kit.stores.$currentNetwork.get() !== 'testnet' ||
-        client.network !== 'testnet'
-      )
-        throw new Error('Ví hoặc mạng đã đổi. Kết nối lại Sui Testnet rồi xem lại giao dịch.');
       const result = await kit.signAndExecuteTransaction({
         transaction: review.transaction,
         account: current,
@@ -474,7 +474,7 @@ function ConnectedEarn({ owner, client }: { owner: string; client: SuiGrpcClient
       });
       const submitted = result.Transaction ?? result.FailedTransaction;
       if (!submitted) throw new Error('Ví không trả về trạng thái giao dịch.');
-      if (next.digest && next.digest !== submitted.digest) {
+      if (!next.digest || next.digest !== submitted.digest) {
         save({ ...next, status: 'superseded', operation: `${next.operation} · Digest ban đầu` });
       }
       next = {
@@ -885,6 +885,22 @@ function ConnectedEarn({ owner, client }: { owner: string; client: SuiGrpcClient
                         Kiểm tra
                       </button>
                     )}
+                  {['unknown', 'awaiting-signature'].includes(item.status) && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            'Giao dịch cũ vẫn có thể hoàn tất trên Sui. Chỉ tiếp tục nếu bạn chấp nhận nguy cơ gửi trùng. Bản ghi hiện tại sẽ được giữ trong lịch sử.',
+                          )
+                        )
+                          save({ ...item, status: 'superseded' });
+                      }}
+                    >
+                      Tiếp tục
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

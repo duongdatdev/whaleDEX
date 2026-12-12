@@ -64,3 +64,15 @@ it('does not downgrade a confirmed result from another tab', () => {
   saveEarnTransaction(localStorage, record({ status: 'unknown', updatedAt: 20 }));
   expect(readEarnTransactions(localStorage, owner)[0]?.status).toBe('confirmed');
 });
+
+it('retires a no-digest signature placeholder when the wallet later returns its digest', () => {
+  const placeholder = record({ digest: undefined, status: 'awaiting-signature' });
+  saveEarnTransaction(localStorage, placeholder);
+  saveEarnTransaction(localStorage, { ...placeholder, status: 'superseded' });
+  saveEarnTransaction(localStorage, { ...placeholder, digest: secondDigest, status: 'submitted' });
+
+  expect(readEarnTransactions(localStorage, owner).map(({ status }) => status)).toEqual([
+    'superseded',
+    'submitted',
+  ]);
+});
