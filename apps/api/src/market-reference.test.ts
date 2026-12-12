@@ -40,7 +40,8 @@ it('reads DEEP/SUI references in SUI without implying a USD price', async () => 
 });
 
 it('values recent assets through direct DBUSDC markets or a fresh SUI cross and coalesces reads', async () => {
-  const read = vi.fn(async (input: string | URL | Request, _init?: RequestInit) => {
+  const read = vi.fn<typeof fetch>(async (input, init) => {
+    if (init?.signal?.aborted) throw new Error('aborted');
     const market = String(input).split('/trades/')[1]?.split('?')[0];
     const prices: Record<string, number> = {
       SUI_DBUSDC: 2,
