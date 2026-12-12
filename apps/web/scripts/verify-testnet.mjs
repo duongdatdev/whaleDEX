@@ -93,13 +93,12 @@ async function verify(url, signal, owner) {
         include: { commandResults: true },
       });
       if (res.FailedTransaction) {
-        const emptyBook = book.bid_prices.length === 0 && book.ask_prices.length === 0;
         quotes.push({
           side,
           inputSymbol,
           amount: String(amount),
-          status: emptyBook ? 'no_liquidity' : 'simulation_failed',
-          reason: emptyBook ? 'empty_order_book' : 'simulation_failed',
+          status: 'simulation_failed',
+          bookLiquidity: book.bid_prices.length + book.ask_prices.length > 0 ? 'observed' : 'empty',
         });
         continue;
       }
