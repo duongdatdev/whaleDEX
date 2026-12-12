@@ -222,8 +222,19 @@ test('connects the mocked wallet and displays partial current portfolio valuatio
     )
     .toBe(true);
   const walletPanel = page.getByRole('region', { name: 'Ví của bạn' });
-  await walletPanel.getByRole('button', { name: 'Kết nối ví' }).click();
-  await expect(page.getByRole('dialog', { name: 'Chọn ví để tiếp tục' })).toBeVisible();
+  const connect = walletPanel.getByRole('button', { name: 'Kết nối ví' });
+  await connect.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Chọn ví để tiếp tục' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Đóng cửa sổ kết nối ví' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(dialog.getByRole('button', { name: 'Đóng', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(connect).toBeFocused();
+  await connect.click();
+  await expect(dialog).toBeVisible();
   await page.getByRole('button', { name: 'WhaleDEX E2E Wallet' }).click();
   await expect(page.getByText('Đã kết nối · WhaleDEX E2E Wallet')).toBeVisible();
   const valuation = page.getByRole('region', { name: 'Định giá danh mục hiện tại' });
