@@ -12,7 +12,7 @@ Recommended duration: 90–120 minutes. Work in pairs when possible: one learner
 
 ## Current scope
 
-Use [ADR-0003](../adr/0003-sui-deepbook-mvp.md) and the [product PRD](../prd-whaledex.md). The target is Sui Testnet + DeepBookV3. Sui network metadata and validation are implemented; the live client, wallet and trading integration are not. Lab execution uses fixtures, local tests or token-only Testnet activity—never real funds.
+Use [ADR-0003](../architecture/adr/0003-sui-deepbook-mvp.md) and the [product PRD](../prd-whaledex.md). The target is Sui Testnet + DeepBookV3. Sui network metadata and validation are implemented; the live client, wallet and trading integration are not. Lab execution uses fixtures, local tests or token-only Testnet activity—never real funds.
 
 ## Rules
 

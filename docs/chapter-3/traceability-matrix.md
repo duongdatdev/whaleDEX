@@ -1,6 +1,6 @@
 # WhaleDEX Sui Requirements Traceability Matrix
 
-Canonical definitions: [product PRD](../prd-whaledex.md). Learning summary: [MVP PRD](whaledex-mvp-prd.md). Scope: Sui Testnet spot trading through DeepBookV3.
+Canonical definitions: [product PRD](../prd-whaledex.md). Learning summary: [MVP PRD](../archive/chapter-3-mvp-prd.md). Scope: Sui Testnet spot trading through DeepBookV3.
 
 `Implemented` requires source and test evidence. `Planned` describes future acceptance tests, not passing tests. `Partial` means an enabling foundation exists while runtime behavior is missing.
 

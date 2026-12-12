@@ -25,7 +25,7 @@ WhaleDEX chuyển sang swap spot đa mạng EVM. Stack Next.js/Fastify/TypeScrip
 
 Có thể tái sử dụng UI, quote contract và Transaction Center giữa các mạng. Cần kiểm chứng adapter/deployment, decimals, phí gas, RPC và confirmation policy riêng; test Sepolia không chứng minh mainnet hoạt động. Provider có thể thiếu route, bị giới hạn quota hoặc không hỗ trợ một số token.
 
-Các luồng Sui/DeepBook/BalanceManager và CLOB không chuyển sang EVM MVP. DESIGN ở root còn cần đồng bộ trước khi triển khai các màn hình đặc thù giao thức. Các tài liệu trong docs dùng [PRD 2.0](../prd-whaledex.md) và [roadmap](../DOCS.md) mới.
+Các luồng Sui/DeepBook/BalanceManager và CLOB không chuyển sang EVM MVP. DESIGN ở root còn cần đồng bộ trước khi triển khai các màn hình đặc thù giao thức. Các tài liệu trong docs dùng [PRD 2.0](../../prd-whaledex.md) và [roadmap](../../DOCS.md) mới.
 
 ## Quyết định còn mở
 

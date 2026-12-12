@@ -31,18 +31,18 @@ Applications may depend on packages but must not import each other's code. `shar
 
 ## Project documentation
 
-| Document                                      | Purpose                                                                              |
-| --------------------------------------------- | ------------------------------------------------------------------------------------ |
-| [Product requirements](docs/prd-whaledex.md)  | Approved Testnet MVP scope, user stories, requirements, and success metrics          |
-| [Development roadmap](docs/DOCS.md)           | Delivery order from Sui configuration through DeepBook trading and Testnet beta      |
-| [UI/UX design](DESIGN.md)                     | Target information architecture, interaction rules, visual system, and accessibility |
-| [ADR-0003](docs/adr/0003-sui-deepbook-mvp.md) | Current decision: Sui Testnet and DeepBookV3 for the spot DEX MVP                    |
-| [ADR-0001](docs/adr/0001-sui-deepbook.md)     | Historical first Sui decision, superseded by ADR-0002                                |
-| [ADR-0002](docs/adr/0002-evm-multichain.md)   | Historical EVM decision, superseded by ADR-0003                                      |
+| Document                                                   | Purpose                                                                              |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| [Product requirements](docs/prd-whaledex.md)               | Approved Testnet MVP scope, user stories, requirements, and success metrics          |
+| [Development roadmap](docs/DOCS.md)                        | Delivery order from Sui configuration through DeepBook trading and Testnet beta      |
+| [UI/UX design](DESIGN.md)                                  | Target information architecture, interaction rules, visual system, and accessibility |
+| [ADR-0003](docs/architecture/adr/0003-sui-deepbook-mvp.md) | Current decision: Sui Testnet and DeepBookV3 for the spot DEX MVP                    |
+| [ADR-0001](docs/architecture/adr/0001-sui-deepbook.md)     | Historical first Sui decision, superseded by ADR-0002                                |
+| [ADR-0002](docs/architecture/adr/0002-evm-multichain.md)   | Historical EVM decision, superseded by ADR-0003                                      |
 
 The PRD is the product source of truth, code and schemas describe implemented behavior, the roadmap controls delivery order, and ADRs record accepted architecture decisions. Planned behavior is not considered implemented until it exists in code and passes the relevant release checks.
 
-The supporting Chapter 3 requirements package contains the [AI-assisted requirements guide](docs/chapter-3/README.md), [MVP PRD](docs/chapter-3/whaledex-mvp-prd.md), [practical lab](docs/chapter-3/practical-lab.md), and [traceability matrix](docs/chapter-3/traceability-matrix.md). It is a requirements baseline, not proof that the described product features are implemented; assumption-derived items must be validated before blockchain integration begins.
+The supporting Chapter 3 requirements package contains the [AI-assisted requirements guide](docs/chapter-3/README.md), [MVP PRD](docs/archive/chapter-3-mvp-prd.md), [practical lab](docs/chapter-3/practical-lab.md), and [traceability matrix](docs/chapter-3/traceability-matrix.md). It is a requirements baseline, not proof that the described product features are implemented; assumption-derived items must be validated before blockchain integration begins.
 
 ## Getting started
 
