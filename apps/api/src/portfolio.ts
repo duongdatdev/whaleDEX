@@ -112,8 +112,8 @@ export function registerPortfolio(
     } catch {
       throw serviceError(503, 'Portfolio provider unavailable');
     }
-    const observedAt = now();
     const prices = loadPortfolioPrices ? await loadPortfolioPrices().catch(() => []) : [];
+    const observedAt = now();
     const freshPrices = new Map(
       prices
         .filter(
@@ -130,6 +130,7 @@ export function registerPortfolio(
     const missingPrices: NonNullable<PortfolioWallet['valuation']>['missingPrices'] = [];
     let partialValue = 0;
     let valuedCount = 0;
+    let valuationAsOf = observedAt;
     for (const coin of valuedAssets) {
       const price = freshPrices.get(coin.symbol);
       if (!price) {
@@ -146,10 +147,11 @@ export function registerPortfolio(
       }
       partialValue += value;
       valuedCount++;
+      valuationAsOf = Math.min(valuationAsOf, price.asOf);
     }
     const valuation: NonNullable<PortfolioWallet['valuation']> = {
       quote: 'DBUSDC',
-      asOf: observedAt,
+      asOf: valuationAsOf,
       partialValue,
       valuedAssets: valuedCount,
       totalAssets: valuedAssets.length,

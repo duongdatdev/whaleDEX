@@ -286,13 +286,15 @@ function PortfolioForOwner({
                       {point.value === null
                         ? 'Chưa đủ dữ liệu'
                         : `${point.value.toLocaleString('vi-VN')} DBUSDC`}
-                      {point.value === null && point.partialValue !== undefined && (
-                        <small>
-                          {' '}
-                          (một phần: {point.partialValue.toLocaleString('vi-VN')} DBUSDC,{' '}
-                          {point.valuedAssets ?? 0}/{point.totalAssets ?? '?'} tài sản)
-                        </small>
-                      )}
+                      {point.value === null &&
+                        point.partialValue !== undefined &&
+                        (point.valuedAssets ?? 0) > 0 && (
+                          <small>
+                            {' '}
+                            (một phần: {point.partialValue.toLocaleString('vi-VN')} DBUSDC,{' '}
+                            {point.valuedAssets ?? 0}/{point.totalAssets ?? '?'} tài sản)
+                          </small>
+                        )}
                     </td>
                     <td>{point.missingPrices.join(', ') || 'Không'}</td>
                   </tr>

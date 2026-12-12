@@ -136,8 +136,8 @@ it('returns partial live valuation without a session and preserves wallet access
     now: () => 10,
     loadPortfolio: async () => wallet,
     loadPortfolioPrices: async () => [
-      { symbol: 'SUI', price: 2, asOf: 10 },
-      { symbol: 'DBUSDT', price: 0.99, asOf: 10 },
+      { symbol: 'SUI', price: 2, asOf: 8 },
+      { symbol: 'DBUSDT', price: 0.99, asOf: 9 },
     ],
   });
   const response = await app.inject({ url: `/v1/portfolio?address=${owner}` });
@@ -146,6 +146,7 @@ it('returns partial live valuation without a session and preserves wallet access
     balances: wallet.balances,
     valuation: {
       quote: 'DBUSDC',
+      asOf: 8,
       partialValue: 8,
       valuedAssets: 2,
       totalAssets: 3,
