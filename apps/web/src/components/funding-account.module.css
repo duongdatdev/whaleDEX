@@ -43,6 +43,110 @@
   background: var(--color-surface-hover) !important;
   color: var(--color-text) !important;
 }
+.accountActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.staleHint {
+  color: var(--color-warning);
+  font-size: 11px;
+}
+.metaBar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-block: 4px 8px;
+  border-bottom: 1px solid var(--color-border);
+}
+.metaItem {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  min-width: 145px;
+  padding-inline: 12px;
+  border-inline-start: 1px solid var(--color-border);
+}
+.metaItem:first-child {
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
+.metaItem > span {
+  color: var(--color-text-muted);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.metaItem strong,
+.metaValue {
+  color: var(--color-text);
+  font: 500 12px var(--font-family-mono);
+}
+.metaValue {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  white-space: nowrap;
+}
+.fullId summary {
+  color: var(--color-primary);
+  font: 11px var(--font-family-sans);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.balanceGuide {
+  grid-column: 1 / -1;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: #09111e;
+}
+.balanceGuide > summary {
+  padding: 9px 12px;
+  color: var(--color-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.balanceGuide > p {
+  margin: 0 !important;
+  padding: 0 12px 8px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+.balanceGuide dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 4px 12px 12px;
+}
+.balanceGuide dl > div {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+.balanceGuide dt {
+  color: var(--color-text);
+  font-size: 11px;
+  font-weight: 600;
+}
+.balanceGuide dd {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.lockedHint {
+  grid-column: 1 / -1;
+  padding: 8px 10px;
+  border-inline-start: 3px solid var(--color-warning);
+  background: rgb(245 197 106 / 8%);
+  color: var(--color-warning) !important;
+}
 .manager {
   grid-column: 1 / -1;
   display: flex;
@@ -218,6 +322,28 @@
 .activity :global(.limit-ticket > p:first-of-type):has(+ .table-scroll) {
   color: var(--color-warning);
 }
+.orderMeta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 8px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+.orderMeta > span + span {
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--color-border);
+}
+.orderMeta strong {
+  color: var(--color-warning);
+  font-weight: 500;
+}
+.emptyOrders {
+  margin-block: 18px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
 .activity :global(.limit-ticket > .row > button) {
   min-height: 34px;
   padding: 5px 10px;
@@ -276,6 +402,25 @@
   .activity :global(.activity-switch button) {
     padding-inline: 4px;
     font-size: 11px;
+  }
+  .accountActions {
+    width: 100%;
+    align-items: flex-start;
+    justify-content: flex-start;
+  }
+  .balanceGuide dl {
+    grid-template-columns: 1fr;
+  }
+  .metaBar {
+    gap: 6px;
+  }
+  .metaItem {
+    min-width: 0;
+    flex: 1 1 120px;
+    padding-inline: 8px;
+  }
+  .metaItem:first-child {
+    flex-basis: 100%;
   }
   .balanceTable::after {
     display: block;

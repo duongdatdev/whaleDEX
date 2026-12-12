@@ -107,14 +107,29 @@ function mount(marketId: 'SUI_DBUSDC' | 'DEEP_SUI' = 'SUI_DBUSDC') {
   return render(<LimitOrders tracker={tracker} now={Date.now()} version={0} marketId={marketId} />);
 }
 it('shows compact funding controls and a full accessible manager ID disclosure', async () => {
+  mocks.read.mockResolvedValueOnce({
+    manager,
+    owner: mocks.account.address,
+    wallet: [2000000000n, 10000000n, 1000000n],
+    available: { SUI: 1000000000n, DBUSDC: 0n, DEEP: 0n },
+    locked: { SUI: 100n, DBUSDC: 0n, DEEP: 0n },
+    settled: { SUI: 0n, DBUSDC: 0n, DEEP: 0n },
+    exists: false,
+    updatedAt: Date.now(),
+  });
   render(<LimitOrders tracker={tracker} now={Date.now()} version={0} fundingOnly />);
   await screen.findByRole('region', { name: 'Số dư tài khoản' });
   expect(screen.getByText(/0x222222…222222/)).toBeInTheDocument();
+  expect(screen.getByText('Số dư')).toBeInTheDocument();
+  expect(
+    screen.getByText('Có tài sản đang khóa. Hủy lệnh tương ứng trước khi rút.'),
+  ).toBeInTheDocument();
   fireEvent.click(screen.getByText('Hiện đầy đủ Manager ID'));
   expect(screen.getByText(manager)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Rút về ví' }));
   expect(screen.getByRole('button', { name: 'Rút về ví' })).toHaveAttribute('aria-pressed', 'true');
-  expect(screen.getByText('Số dư ví và DeepBook')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Cách đọc số dư'));
+  expect(screen.getByText('Tiền trong Manager, có thể dùng cho lệnh.')).toBeInTheDocument();
 });
 it('reviews deposits before calling the wallet and invalidates review when inputs change', async () => {
   mount();

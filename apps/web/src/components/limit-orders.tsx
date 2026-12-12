@@ -407,21 +407,28 @@ function TradingAccountDesk({
         >
           <div className="row">
             <h2 id="account-title">Tài khoản giao dịch</h2>
-            <button
-              className={fundingOnly ? styles.refresh : undefined}
-              disabled={loading || preparing || tracker.busy}
-              onClick={() => {
-                invalidate();
-                setRefresh((n) => n + 1);
-              }}
-            >
-              Làm mới tài khoản
-            </button>
+            <div className={fundingOnly ? styles.accountActions : undefined}>
+              {fundingOnly && data && now - data.updatedAt > 30000 && (
+                <span className={styles.staleHint}>Dữ liệu cũ · làm mới trước khi thao tác</span>
+              )}
+              <button
+                className={fundingOnly ? styles.refresh : undefined}
+                disabled={loading || preparing || tracker.busy}
+                onClick={() => {
+                  invalidate();
+                  setRefresh((n) => n + 1);
+                }}
+              >
+                {fundingOnly ? 'Làm mới' : 'Làm mới tài khoản'}
+              </button>
+            </div>
           </div>
-          <p>
-            BalanceManager giữ tài sản đặt lệnh trên DeepBook. Bạn kiểm soát nạp và rút bằng ví cá
-            nhân.
-          </p>
+          {!fundingOnly && (
+            <p>
+              BalanceManager giữ tài sản đặt lệnh trên DeepBook. Bạn kiểm soát nạp và rút bằng ví cá
+              nhân.
+            </p>
+          )}
           {loading && !data ? (
             <p role="status">Đang đọc tài khoản on-chain…</p>
           ) : loadError && !data ? (
@@ -438,32 +445,42 @@ function TradingAccountDesk({
           ) : (
             data && (
               <>
-                <div className={fundingOnly ? styles.manager : undefined}>
-                  <p className="mono address">
-                    Manager ID:{' '}
-                    {fundingOnly
-                      ? `${data.manager.slice(0, 8)}…${data.manager.slice(-6)}`
-                      : data.manager}
-                  </p>
-                  {fundingOnly && (
-                    <details className={styles.fullId}>
-                      <summary>Hiện đầy đủ Manager ID</summary>
-                      <code>{data.manager}</code>
-                    </details>
-                  )}
-                </div>
-                <p
-                  className={fundingOnly && now - data.updatedAt > 30000 ? styles.stale : undefined}
-                >
-                  Cập nhật {Math.max(0, Math.floor((now - data.updatedAt) / 1000))} giây trước
-                  {now - data.updatedAt > 30000
-                    ? fundingOnly
-                      ? ' · Dữ liệu cũ — làm mới trước khi thao tác'
-                      : ' · Dữ liệu cũ, hãy làm mới'
-                    : ''}
-                  . Số dư khóa và quyết toán bên dưới thuộc {getMarket(marketId).base.symbol}/
-                  {getMarket(marketId).quote.symbol}.
-                </p>
+                {fundingOnly ? (
+                  <div className={styles.metaBar} role="group" aria-label="Thông tin tài khoản">
+                    <div className={styles.metaItem}>
+                      <span>Manager ID</span>
+                      <div className={styles.metaValue}>
+                        <code>{`${data.manager.slice(0, 8)}…${data.manager.slice(-6)}`}</code>
+                        <details className={styles.fullId}>
+                          <summary>Hiện đầy đủ Manager ID</summary>
+                          <code>{data.manager}</code>
+                        </details>
+                      </div>
+                    </div>
+                    <div className={styles.metaItem}>
+                      <span>Cặp lệnh</span>
+                      <strong>
+                        {getMarket(marketId).base.symbol}/{getMarket(marketId).quote.symbol}
+                      </strong>
+                    </div>
+                    <div className={styles.metaItem}>
+                      <span>Cập nhật</span>
+                      <strong>
+                        {Math.max(0, Math.floor((now - data.updatedAt) / 1000))} giây trước
+                      </strong>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <p className="mono address">Manager ID: {data.manager}</p>
+                    <p>
+                      Cập nhật {Math.max(0, Math.floor((now - data.updatedAt) / 1000))} giây trước
+                      {now - data.updatedAt > 30000 ? ' · Dữ liệu cũ, hãy làm mới' : ''}. Số dư khóa
+                      và quyết toán bên dưới thuộc {getMarket(marketId).base.symbol}/
+                      {getMarket(marketId).quote.symbol}.
+                    </p>
+                  </>
+                )}
                 <div
                   className={`table-scroll ${fundingOnly ? styles.balanceTable : ''}`}
                   role="region"
@@ -471,7 +488,7 @@ function TradingAccountDesk({
                   tabIndex={0}
                 >
                   <table>
-                    <caption>Số dư ví và DeepBook</caption>
+                    <caption>{fundingOnly ? 'Số dư' : 'Số dư ví và DeepBook'}</caption>
                     <thead>
                       <tr>
                         <th>Token</th>
@@ -508,10 +525,36 @@ function TradingAccountDesk({
                     </tbody>
                   </table>
                 </div>
-                <p>
-                  Khả dụng là tiền trong Manager; đã quyết toán là tiền tại pool, được thu về
-                  Manager khi rút. Tài sản đang khóa cần hủy lệnh trước khi rút.
-                </p>
+                {fundingOnly ? (
+                  <details className={styles.balanceGuide}>
+                    <summary>Cách đọc số dư</summary>
+                    <p>BalanceManager giữ tài sản bạn nạp để sử dụng cho lệnh DeepBook.</p>
+                    <dl>
+                      <div>
+                        <dt>Khả dụng</dt>
+                        <dd>Tiền trong Manager, có thể dùng cho lệnh.</dd>
+                      </div>
+                      <div>
+                        <dt>Đang khóa</dt>
+                        <dd>Tiền dành cho lệnh đang mở.</dd>
+                      </div>
+                      <div>
+                        <dt>Đã quyết toán</dt>
+                        <dd>Tiền tại pool; được thu về Manager khi rút.</dd>
+                      </div>
+                    </dl>
+                  </details>
+                ) : (
+                  <p>
+                    Khả dụng là tiền trong Manager; đã quyết toán là tiền tại pool, được thu về
+                    Manager khi rút. Tài sản đang khóa cần hủy lệnh trước khi rút.
+                  </p>
+                )}
+                {fundingOnly && Object.values(data.locked).some((amount) => amount > 0n) && (
+                  <p className={styles.lockedHint}>
+                    Có tài sản đang khóa. Hủy lệnh tương ứng trước khi rút.
+                  </p>
+                )}
                 <form
                   className={`trade-form account-form ${fundingOnly ? styles.fundingForm : ''}`}
                   onSubmit={(e) => {
