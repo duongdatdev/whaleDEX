@@ -1,12 +1,14 @@
 # WhaleDEX Sui Spot MVP — Learning PRD
 
+> **Bản lưu ngày 29/09/2026.** Các trạng thái dưới đây phản ánh bài tập tại thời điểm biên soạn. Xem [mục lục hiện hành](../README.md) để tra cứu phạm vi và bằng chứng mới.
+
 | Field                 | Value                                                                                  |
 | --------------------- | -------------------------------------------------------------------------------------- |
 | Status                | Learning companion aligned with the current product scope; not an independent approval |
 | Version               | 3.0                                                                                    |
 | Updated               | 2026-09-29                                                                             |
 | Canonical product PRD | [WhaleDEX PRD](../prd-whaledex.md)                                                     |
-| Architecture          | [ADR-0003](../adr/0003-sui-deepbook-mvp.md)                                            |
+| Architecture          | [ADR-0003](../architecture/adr/0003-sui-deepbook-mvp.md)                               |
 | Delivery order        | [Roadmap](../DOCS.md)                                                                  |
 
 ## 1. Executive summary
@@ -86,4 +88,4 @@ Non-functional IDs: NFR-SEC-01, NFR-SEC-02, NFR-DATA-01, NFR-REL-01, NFR-A11Y-01
 
 ## 7. Definition of done
 
-Done requires accepted happy/failure-path tests, correct loading/empty/stale/error states, browser verification for UI, relevant format/lint/typecheck/test/build checks, updated docs/config and an atomic commit. Planned descriptions must be replaced with source and test evidence in the [traceability matrix](traceability-matrix.md) as implementation lands.
+Done requires accepted happy/failure-path tests, correct loading/empty/stale/error states, browser verification for UI, relevant format/lint/typecheck/test/build checks, updated docs/config and an atomic commit. Planned descriptions must be replaced with source and test evidence in the [traceability matrix](../chapter-3/traceability-matrix.md) as implementation lands.

@@ -5,9 +5,9 @@ This chapter uses WhaleDEX as a continuous case study for evidence-led product r
 ## Canonical context
 
 - Product source of truth: [WhaleDEX PRD 3.0](../prd-whaledex.md)
-- Architecture decision: [ADR-0003](../adr/0003-sui-deepbook-mvp.md)
+- Architecture decision: [ADR-0003](../architecture/adr/0003-sui-deepbook-mvp.md)
 - Delivery order: [Sui/DeepBook roadmap](../DOCS.md)
-- Learning summary: [Sui Spot MVP PRD](whaledex-mvp-prd.md)
+- Learning summary: [Sui Spot MVP PRD](../archive/chapter-3-mvp-prd.md)
 - Hands-on exercise: [Practical Lab 3](practical-lab.md)
 - Evidence tracking: [Traceability matrix](traceability-matrix.md)
 
