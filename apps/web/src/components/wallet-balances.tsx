@@ -7,9 +7,12 @@ import {
 } from '@whaledex/shared';
 import { testnetCoins } from '@mysten/deepbook-v3';
 import { readAccountApi } from '../lib/account-read-client';
+import Link from 'next/link';
+import Image from 'next/image';
 
 import { useEffect, useState } from 'react';
 import { formatUnits } from '../lib/amounts';
+import styles from '../app/assets/portfolio.module.css';
 const ALLOWED_COINS = accountAssetSymbols.map((symbol) => ({
   symbol,
   type: testnetCoins[symbol]!.type,
@@ -24,9 +27,11 @@ export function WalletBalances({
   owner,
   client,
   refreshVersion,
+  assetsView = false,
+  query = '',
 }: {
-  owner: string;
-  client: {
+  owner?: string;
+  client?: {
     core: {
       getBalance(args: {
         owner: string;
@@ -35,6 +40,8 @@ export function WalletBalances({
     };
   };
   refreshVersion: number;
+  assetsView?: boolean;
+  query?: string;
 }) {
   const [snapshot, setSnapshot] = useState<BalanceSnapshot>({});
   const [failedCoins, setFailedCoins] = useState<ReadonlySet<CoinSymbol>>(() => new Set());
@@ -46,6 +53,7 @@ export function WalletBalances({
   const hasBalances = Object.keys(snapshot).length > 0;
 
   useEffect(() => {
+    if (!owner || !client) return;
     let active = true;
     readAccountApi(owner + '/balances', accountWalletSchema)
       .then((data) => {
@@ -107,6 +115,132 @@ export function WalletBalances({
   const failedSymbols = ALLOWED_COINS.filter((coin) => failedCoins.has(coin.symbol)).map(
     (coin) => coin.symbol,
   );
+
+  if (assetsView) {
+    const metadata = {
+      SUI: ['Sui', 'SUI_DBUSDC', 'sui'],
+      DBUSDC: ['DeepBook USDC', 'SUI_DBUSDC', 'usdc'],
+      DEEP: ['DeepBook', 'DEEP_DBUSDC', 'deep'],
+      DBUSDT: ['DeepBook USDT', 'DBUSDT_DBUSDC', 'usdt'],
+      WAL: ['Walrus', 'WAL_DBUSDC', 'wal'],
+      DBTC: ['DeepBook BTC', 'DBTC_DBUSDC', 'btc'],
+    } as const;
+    const visible = ALLOWED_COINS.filter((coin) =>
+      `${coin.symbol} ${metadata[coin.symbol][0]}`
+        .toLocaleLowerCase('vi')
+        .includes(query.trim().toLocaleLowerCase('vi')),
+    );
+
+    return (
+      <div className={styles.balanceTableWrap}>
+        <div className={styles.assetTools}>
+          {owner && (
+            <button
+              className={styles.refreshBalances}
+              onClick={() => setManualRefresh((value) => value + 1)}
+              disabled={loading}
+            >
+              {loading ? 'Đang cập nhật…' : 'Làm mới'}
+            </button>
+          )}
+        </div>
+        {failedSymbols.length > 0 && (
+          <p className={styles.inlineError} role="alert">
+            Không đọc được số dư {failedSymbols.join(', ')}. Hãy thử làm mới.
+          </p>
+        )}
+        <div className={styles.tableScroll}>
+          <table className={styles.assetTable}>
+            <thead>
+              <tr>
+                <th scope="col">Tài sản</th>
+                <th scope="col">Số dư</th>
+                <th scope="col">
+                  <span className={styles.srOnly}>Thao tác</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((coin) => {
+                const balance = snapshot[coin.symbol];
+                const [name, market, color] = metadata[coin.symbol];
+                const stale =
+                  !!balance &&
+                  (failedCoins.has(coin.symbol) || now - balance.updatedAt >= STALE_AFTER_MS);
+                return (
+                  <tr key={coin.symbol}>
+                    <th scope="row">
+                      <span className={`${styles.coinMark} ${styles[color]}`} aria-hidden="true">
+                        {coin.symbol === 'SUI' ? (
+                          <svg viewBox="0 0 24 24">
+                            <path
+                              d="M12 2C9.8 6.4 5.3 10.2 5.3 14.6A6.7 6.7 0 0 0 18.7 15C18.7 10.4 14.1 6.1 12 2Z"
+                              fill="currentColor"
+                            />
+                            <path
+                              d="M8.8 15.1c.1 1.7 1.3 2.7 2.9 3"
+                              fill="none"
+                              stroke="#07121c"
+                              strokeWidth="1.3"
+                              strokeLinecap="round"
+                            />
+                          </svg>
+                        ) : coin.symbol === 'DBUSDC' ? (
+                          '$'
+                        ) : coin.symbol === 'DBUSDT' ? (
+                          '₮'
+                        ) : coin.symbol === 'DEEP' ? (
+                          <span className={styles.deepMark}>
+                            ▰<br />▰<br />▰
+                          </span>
+                        ) : coin.symbol === 'WAL' ? (
+                          <span className={styles.walMark}>W</span>
+                        ) : (
+                          <Image src="/coins/btc.svg" width={22} height={22} alt="" />
+                        )}
+                      </span>
+                      <span className={styles.assetIdentity}>
+                        <strong>{coin.symbol}</strong>
+                        <small>{name}</small>
+                      </span>
+                    </th>
+                    <td className={styles.amount} aria-live="polite">
+                      {!owner
+                        ? `— ${coin.symbol}`
+                        : balance
+                          ? `${balance.amount} ${coin.symbol}`
+                          : loading
+                            ? 'Đang tải…'
+                            : `— ${coin.symbol}`}
+                      {balance && stale && <small className={styles.staleLabel}>Số dư cũ</small>}
+                      {owner && (
+                        <details className={styles.coinType}>
+                          <summary>Coin type</summary>
+                          <code>{coin.type}</code>
+                        </details>
+                      )}
+                    </td>
+                    <td className={styles.actions}>
+                      <Link href={`/trade?market=${market}`}>
+                        Giao dịch <span aria-hidden="true">↗</span>
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
+              {!visible.length && (
+                <tr>
+                  <td colSpan={3} className={styles.noResults}>
+                    Không tìm thấy token phù hợp.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <section className="wallet-balances" aria-labelledby="wallet-balances-heading">

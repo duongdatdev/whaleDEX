@@ -6,6 +6,7 @@ import { env } from '../env';
 import { WalletPanel } from './wallet-panel';
 import { ConnectedPortfolio } from './connected-portfolio';
 import { TradeDesk } from './trade-desk';
+import { AssetsPortfolio } from './assets-portfolio';
 import { useState } from 'react';
 import type { WalletAppView } from './wallet-loader';
 import type { MarketId } from '../lib/deepbook';
@@ -29,9 +30,20 @@ export default function WalletApp({
   }
   return (
     <DAppKitProvider dAppKit={dAppKit}>
-      {view !== 'terminal' && view !== 'trade' && (
+      {view === 'assets' ? (
+        <>
+          <AssetsPortfolio balanceVersion={balanceVersion} />
+          <div className="trading-workspace">
+            <TradeDesk
+              view="funding"
+              balanceVersion={balanceVersion}
+              onConfirmed={() => setBalanceVersion((value) => value + 1)}
+            />
+          </div>
+        </>
+      ) : view !== 'terminal' && view !== 'trade' ? (
         <WalletPanel balanceRefreshVersion={balanceVersion} />
-      )}
+      ) : null}
       {view === 'funding' && <ConnectedPortfolio />}
       {view !== 'assets' && (
         <TradeDesk
