@@ -1,5 +1,12 @@
 import type { StorageState } from '@whaledex/shared/storage-status';
-import { createDatabase, createDocumentStore, migrate, type DocumentStore } from './db.js';
+import {
+  createDatabase,
+  createDocumentStore,
+  migrate,
+  pruneExpiredDocuments,
+  type DocumentStore,
+  type ExpiredDocumentCleanupOptions,
+} from './db.js';
 
 type StorageError = Error & { statusCode: number; code: string };
 
@@ -111,6 +118,18 @@ export function createStorageRuntime(
       if (started) return active ?? Promise.resolve();
       started = true;
       return check();
+    },
+    async cleanupExpiredDocuments(options: ExpiredDocumentCleanupOptions) {
+      if (status !== 'ready' || !storage) throw storageUnavailable(status);
+      try {
+        return await pruneExpiredDocuments(storage.database, options);
+      } catch (error) {
+        if (isPostgresError(error)) {
+          setStatus('unavailable');
+          throw storageUnavailable(status);
+        }
+        throw error;
+      }
     },
     async close() {
       stopped = true;

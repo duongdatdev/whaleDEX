@@ -27,6 +27,7 @@ const app = buildApp(
   {
     store: storage.documentStore,
     storageStatus: () => storage.status,
+    cleanupExpiredDocuments: (options) => storage.cleanupExpiredDocuments(options),
     origin: env.APP_ORIGIN,
     adminWallets: new Set(env.ADMIN_WALLET_ADDRESSES),
     loadAlertTrades: readAlertTrades,
