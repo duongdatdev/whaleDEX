@@ -1,9 +1,20 @@
 # Earn
 
-**Đường đi.** Menu Earn → `/earn`. Component live kết nối DeepBook Margin Testnet để cung cấp thanh khoản, đọc/quản lý ký quỹ và vay DBUSDC. Đây là tích hợp on-chain riêng, không phải chức năng MVP spot DEX và không phải staking.
+## Đường dẫn
 
-Các thao tác làm thay đổi tài sản phải được xem review và ký bằng ví; kiểm tra vị thế, amount, network, phí và trạng thái trước khi tiếp tục. Loading/error/empty không phải số dư hay lợi suất bằng không. Không suy diễn APY, thu nhập hoặc khoản vay khi dữ liệu tương ứng không có.
+1. Chọn **Earn** để mở `/earn`.
+2. Kết nối ví Sui Testnet để đọc vị thế DeepBook Margin.
+3. Nếu thao tác cung cấp/rút thanh khoản, ký quỹ, vay hoặc trả DBUSDC khả dụng, kiểm tra coin, số lượng, phí và mạng trong bản xem lại.
+4. Chỉ coi thao tác hoàn tất sau khi mạng lưới xác nhận. Dùng mã giao dịch để kiểm tra nếu trạng thái chưa rõ.
 
-`EarnDemo` và các account demo là dữ liệu/phiên giả lập tách biệt, không gửi lên chain; banner DEMO nêu rõ điều này. Việc component live gọi Testnet không chứng minh giao dịch thật đã được ký hay vị thế đã xác nhận; chưa có bằng chứng acceptance transaction trong docs. Sản phẩm ngoài phạm vi MVP.
+Đây là tích hợp DeepBook Margin Testnet riêng, ngoài MVP spot DEX và không phải staking.
 
-**Bằng chứng.** [Route](../../apps/web/src/app/[section]/page.tsx), [live Earn](../../apps/web/src/components/earn-live.tsx), [loader](../../apps/web/src/components/testnet-product-loaders.tsx), [demo](../../apps/web/src/components/earn-demo.tsx), [demo tests](../../apps/web/src/components/earn-demo.test.tsx).
+| Trang                  | Cách hiểu                                                                                                                                             |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/earn`                | Trang đọc dữ liệu DeepBook Margin Testnet và có thao tác ký bằng ví. Việc có giao diện không chứng minh giao dịch đã được ký.                         |
+| `EarnDemo`             | Component mô phỏng tách biệt. Route `/earn` gắn `EarnLive`, không phải demo. Không dùng kết quả mô phỏng/test để kết luận có khoản vay hay lợi nhuận. |
+| Lỗi hoặc dữ liệu trống | Không suy ra số dư, APY hay khoản vay bằng không. Đọc lại khi nguồn hoạt động.                                                                        |
+
+Chưa có giao dịch Earn được ghi nhận để nghiệm thu bằng ví thật. Sản phẩm nằm ngoài MVP WhaleDEX.
+
+**Bằng chứng:** [Route](../../apps/web/src/app/[section]/page.tsx), [Earn Testnet](../../apps/web/src/components/earn-live.tsx), [loader](../../apps/web/src/components/testnet-product-loaders.tsx), [logic và test](../../apps/web/src/lib/earn-live.test.ts), [component mô phỏng](../../apps/web/src/components/earn-demo.tsx), [demo tests](../../apps/web/src/components/earn-demo.test.tsx).

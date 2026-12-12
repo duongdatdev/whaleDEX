@@ -1,9 +1,20 @@
-# Cộng đồng và hoạt động
+# Cộng đồng và tiện ích
 
-Menu chính có Dự đoán, Tài sản, Earn, Staking, Giới thiệu và Xếp hạng; menu Thêm có Explorer, Tài khoản phụ, Điểm và Thông báo. `/referrals` tạo/ghi nhận mã gắn với ví đã xác minh; `/leaderboard` đọc hoạt động khớp SUI/DBUSDC; `/points` hiển thị điểm theo kỳ; `/announcements` đọc thông báo. Đây là các tiện ích độc lập với luồng đặt lệnh MVP.
+## Mở trang
 
-Referral có thể yêu cầu giao dịch ký; chỉ coi thành công khi có xác nhận chain/digest. Leaderboard và points phụ thuộc API/read model, có thể thiếu hoặc stale khi database degraded. Không hiểu điểm, thứ hạng hay volume là tài sản on-chain hoặc khoản thưởng chắc chắn. Announcement là nội dung, không phải xác nhận tích hợp mới.
+1. Chọn **Giới thiệu** hoặc **Xếp hạng** trên thanh điều hướng chính.
+2. Trong menu **Thêm**, mở **Explorer**, **Tài khoản phụ**, **Điểm** hoặc **Thông báo**.
+3. Trang **Giới thiệu** có hai tính năng riêng: mã mời WhaleDEX thuộc hồ sơ ứng dụng gắn với địa chỉ ví đã xác minh, referral phí DeepBook là thao tác on-chain cần ví ký.
+4. `/leaderboard` hiển thị hoạt động khớp SUI/DBUSDC. `/points` hiển thị sổ điểm danh gắn với ví đã xác minh. `/announcements` hiển thị thông báo.
 
-Demo nội bộ (nếu mở riêng trong luồng demo) không đại diện trạng thái tài khoản Testnet. Các trang phản ánh đúng tình trạng endpoint/component hiện tại; không có bằng chứng tổng quát rằng mọi thao tác community đã được ký thật.
+| Tính năng             | Nguồn và giới hạn                                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------------------- |
+| Mã mời WhaleDEX       | Bản ghi dịch vụ gắn với địa chỉ ví. Không phải giao dịch on-chain.                                |
+| Referral phí DeepBook | Luồng riêng trên Sui Testnet, cần chữ ký ví. Test không chứng minh giao dịch thật.                |
+| Điểm                  | Bản ghi ứng dụng gắn với ví đã xác minh, không phải token. Điểm danh tối đa một lần mỗi ngày UTC. |
+| Xếp hạng              | Đọc hoạt động khớp từ dữ liệu dịch vụ, có thể thiếu khi dịch vụ/cơ sở dữ liệu lỗi.                |
+| Thông báo             | Nội dung sản phẩm, không phải xác nhận giao dịch hay tích hợp mới.                                |
 
-**Bằng chứng.** [Route map](../../apps/web/src/app/[section]/page.tsx), [product routes](../../apps/web/src/lib/product-previews.ts), [referral](../../apps/web/src/components/wallet-referrals.tsx), [leaderboard](../../apps/web/src/components/activity-leaderboard.tsx), [points](../../apps/web/src/components/wallet-points.tsx).
+Các tiện ích này nằm ngoài luồng đặt lệnh MVP. Điểm, thứ hạng và khối lượng không đồng nghĩa tài sản trên mạng lưới hay phần thưởng chắc chắn.
+
+**Bằng chứng:** [Route map](../../apps/web/src/app/[section]/page.tsx), [danh sách trang](../../apps/web/src/lib/product-previews.ts), [mã mời](../../apps/web/src/components/wallet-referrals.tsx), [referral phí DeepBook](../../apps/web/src/components/spot-referral.tsx), [API referral tests](../../apps/api/src/wallet-referrals.test.ts), [xếp hạng tests](../../apps/api/src/activity-leaderboard.test.ts), [điểm tests](../../apps/api/src/points.test.ts).

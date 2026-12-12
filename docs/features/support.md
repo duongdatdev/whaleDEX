@@ -1,9 +1,21 @@
-# Hướng dẫn và hỗ trợ
+# Hướng dẫn bắt đầu
 
-**Đường đi.** Menu Thêm → Hướng dẫn (`/help`). Trang giải thích bắt đầu: kết nối ví Sui Testnet, nhận token thử nghiệm, nạp vào BalanceManager cho Market/Limit, xem lệnh/digest; Swap dùng trực tiếp số dư ví. Liên kết tới Sui Faucet, form yêu cầu DBUSDC/DEEP của DeepBook và hướng dẫn funding. Không nhập seed phrase/private key vào form bên ngoài.
+## Kết nối và giao dịch
 
-Các đường dẫn trợ giúp: `/trade`, `/swap`, `/assets#account-heading`, `/trade#open-orders`; `/orders` cũ chuyển về Trade. Nếu ví sai network, thiếu gas/token, market stale hoặc database/history lỗi, hướng dẫn kiểm tra nguồn/digest và thử lại sau khi xác minh trạng thái. Với giao dịch unknown, không submit lại trước khi tra digest.
+1. Mở **Hướng dẫn** trong menu **Thêm** (`/help`) và kết nối ví Sui Testnet.
+2. Nhận SUI từ Sui Faucet để trả phí mạng. Muốn đặt Market/Limit, cần DBUSDC và DEEP rồi nạp token vào BalanceManager.
+3. Mở **Swap** để đổi trực tiếp từ ví hoặc **Trade** để đặt Market/Limit.
+4. Sau khi ký, xem mã giao dịch và trạng thái trên Trade. Nếu chưa rõ kết quả, kiểm tra mã trước khi thử lại.
 
-Token Testnet không có giá trị thật; form token có thể không cấp ngay. Đây là hướng dẫn sản phẩm, không phải kênh hỗ trợ vận hành hay bảo đảm cấp token.
+Trang Help có liên kết Sui Faucet, form yêu cầu DBUSDC/DEEP và tài liệu funding DeepBook. Không nhập seed phrase/private key vào các biểu mẫu. Việc cấp token có thể mất thời gian.
 
-**Bằng chứng.** [Help page](../../apps/web/src/app/help/page.tsx), [navigation/routes](../../apps/web/src/components/site-layout.tsx), [Testnet verification & funding](../testing/testnet-verification.md), [product scope](../prd-whaledex.md).
+| Cần giúp với              | Mở                                                 |
+| ------------------------- | -------------------------------------------------- |
+| Swap trực tiếp từ ví      | `/swap`                                            |
+| Đặt lệnh hoặc xem lệnh mở | `/trade#account-heading` hoặc `/trade#open-orders` |
+| Nạp/rút BalanceManager    | `/assets#account-heading`                          |
+| Kiểm tra giao dịch cũ     | `/trade` và mở digest trong Explorer               |
+
+Token Testnet không có giá trị thật. `/orders` là đường dẫn cũ chuyển về Trade. Nếu giao dịch chưa rõ trạng thái, đừng gửi lặp trước khi tra digest.
+
+**Bằng chứng:** [Help page](../../apps/web/src/app/help/page.tsx), [navigation](../../apps/web/src/components/site-layout.tsx), [wallet guidance tests](../../apps/web/src/components/wallet-panel.test.tsx), [funding và kiểm chứng Testnet](../testing/testnet-verification.md), [phạm vi MVP](../prd-whaledex.md).
