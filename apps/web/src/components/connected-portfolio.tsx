@@ -3,7 +3,7 @@
 import { useCurrentAccount, useDAppKit } from '@mysten/dapp-kit-react';
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
-import { accountManagersSchema, portfolioPnlSchema } from '@whaledex/shared';
+import { accountManagersSchema, portfolioPnlSchema, type PortfolioWallet } from '@whaledex/shared';
 import { applicationRequest } from '../lib/application-client';
 import { LivePortfolio, formatRawAmount } from './live-portfolio';
 import styles from '../app/assets/portfolio.module.css';
@@ -15,10 +15,14 @@ const challengeSchema = z.object({
   message: z.string().min(1),
 });
 
-export function ConnectedPortfolio() {
+export function ConnectedPortfolio({
+  onValuation,
+}: {
+  onValuation?: (wallet: PortfolioWallet | undefined) => void;
+}) {
   const account = useCurrentAccount();
   return account ? (
-    <PortfolioSession key={account.address} account={account} />
+    <PortfolioSession key={account.address} account={account} onValuation={onValuation} />
   ) : (
     <section className={`panel ${styles.walletOverview}`} aria-labelledby="wallet-portfolio-title">
       <h2 id="wallet-portfolio-title">Lịch sử và PnL</h2>
@@ -29,8 +33,10 @@ export function ConnectedPortfolio() {
 
 function PortfolioSession({
   account,
+  onValuation,
 }: {
   account: NonNullable<ReturnType<typeof useCurrentAccount>>;
+  onValuation?: (wallet: PortfolioWallet | undefined) => void;
 }) {
   const kit = useDAppKit();
   const active = useRef<AbortController | null>(null);
@@ -132,6 +138,7 @@ function PortfolioSession({
         historyEnabled={expiresAt !== undefined}
         showBalances={false}
         showValuation
+        onWalletChange={onValuation}
       />
       {error && <p role="alert">{error}</p>}
     </section>

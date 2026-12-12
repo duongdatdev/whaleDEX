@@ -17,14 +17,8 @@ export default function AssetsPage() {
             <a href="#account-heading">Nạp / Rút</a>
           </nav>
         </header>
-        <section id="balances" aria-labelledby="balances-title">
-          <div className={styles.sectionTitle}>
-            <h2 id="balances-title">Số dư và hoạt động</h2>
-            <Link href="/help#get-testnet-tokens">Nhận token Testnet</Link>
-          </div>
-          <div className="trading-workspace">
-            <WalletLoader view="funding" />
-          </div>
+        <section id="balances" aria-label="Danh mục tài sản">
+          <WalletLoader view="assets" />
         </section>
       </main>
     </SiteLayout>

@@ -20,11 +20,13 @@ export function LivePortfolio({
   historyEnabled = false,
   showBalances = true,
   showValuation = showBalances,
+  onWalletChange,
 }: {
   owner?: string;
   historyEnabled?: boolean;
   showBalances?: boolean;
   showValuation?: boolean;
+  onWalletChange?: (wallet: PortfolioWallet | undefined) => void;
 }) {
   if (!showBalances && !historyEnabled && !showValuation) return null;
   return owner ? (
@@ -34,6 +36,7 @@ export function LivePortfolio({
       historyEnabled={historyEnabled}
       showBalances={showBalances}
       showValuation={showValuation}
+      onWalletChange={onWalletChange}
     />
   ) : (
     <p>Kết nối ví để đọc danh mục Testnet.</p>
@@ -44,11 +47,13 @@ function PortfolioForOwner({
   historyEnabled,
   showBalances,
   showValuation,
+  onWalletChange,
 }: {
   owner: string;
   historyEnabled: boolean;
   showBalances: boolean;
   showValuation: boolean;
+  onWalletChange?: (wallet: PortfolioWallet | undefined) => void;
 }) {
   const [wallet, setWallet] = useState<PortfolioWallet>();
   const [history, setHistory] = useState<PortfolioHistory>();
@@ -58,6 +63,7 @@ function PortfolioForOwner({
   const [days, setDays] = useState(30);
   useEffect(() => {
     const controller = new AbortController();
+    onWalletChange?.(undefined);
     async function load() {
       try {
         const response = await fetch(
@@ -68,6 +74,7 @@ function PortfolioForOwner({
         const next = portfolioWalletSchema.parse(await response.json());
         if (!controller.signal.aborted) {
           setWallet(next);
+          onWalletChange?.(next);
           setError('');
         }
         if (historyEnabled) {
@@ -90,7 +97,7 @@ function PortfolioForOwner({
     }
     void load();
     return () => controller.abort();
-  }, [days, historyEnabled, owner, revision]);
+  }, [days, historyEnabled, onWalletChange, owner, revision]);
   const plotted =
     history?.snapshots.flatMap((point) => {
       const value = point.value ?? point.partialValue;
@@ -149,7 +156,7 @@ function PortfolioForOwner({
         </p>
       )}
       {error && <p role="alert">{error}</p>}
-      {showBalances && wallet && (
+      {showBalances && wallet && !error && (
         <>
           <p>Cập nhật: {new Date(wallet.updatedAt).toLocaleString('vi-VN')}</p>
           <table>
@@ -172,7 +179,7 @@ function PortfolioForOwner({
           {!wallet.balances.length && <p>Ví chưa có token được hỗ trợ.</p>}
         </>
       )}
-      {showValuation && wallet?.valuation && (
+      {showValuation && wallet?.valuation && !error && (
         <div aria-label="Định giá danh mục hiện tại">
           <h3>Giá trị hiện tại · DBUSDC</h3>
           <p>
