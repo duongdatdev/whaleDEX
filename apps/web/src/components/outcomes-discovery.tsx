@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import type { PredictBoard } from '../lib/predict-live';
 import styles from './outcomes-discovery.module.css';
 
 type Board = PredictBoard & { underlying?: 'BTC' | 'ETH' };
-type Point = { value: number; observedAt: number };
+type Point = { up: number; down: number; observedAt: number };
 type View = 'overview' | 'crypto';
 type Sort = 'expiry' | 'strike';
 
@@ -31,6 +31,8 @@ type OutcomesDiscoveryProps = {
   selectedId: string | undefined;
   onTrade: (id: string, side: 'up' | 'down') => void;
   onRefresh: () => void;
+  unavailable?: boolean;
+  onFeature?: (id: string) => void;
   refreshing: boolean;
 };
 
@@ -78,62 +80,63 @@ function expiryLabel(value: bigint) {
   });
 }
 
-function OddsCanvas({ points }: { points: Point[] }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const fallback = useRef<HTMLParagraphElement>(null);
+function SessionChart({ points }: { points: Point[] }) {
   const first = points[0];
   const last = points.at(-1);
-  useEffect(() => {
-    const canvas = ref.current;
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !first || !last || first === last) return;
-    if (!ctx) {
-      if (fallback.current) fallback.current.hidden = false;
-      canvas.hidden = true;
-      return;
-    }
-    const box = canvas.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.max(1, Math.round(box.width * dpr));
-    canvas.height = Math.max(1, Math.round(box.height * dpr));
-    ctx.scale(dpr, dpr);
-    ctx.strokeStyle = getComputedStyle(canvas).getPropertyValue('--color-primary').trim();
-    ctx.lineWidth = 2;
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    const elapsed = Math.max(1, last.observedAt - first.observedAt);
-    points.forEach((point, i) => {
-      const x = ((point.observedAt - first.observedAt) / elapsed) * box.width;
-      const y = box.height - (Math.max(0, Math.min(1, point.value)) * (box.height - 8) + 4);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    });
-    ctx.stroke();
-  }, [first, last, points]);
+  const elapsed = first && last ? last.observedAt - first.observedAt : 0;
   return (
     <div className={styles.chart}>
-      <p hidden={points.length > 1} ref={fallback}>
-        Đang chờ thêm dữ liệu xác suất trong phiên để vẽ biểu đồ.
-      </p>
-      {points.length > 1 && (
-        <>
-          <canvas
-            ref={ref}
+      <div className={styles.legend}>
+        <span>Giá trong phiên</span>
+        <b className={styles.up}>Có</b>
+        <b className={styles.down}>Không</b>
+      </div>
+      <div className={styles.plot}>
+        {[100, 75, 50, 25, 0].map((value) => (
+          <span key={value} style={{ top: 100 - value + '%' }}>
+            {value}¢
+          </span>
+        ))}
+        {first && last && elapsed > 0 ? (
+          <svg
+            viewBox="0 0 400 160"
+            preserveAspectRatio="none"
             role="img"
-            aria-label={'Giá Có qua ' + points.length + ' mốc trong phiên'}
-          />
-          {first && last && (
-            <div className={styles.chartTimes}>
-              <span>{observationTime.format(first.observedAt)}</span>
-              <span>{observationTime.format(last.observedAt)} · UTC+7</span>
-            </div>
-          )}
-        </>
-      )}
+            aria-label={'Giá Có và Không qua ' + points.length + ' mốc trong phiên'}
+          >
+            {(['up', 'down'] as const).map((side) => (
+              <polyline
+                key={side}
+                className={styles[side]}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                vectorEffect="non-scaling-stroke"
+                points={points
+                  .map((p) =>
+                    [((p.observedAt - first.observedAt) / elapsed) * 400, (1 - p[side]) * 160].join(
+                      ',',
+                    ),
+                  )
+                  .join(' ')}
+              />
+            ))}
+          </svg>
+        ) : (
+          <p>Đang chờ thêm dữ liệu trong phiên</p>
+        )}
+        {last &&
+          (['up', 'down'] as const).map((side) => (
+            <i key={side} className={styles[side]} style={{ top: (1 - last[side]) * 100 + '%' }} />
+          ))}
+      </div>
+      <div className={styles.chartTimes}>
+        <span>{first && first !== last && observationTime.format(first.observedAt)}</span>
+        <span>{last && observationTime.format(last.observedAt)} · UTC+7</span>
+      </div>
     </div>
   );
 }
-
 function OutcomeRow({
   board,
   side,
@@ -183,7 +186,7 @@ function OutcomeCard({
     <article className={styles.card}>
       <div className={styles.cardMeta}>
         <span className={styles.coinChip} aria-hidden="true">
-          {symbol.slice(0, 1)}
+          {symbol === 'BTC' ? '₿' : 'Ξ'}
         </span>
         <span>
           {symbol} · Kết thúc {expiryLabel(board.expiryMs)}
@@ -212,6 +215,8 @@ export function OutcomesDiscovery({
   selectedId,
   onTrade,
   onRefresh,
+  unavailable = false,
+  onFeature,
   refreshing,
 }: OutcomesDiscoveryProps) {
   const [now, setNow] = useState(() => Date.now());
@@ -246,8 +251,8 @@ export function OutcomesDiscovery({
   }, [assetFilter, query, sorted]);
   const featured = visible.find((board) => board.id === selectedId) ?? visible[0] ?? sorted[0];
   const remaining = visible.filter((board) => board.id !== featured?.id);
-  const rest = remaining.slice(0, 4);
   const upcoming = [...remaining].sort((a, b) => Number(a.expiryMs - b.expiryMs)).slice(0, 5);
+  const rest = remaining.filter((board) => !upcoming.includes(board));
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -264,12 +269,15 @@ export function OutcomesDiscovery({
           const key = quoteKey(board);
           const points = next[key] ?? [];
           if (
+            Number.isFinite(board.down) &&
+            board.down >= 0 &&
+            board.down <= 1 &&
             Number.isFinite(board.up) &&
             board.up >= 0 &&
             board.up <= 1 &&
             points.at(-1)?.observedAt !== observedAt
           ) {
-            next[key] = [...points, { value: board.up, observedAt }].slice(-24);
+            next[key] = [...points, { up: board.up, down: board.down, observedAt }].slice(-24);
             changed = true;
           }
         }
@@ -295,55 +303,51 @@ export function OutcomesDiscovery({
       aria-label="Khám phá thị trường"
       tabIndex={-1}
     >
-      {boards.length === 0 ? (
-        <section className={styles.empty} aria-live="polite">
-          <h2>Chưa có thị trường đang mở</h2>
-          <p>Bảng Predict chưa trả về hợp đồng còn thời hạn nhận lệnh. Hãy tải lại để kiểm tra.</p>
+      <div className={styles.toolbar}>
+        <nav className={styles.views} aria-label="Chế độ khám phá">
+          <button
+            type="button"
+            aria-pressed={view === 'overview'}
+            onClick={() => updateUrlParam('view', '')}
+          >
+            Tổng quan
+          </button>
+          <button
+            type="button"
+            aria-pressed={view === 'crypto'}
+            onClick={() => updateUrlParam('view', 'crypto')}
+          >
+            Crypto
+          </button>
+        </nav>
+        <div className={styles.headerActions}>
+          <Link className={styles.secondary} href="/outcomes/watchlist">
+            Theo dõi
+          </Link>
+          <Link className={styles.secondary} href="/outcomes/portfolio">
+            Kết quả của tôi
+          </Link>
           <button
             type="button"
             className={styles.secondary}
             onClick={onRefresh}
             disabled={refreshing}
           >
-            Tải lại thị trường
+            {refreshing ? 'Đang tải…' : 'Làm mới'}
           </button>
-        </section>
+        </div>
+      </div>
+      {boards.length === 0 ? (
+        unavailable ? null : (
+          <section className={styles.empty} aria-live="polite">
+            <h2>Chưa có thị trường đang mở</h2>
+            <p>
+              Bảng Predict chưa trả về hợp đồng còn thời hạn nhận lệnh. Hãy tải lại để kiểm tra.
+            </p>
+          </section>
+        )
       ) : featured ? (
         <>
-          <div className={styles.toolbar}>
-            <nav className={styles.views} aria-label="Chế độ khám phá">
-              <button
-                type="button"
-                aria-pressed={view === 'overview'}
-                onClick={() => updateUrlParam('view', '')}
-              >
-                Tổng quan
-              </button>
-              <button
-                type="button"
-                aria-pressed={view === 'crypto'}
-                onClick={() => updateUrlParam('view', 'crypto')}
-              >
-                Crypto
-              </button>
-            </nav>
-            <div className={styles.headerActions}>
-              <Link className={styles.secondary} href="/outcomes/watchlist">
-                Theo dõi
-              </Link>
-              <Link className={styles.secondary} href="/outcomes/portfolio">
-                Kết quả của tôi
-              </Link>
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={onRefresh}
-                disabled={refreshing}
-              >
-                {refreshing ? 'Đang cập nhật…' : 'Làm mới'}
-              </button>
-            </div>
-          </div>
           <nav className={styles.filters} aria-label="Danh mục thị trường">
             <button
               type="button"
@@ -380,7 +384,7 @@ export function OutcomesDiscovery({
               />
             </label>
             <label className={styles.sortControl}>
-              <span>Sắp xếp</span>
+              <span className={styles.visuallyHidden}>Sắp xếp</span>
               <select
                 aria-label="Sắp xếp thị trường"
                 value={sort}
@@ -400,122 +404,143 @@ export function OutcomesDiscovery({
           ) : (
             <>
               {view === 'overview' ? (
-                <div className={styles.layout}>
-                  <section className={styles.featured} aria-label="Thị trường nổi bật">
-                    <div className={styles.meta}>
-                      <span className={styles.liveMark} aria-hidden="true" />
-                      ĐANG MỞ / {asset} / KẾT THÚC {expiryLabel(featured.expiryMs)}
-                      <span>Còn {expiresIn(featured.expiryMs, now)}</span>
-                    </div>
-                    <a
-                      href={detailHref(featured, search)}
-                      className={styles.question}
-                      aria-label={'Chi tiết: ' + asset + ' trên ' + fmt(featured.strike)}
-                    >
-                      {asset} trên {fmt(featured.strike)} USD vào lúc quyết toán?
-                    </a>
-                    <p className={styles.reference}>
-                      Mốc tham chiếu hiện tại: {fmt(featured.referencePrice)} USD
-                    </p>
-                    <div className={styles.odds}>
-                      <button
-                        type="button"
-                        className={styles.up}
-                        onClick={() => onTrade(featured.id, 'up')}
-                      >
-                        <span>Có · trên mốc</span>
-                        <strong>{fmt(featured.up * 100)}¢</strong>
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.down}
-                        onClick={() => onTrade(featured.id, 'down')}
-                      >
-                        <span>Không · dưới hoặc bằng</span>
-                        <strong>{fmt(featured.down * 100)}¢</strong>
-                      </button>
-                    </div>
-                    <div className={styles.chartTitle}>
-                      <h2>Giá Có trong phiên</h2>
-                      <span>Giá hiện tại · DUSDC</span>
-                    </div>
-                    <OddsCanvas points={history[quoteKey(featured)] ?? []} />
-                    <p className={styles.disclosure}>
-                      Mỗi hợp đồng thắng trả 1 DUSDC. Tài sản trên Sui Testnet không có giá trị
-                      thật.
-                    </p>
-                  </section>
-
-                  {upcoming.length > 0 && (
-                    <aside className={styles.side} aria-labelledby="upcoming-title">
-                      <div className={styles.sectionTitle}>
-                        <div>
-                          <p className={styles.kicker}>THEO THỜI GIAN</p>
-                          <h2 id="upcoming-title">Các kỳ hạn kế tiếp</h2>
-                        </div>
-                        <span>{upcoming.length}</span>
+                <>
+                  {onFeature && visible.length > 1 && (
+                    <nav aria-label="Chuyển thị trường nổi bật" className={styles.ticker}>
+                      {visible.map((board) => (
+                        <button
+                          key={board.id}
+                          type="button"
+                          aria-pressed={board.id === featured.id}
+                          onClick={() => onFeature(board.id)}
+                        >
+                          <span>
+                            <span className={styles.visuallyHidden}>Xem </span>
+                            {board.underlying ?? 'BTC'} trên {fmt(board.strike)} USD
+                          </span>
+                          <small>{expiryLabel(board.expiryMs)}</small>
+                          <strong>Có {fmt(board.up * 100)}¢</strong>
+                        </button>
+                      ))}
+                    </nav>
+                  )}
+                  <div className={styles.layout}>
+                    <section className={styles.featured} aria-label="Thị trường nổi bật">
+                      <div className={styles.meta}>
+                        <span className={styles.liveMark} aria-hidden="true" />
+                        {asset} · Kết thúc {expiryLabel(featured.expiryMs)} (UTC+7)
+                        <span>Còn {expiresIn(featured.expiryMs, now)}</span>
                       </div>
-                      {upcoming.map((board) => {
-                        const symbol = (board as Board).underlying ?? 'BTC';
-                        return (
-                          <article className={styles.row} key={board.id}>
-                            <a href={detailHref(board, search)} className={styles.marketTitle}>
-                              <span>
-                                {symbol} · {expiryLabel(board.expiryMs)}
-                              </span>
-                              <strong>
-                                {symbol} trên {fmt(board.strike)} USD?
-                              </strong>
-                            </a>
-                            <small>Còn {expiresIn(board.expiryMs, now)}</small>
-                            <div className={styles.rowChoices}>
-                              <button
-                                type="button"
-                                onClick={() => onTrade(board.id, 'up')}
-                                aria-label={'Có · ' + symbol + ' trên ' + fmt(board.strike)}
-                              >
-                                Có <b>{fmt(board.up * 100)}¢</b>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onTrade(board.id, 'down')}
-                                aria-label={'Không · ' + symbol + ' trên ' + fmt(board.strike)}
-                              >
-                                Không <b>{fmt(board.down * 100)}¢</b>
-                              </button>
-                            </div>
-                          </article>
-                        );
-                      })}
-                      <p className={styles.sideNote}>
-                        Giá và thời hạn lấy từ các bảng Predict đang hoạt động.
+                      <a
+                        href={detailHref(featured, search)}
+                        className={styles.question}
+                        aria-label={'Chi tiết: ' + asset + ' trên ' + fmt(featured.strike)}
+                      >
+                        {asset} trên {fmt(featured.strike)} USD khi quyết toán?
+                      </a>
+                      <p className={styles.reference}>
+                        Giá tham chiếu: {fmt(featured.referencePrice)} USD
                       </p>
-                    </aside>
-                  )}
-
-                  {rest.length > 0 && (
-                    <section className={styles.more} aria-labelledby="more-title">
-                      <div className={styles.sectionTitle}>
-                        <div>
-                          <p className={styles.kicker}>LỰA CHỌN TIẾP THEO</p>
-                          <h2 id="more-title">Xem các kỳ hạn khác</h2>
+                      <div className={styles.comparison}>
+                        <div className={styles.odds}>
+                          <div className={styles.columns}>
+                            <span>Kết quả</span>
+                            <span>Trả thưởng</span>
+                            <span>Giá</span>
+                          </div>
+                          <button
+                            type="button"
+                            className={styles.up}
+                            onClick={() => onTrade(featured.id, 'up')}
+                          >
+                            <span>Có · trên mốc</span>
+                            <small>{payoutX(featured.up)}</small>
+                            <strong>{fmt(featured.up * 100)}¢</strong>
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.down}
+                            onClick={() => onTrade(featured.id, 'down')}
+                          >
+                            <span>Không · dưới hoặc bằng</span>
+                            <small>{payoutX(featured.down)}</small>
+                            <strong>{fmt(featured.down * 100)}¢</strong>
+                          </button>
                         </div>
-                        <span>{rest.length} thị trường</span>
+                        <SessionChart points={history[quoteKey(featured)] ?? []} />
                       </div>
-                      <div className={styles.cards}>
-                        {rest.map((board) => (
-                          <OutcomeCard
-                            key={board.id}
-                            board={board as Board}
-                            search={search}
-                            now={now}
-                            onTrade={onTrade}
-                          />
-                        ))}
-                      </div>
+                      <p className={styles.disclosure}>
+                        Hợp đồng thắng trả 1 DUSDC. Hệ số trả thưởng tính theo giá hiển thị, chưa
+                        gồm phí.
+                      </p>
                     </section>
-                  )}
-                </div>
+
+                    {upcoming.length > 0 && (
+                      <aside className={styles.side} aria-labelledby="upcoming-title" tabIndex={0}>
+                        <div className={styles.sectionTitle}>
+                          <div>
+                            <h2 id="upcoming-title">Các kỳ hạn kế tiếp</h2>
+                          </div>
+                          <span>{upcoming.length}</span>
+                        </div>
+                        {upcoming.map((board) => {
+                          const symbol = (board as Board).underlying ?? 'BTC';
+                          return (
+                            <article className={styles.row} key={board.id}>
+                              <a href={detailHref(board, search)} className={styles.marketTitle}>
+                                <span>
+                                  {symbol} · {expiryLabel(board.expiryMs)}
+                                </span>
+                                <strong>
+                                  {symbol} trên {fmt(board.strike)} USD?
+                                </strong>
+                              </a>
+                              <small>Còn {expiresIn(board.expiryMs, now)}</small>
+                              <div className={styles.rowChoices}>
+                                <button
+                                  type="button"
+                                  onClick={() => onTrade(board.id, 'up')}
+                                  aria-label={'Có · ' + symbol + ' trên ' + fmt(board.strike)}
+                                >
+                                  Có <b>{fmt(board.up * 100)}¢</b>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onTrade(board.id, 'down')}
+                                  aria-label={'Không · ' + symbol + ' trên ' + fmt(board.strike)}
+                                >
+                                  Không <b>{fmt(board.down * 100)}¢</b>
+                                </button>
+                              </div>
+                            </article>
+                          );
+                        })}
+                      </aside>
+                    )}
+
+                    {rest.length > 0 && (
+                      <section className={styles.more} aria-labelledby="more-title">
+                        <div className={styles.sectionTitle}>
+                          <div>
+                            <h2 id="more-title">Xem các kỳ hạn khác</h2>
+                          </div>
+                          <span>{rest.length} thị trường</span>
+                        </div>
+                        <div className={styles.cards}>
+                          {rest.map((board) => (
+                            <OutcomeCard
+                              key={board.id}
+                              board={board as Board}
+                              search={search}
+                              now={now}
+                              onTrade={onTrade}
+                            />
+                          ))}
+                        </div>
+                      </section>
+                    )}
+                  </div>
+                </>
               ) : (
                 <section className={styles.catalog} aria-labelledby="crypto-title">
                   <div className={styles.sectionTitle}>

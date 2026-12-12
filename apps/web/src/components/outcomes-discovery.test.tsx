@@ -41,13 +41,7 @@ afterEach(() => {
 describe('OutcomesDiscovery', () => {
   it('groups observed chart prices by market and strike', () => {
     vi.useFakeTimers();
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-      scale: vi.fn(),
-      beginPath: vi.fn(),
-      moveTo: vi.fn(),
-      lineTo: vi.fn(),
-      stroke: vi.fn(),
-    } as unknown as CanvasRenderingContext2D);
+
     const board = boards[0];
     if (!board) throw new Error('Expected a BTC market');
     const view = (current: PredictBoard) => (
@@ -61,10 +55,13 @@ describe('OutcomesDiscovery', () => {
     );
     const { rerender } = render(view(board));
     act(() => vi.advanceTimersByTime(1_000));
-    rerender(view({ ...board, up: 0.65 }));
+    rerender(view({ ...board, up: 0.65, down: 0.38 }));
     act(() => vi.advanceTimersByTime(1_000));
     expect(screen.getByRole('img', { name: /2 mốc trong phiên/ })).toBeInTheDocument();
 
+    const lines = screen.getByRole('img').querySelectorAll('polyline');
+    expect(lines).toHaveLength(2);
+    expect(lines[1]?.getAttribute('points')).toContain('400,99.2');
     rerender(view({ ...board, strike: board.strike + 1, up: 0.55 }));
     act(() => vi.advanceTimersByTime(1_000));
     expect(screen.queryByRole('img', { name: /mốc trong phiên/ })).not.toBeInTheDocument();
@@ -138,6 +135,39 @@ describe('OutcomesDiscovery', () => {
     expect(marketIds).toEqual(['0', '2', '3', '4', '5']);
   });
 
+  it('switches the featured contract without opening an order', () => {
+    const onFeature = vi.fn();
+    const onTrade = vi.fn();
+    render(
+      <OutcomesDiscovery
+        boards={boards}
+        selectedId="market-0"
+        onTrade={onTrade}
+        onFeature={onFeature}
+        onRefresh={vi.fn()}
+        refreshing={false}
+      />,
+    );
+    const ticker = screen.getByRole('navigation', { name: 'Chuyển thị trường nổi bật' });
+    fireEvent.click(within(ticker).getByRole('button', { name: /ETH trên 4\.001/ }));
+    expect(onFeature).toHaveBeenCalledWith('market-1');
+    expect(onTrade).not.toHaveBeenCalled();
+  });
+
+  it('keeps navigation available without showing an empty market after a failed read', () => {
+    render(
+      <OutcomesDiscovery
+        boards={[]}
+        selectedId={undefined}
+        onTrade={vi.fn()}
+        onRefresh={vi.fn()}
+        refreshing={false}
+        unavailable
+      />,
+    );
+    expect(screen.getByRole('link', { name: 'Theo dõi' })).toBeVisible();
+    expect(screen.queryByText('Chưa có thị trường đang mở')).not.toBeInTheDocument();
+  });
   it('links to the wallet outcomes portfolio', async () => {
     renderDiscovery();
     expect(await screen.findByRole('link', { name: 'Kết quả của tôi' })).toHaveAttribute(
