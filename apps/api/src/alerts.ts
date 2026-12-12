@@ -10,6 +10,7 @@ import type { FastifyInstance } from 'fastify';
 import type { DocumentStore } from './db.js';
 import { serviceError, type SessionService } from './sessions.js';
 import { parseBody } from './wallet-session.js';
+import { alertFeedCursorId, type AlertFeedCursor } from './alert-worker.js';
 
 export type AlertsState = { alerts: ApplicationAlert[]; legacyImportIds?: string[] };
 const legacyAlertImportSchema = z.array(alertSchema).max(100);
@@ -21,6 +22,24 @@ export function registerAlerts(
     const id = await sessions.resolveDemoSession(request, reply);
     const state = await store.get<AlertsState>('alerts', id);
     return alertResponseSchema.parse({ alerts: state?.alerts ?? [], persistent: true });
+  });
+  app.get('/v1/alerts/status', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    await sessions.resolveDemoSession(request, reply);
+    const feed = await store.get<AlertFeedCursor>('alert_worker_state', alertFeedCursorId);
+    const status = feed?.gap
+      ? 'gap'
+      : feed?.lastCheckedAt == null
+        ? 'unknown'
+        : now() - feed.lastCheckedAt > 45_000
+          ? 'delayed'
+          : 'current';
+    return {
+      status,
+      lastCheckedAt: feed?.lastCheckedAt ?? null,
+      cursorAt: feed?.cursorAt ?? null,
+      gap: feed?.gap ?? null,
+    };
   });
   app.post('/v1/alerts', async (request, reply) => {
     sessions.requireSameOrigin(request);

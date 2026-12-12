@@ -92,3 +92,46 @@ it('imports validated legacy alerts idempotently and preserves hit history', asy
   expect(replay.json().alerts).toEqual([]);
   await app.close();
 });
+
+it('reports successful alert checks, delays and unresolved feed gaps', async () => {
+  const store = createTestStore();
+  let now = 50_000;
+  const app = buildApp({}, undefined, { store, now: () => now });
+  const session = await app.inject('/v1/demo/session');
+  const cookie = String(session.headers['set-cookie']).split(';')[0]!;
+  const url = '/v1/alerts/status';
+
+  type TestFeed = {
+    cursorAt?: number;
+    lastCheckedAt?: number;
+    gap?: { from: number; to: number };
+  };
+  await store.update<TestFeed, void>(
+    'alert_worker_state',
+    'SUI_DBUSDC',
+    { cursorAt: 40_000, lastCheckedAt: 40_000 },
+    () => undefined,
+  );
+  const current = await app.inject({ url, headers: { cookie } });
+  expect(current.json()).toMatchObject({ status: 'current', cursorAt: 40_000 });
+
+  now = 90_001;
+  expect((await app.inject({ url, headers: { cookie } })).json()).toMatchObject({
+    status: 'delayed',
+    lastCheckedAt: 40_000,
+  });
+
+  await store.update<TestFeed, void>(
+    'alert_worker_state',
+    'SUI_DBUSDC',
+    { cursorAt: 40_000, lastCheckedAt: 40_000 },
+    (state) => {
+      state.gap = { from: 30_000, to: 90_000 };
+    },
+  );
+  expect((await app.inject({ url, headers: { cookie } })).json()).toMatchObject({
+    status: 'gap',
+    gap: { from: 30_000, to: 90_000 },
+  });
+  await app.close();
+});

@@ -68,3 +68,28 @@ it('imports the legacy browser alert list once and clears it only after success'
   expect(request.mock.calls.some(([path]) => path.endsWith('/alerts/import'))).toBe(true);
   expect(localStorage.getItem('whaledex:price-alerts:v1')).toBeNull();
 });
+
+it('shows an explicit backfill gap while an alert is still open', async () => {
+  const alert = {
+    id: '47773f32-dc99-4696-a4ab-e7c385f62900',
+    direction: 'above',
+    target: 2,
+    createdAt: 1000,
+  };
+  const request = vi.fn(async (path: string) => {
+    if (path.endsWith('/demo/session')) return Response.json({ mode: 'sandbox', persistent: true });
+    if (path.endsWith('/alerts/status'))
+      return Response.json({
+        status: 'gap',
+        lastCheckedAt: 2000,
+        cursorAt: 3000,
+        gap: { from: 3000, to: 4000 },
+      });
+    return Response.json({ alerts: [alert], persistent: true });
+  });
+  vi.stubGlobal('fetch', request);
+  render(<PriceAlerts />, { wrapper: DemoWalletProvider });
+  expect(await screen.findByText('Đang theo dõi')).toBeInTheDocument();
+  expect(await screen.findByRole('status')).toHaveTextContent(/đang đọc bù giao dịch/i);
+  expect(screen.getByRole('status')).toHaveTextContent(/cảnh báo có thể cập nhật chậm/i);
+});
