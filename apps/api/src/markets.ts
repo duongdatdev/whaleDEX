@@ -48,11 +48,12 @@ export type MarketDependencies = {
 };
 
 export function registerMarketRoutes(app: FastifyInstance, dependencies: MarketDependencies = {}) {
-  const read = createBoundedFetch(dependencies.fetch ?? fetch);
+  const upstreamFetch = dependencies.fetch ?? fetch;
+  const read = createBoundedFetch(upstreamFetch);
   const now = dependencies.now ?? Date.now;
   const reader = dependencies.reader ?? createMarketReader(dependencies);
   const reference = createReferenceReader(read, now);
-  const trades = createMarketTradesReader(read, now);
+  const trades = createMarketTradesReader(upstreamFetch, now);
   app.get<{ Params: { market: string } }>(
     '/v1/markets/:market/reference',
     async (request, reply) => {

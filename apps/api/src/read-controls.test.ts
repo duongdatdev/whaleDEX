@@ -20,6 +20,33 @@ it('limits read endpoints per client with retry information and allows liveness'
     await app.close();
   }
 });
+
+it('uses per-client IPs only when Fastify trustProxy is explicitly configured', async () => {
+  const app = Fastify({ trustProxy: true });
+  registerReadControls(app, Date.now, 1);
+  app.get('/v1/markets', async () => ({}));
+  try {
+    const a = { url: '/v1/markets', headers: { 'x-forwarded-for': '198.51.100.10' } };
+    const b = { url: '/v1/markets', headers: { 'x-forwarded-for': '198.51.100.11' } };
+    expect((await app.inject(a)).statusCode).toBe(200);
+    expect((await app.inject(a)).statusCode).toBe(429);
+    expect((await app.inject(b)).statusCode).toBe(200);
+  } finally {
+    await app.close();
+  }
+});
+
+it('budgets source requests globally across readers and restores budget after a minute', async () => {
+  let time = 1000;
+  const read = vi.fn<typeof fetch>().mockResolvedValue(Response.json({}));
+  const first = createBoundedFetch(read, 1000, 12, 120, () => time);
+  const second = createBoundedFetch(read, 1000, 12, 120, () => time);
+  for (let index = 0; index < 120; index++) await first(`https://one.example/${index}`);
+  await expect(second('https://two.example/data')).rejects.toThrow('UPSTREAM_RATE_LIMIT');
+  time += 60_000;
+  await expect(second('https://two.example/data')).resolves.toBeInstanceOf(Response);
+  expect(read).toHaveBeenCalledTimes(121);
+});
 it('aborts slow upstream fetches and bounds concurrent provider reads', async () => {
   const read = vi
     .fn<typeof fetch>()
@@ -33,6 +60,20 @@ it('aborts slow upstream fetches and bounds concurrent provider reads', async ()
   const first = bounded('https://example.test');
   await expect(bounded('https://example.test')).rejects.toThrow('UPSTREAM_BUSY');
   await expect(first).rejects.toThrow('aborted');
+});
+
+it('coalesces only public indexer reads and keeps their upstream timestamps intact', async () => {
+  const upstream = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(Response.json([{ timestamp: 1000, price: 2 }]));
+  vi.stubGlobal('fetch', upstream);
+  const bounded = createBoundedFetch();
+  const url = 'https://deepbook-indexer.testnet.mystenlabs.com/trades/SUI_DBUSDC?limit=1';
+  const [first, second] = await Promise.all([bounded(url), bounded(url)]);
+  expect(await first.json()).toEqual([{ timestamp: 1000, price: 2 }]);
+  expect(await second.json()).toEqual([{ timestamp: 1000, price: 2 }]);
+  expect(upstream).toHaveBeenCalledTimes(1);
+  vi.unstubAllGlobals();
 });
 it('exposes a direct validated reader with stale trade source timestamps for workers', async () => {
   const read = vi
