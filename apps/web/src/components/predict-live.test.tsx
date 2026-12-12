@@ -263,6 +263,27 @@ describe('PredictLive', () => {
     );
   });
 
+  it('recovers a buy receipt from its saved digest without signing again', async () => {
+    mocks.suiClient.core.getTransaction.mockResolvedValueOnce({} as never);
+    render(<PredictLive />);
+    await openTicket();
+    fireEvent.change(screen.getByLabelText('Số lượng hợp đồng'), { target: { value: '10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Xem lại lệnh' }));
+    await screen.findByRole('heading', { name: 'Xem lại lệnh Có' });
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận và ký lệnh' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Giao dịch Predict chưa rõ trạng thái' }),
+    ).toBeInTheDocument();
+    expect(mocks.dAppKit.signAndExecuteTransaction).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra và khôi phục receipt' }));
+    await waitFor(() => expect(mocks.predictClient.decode.enqueue).toHaveBeenCalledOnce());
+    expect(
+      JSON.parse(window.localStorage.getItem('whaledex.predict.queue.v1:0xwallet') ?? '[]'),
+    ).toEqual([expect.objectContaining({ recordId: '72', kind: 'mint' })]);
+    expect(mocks.dAppKit.signAndExecuteTransaction).toHaveBeenCalledOnce();
+  });
+
   it('filters questions and quotes the selected fixed strike for a No budget order', async () => {
     const other = { ...mocks.board, id: '0xother', referencePrice: 51_249.97, strike: 51_250 };
     mocks.boards = [mocks.board, other];
@@ -444,7 +465,7 @@ describe('PredictLive', () => {
 
   it('keeps an uncertain submitted digest visible and blocks another funding action', async () => {
     mocks.suiClient.core.waitForTransaction.mockRejectedValue(new Error('timeout'));
-    render(<PredictLive />);
+    const view = render(<PredictLive />);
     await openFunding();
     fireEvent.change(screen.getByLabelText('Rút DUSDC về ví'), { target: { value: '2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Xem lại rút DUSDC' }));
@@ -457,6 +478,47 @@ describe('PredictLive', () => {
       screen.getByRole('button', { name: 'Kiểm tra trạng thái on-chain' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Xem lại rút DUSDC' })).toBeDisabled();
+    expect(mocks.dAppKit.signAndExecuteTransaction).toHaveBeenCalledOnce();
+    expect(window.localStorage.length).toBeGreaterThan(0);
+    view.unmount();
+    render(<PredictLive />);
+    await openFunding();
+    expect(
+      await screen.findByRole('heading', { name: 'Giao dịch đang chờ xác nhận' }),
+    ).toBeInTheDocument();
+    expect(mocks.dAppKit.signAndExecuteTransaction).toHaveBeenCalledOnce();
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Tiếp tục dù có nguy cơ gửi trùng' }),
+      ).toBeEnabled(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục dù có nguy cơ gửi trùng' }));
+    expect(
+      screen.getByRole('button', { name: 'Kiểm tra trạng thái on-chain' }),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Rút DUSDC về ví'), { target: { value: '2' } });
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Xem lại rút DUSDC' })).toBeEnabled(),
+    );
+  });
+
+  it('allows explicit continuation after a wallet returns no digest while retaining the intent', async () => {
+    mocks.dAppKit.signAndExecuteTransaction.mockResolvedValueOnce({} as never);
+    render(<PredictLive />);
+    await openFunding();
+    fireEvent.change(screen.getByLabelText('Rút DUSDC về ví'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Xem lại rút DUSDC' }));
+    await screen.findByRole('heading', { name: 'Xem lại rút DUSDC' });
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục tới ví ký' }));
+    expect(await screen.findByText(/Ví chưa trả digest/)).toBeInTheDocument();
+    expect(
+      screen.getByRole('alert', { name: 'Giao dịch Predict cần đối chiếu' }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục dù có nguy cơ gửi trùng' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Xem lại rút DUSDC' })).toBeEnabled(),
+    );
+    expect(window.localStorage.length).toBeGreaterThan(0);
     expect(mocks.dAppKit.signAndExecuteTransaction).toHaveBeenCalledOnce();
   });
 

@@ -16,6 +16,13 @@ import {
   parsePredictAmount,
 } from '../lib/predict-live';
 import { dAppKit } from '../lib/dapp-kit';
+import {
+  readPredictIntents,
+  reservePredictIntent,
+  removePredictIntent,
+  writePredictIntent,
+  type PredictIntent,
+} from '../lib/predict-transaction-history';
 import type { PredictMarketRoute } from '../lib/predict-market-route';
 import { OutcomesDiscovery } from './outcomes-discovery';
 import { WatchPredictMarket } from './predict-watchlist';
@@ -88,7 +95,15 @@ type FundingReview = {
   gasEstimate: bigint;
   gasPaymentMocked: boolean;
 };
-type FundingPending = { owner: string; digest: string; action: FundingReview['action'] };
+type FundingPending = {
+  id: string;
+  owner: string;
+  digest: string;
+  action: FundingReview['action'];
+  status: PredictIntent['status'];
+  createdAt: number;
+};
+type PendingOrder = PredictIntent & { order?: Omit<SavedQueueOrder, 'recordId'> };
 
 function orderStorageKey(owner: string) {
   return `whaledex.predict.queue.v1:${owner.toLowerCase()}`;
@@ -326,7 +341,8 @@ export function PredictLive({
   const [slippageCents, setSlippageCents] = useState(5);
   const [plan, setPlan] = useState<Plan>();
   const [fundingReview, setFundingReview] = useState<FundingReview>();
-  const [fundingPending, setFundingPending] = useState<FundingPending>();
+  const [fundingPending, setFundingPending] = useState<FundingPending[]>([]);
+  const [pendingOrder, setPendingOrder] = useState<PendingOrder[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
@@ -377,6 +393,14 @@ export function PredictLive({
       ? null
       : parsePredictAmount(spend);
   const hasAccount = accountBalance !== undefined && accountBalance !== null;
+  const currentFundingPending = fundingPending.filter(
+    (item) => item.owner.toLowerCase() === owner?.toLowerCase(),
+  );
+  const currentPendingOrder = pendingOrder.filter(
+    (item) => item.owner.toLowerCase() === owner?.toLowerCase(),
+  );
+  const activeFundingPending = currentFundingPending.some((item) => item.status !== 'superseded');
+  const activePendingOrder = currentPendingOrder.some((item) => item.status !== 'superseded');
   const positionRows = queueRows.flatMap((row) => {
     const position = openPosition(row.view);
     return position
@@ -390,6 +414,39 @@ export function PredictLive({
     if (positionFilter === 'settling') return !settled && (expired || row.settled);
     return !settled && !expired;
   });
+
+  useEffect(() => {
+    const restore = () => {
+      setFundingPending([]);
+      setPendingOrder([]);
+      setDigest('');
+      if (!owner) return;
+      const incomplete = readPredictIntents(window.localStorage, owner).filter(
+        (intent) => !['confirmed', 'failed', 'rejected'].includes(intent.status),
+      );
+      const funding = incomplete.filter(
+        (intent) => intent.action === 'deposit' || intent.action === 'withdraw',
+      );
+      const orders = incomplete.filter(
+        (intent) => intent.action === 'buy' || intent.action === 'sell',
+      );
+      setFundingPending(
+        funding.map((intent) => ({
+          id: intent.id,
+          owner: intent.owner,
+          digest: intent.digest ?? '',
+          action: intent.action as FundingReview['action'],
+          status: intent.status,
+          createdAt: intent.createdAt,
+        })),
+      );
+      setPendingOrder(orders as PendingOrder[]);
+      setDigest(funding.at(-1)?.digest ?? orders.at(-1)?.digest ?? '');
+    };
+    restore();
+    window.addEventListener('storage', restore);
+    return () => window.removeEventListener('storage', restore);
+  }, [owner]);
 
   useEffect(() => {
     if (!detail) return;
@@ -660,7 +717,7 @@ export function PredictLive({
   async function prepareFunding(action: FundingReview['action']) {
     const amount = action === 'deposit' ? parsedDeposit : parsedWithdraw;
     if (!owner || !account || !connectedToTestnet || !amount || busy) return;
-    if (fundingPending) {
+    if (activeFundingPending || activePendingOrder) {
       setActionError(
         'Kiểm tra digest của giao dịch trước khi bắt đầu giao dịch nạp hoặc rút khác.',
       );
@@ -747,10 +804,39 @@ export function PredictLive({
     setActionError('');
     setNotice('');
     setDigest('');
+    const intent: PredictIntent = {
+      id: `${Date.now()}-${Math.random()}`,
+      owner: fundingReview.owner,
+      action: fundingReview.action,
+      status: 'awaiting-signature',
+      createdAt: Date.now(),
+      amount: fundingReview.amount,
+    };
     let submitted = false;
     let failedOnChain = false;
     let signAttempted = false;
+    let historyPersistenceFailed = false;
     try {
+      const reserved = reservePredictIntent(window.localStorage, intent);
+      if (reserved !== true) {
+        throw new Error(
+          reserved === null
+            ? 'Trình duyệt không cho lưu trạng thái giao dịch. Hãy bật local storage rồi thử lại trước khi ký.'
+            : 'Đang có intent Predict chưa rõ kết quả. Kiểm tra giao dịch trước khi ký tiếp.',
+        );
+      }
+      const currentFunding = {
+        id: intent.id,
+        owner: intent.owner,
+        digest: '',
+        action: intent.action as FundingReview['action'],
+        status: intent.status,
+        createdAt: intent.createdAt,
+      };
+      setFundingPending((items) => [
+        ...items.filter((item) => item.id !== intent.id),
+        currentFunding,
+      ]);
       signAttempted = true;
       const result = await dAppKit.signAndExecuteTransaction({
         transaction: fundingReview.transaction,
@@ -768,11 +854,25 @@ export function PredictLive({
       const submittedDigest = result.Transaction.digest;
       submitted = true;
       setDigest(submittedDigest);
-      setFundingPending({
-        owner: fundingReview.owner,
-        digest: submittedDigest,
-        action: fundingReview.action,
-      });
+      setFundingPending((items) => [
+        ...items.filter((item) => item.id !== intent.id),
+        {
+          id: intent.id,
+          owner: fundingReview.owner,
+          digest: submittedDigest,
+          action: fundingReview.action,
+          status: 'submitted',
+          createdAt: intent.createdAt,
+        },
+      ]);
+      intent.digest = submittedDigest;
+      intent.status = 'submitted';
+      if (!writePredictIntent(window.localStorage, intent)) {
+        historyPersistenceFailed = true;
+        setActionError(
+          'Giao dịch đã gửi, nhưng trình duyệt không lưu được lịch sử. Hãy giữ digest để tra cứu.',
+        );
+      }
       setFundingReview(undefined);
       await suiClient.core.waitForTransaction({ digest: submittedDigest, timeout: 20_000 });
       const confirmed = await suiClient.core.getTransaction({
@@ -793,7 +893,10 @@ export function PredictLive({
           confirmed.Transaction.effects.status.error?.message ?? 'Giao dịch thất bại on-chain.',
         );
       }
-      setFundingPending(undefined);
+      setFundingPending((items) => items.filter((item) => item.id !== intent.id));
+      intent.status = 'confirmed';
+      writePredictIntent(window.localStorage, intent);
+      removePredictIntent(window.localStorage, intent.owner, intent.id);
       setNotice(
         fundingReview.action === 'deposit'
           ? 'Sui đã xác nhận giao dịch nạp DUSDC.'
@@ -809,14 +912,37 @@ export function PredictLive({
         'code' in error &&
         (error.code === 4001 || error.code === 4001000);
       const uncertain = submitted || (signAttempted && !rejected && !failedOnChain);
-      if (failedOnChain) setFundingPending(undefined);
-      if (!submitted) setFundingPending(undefined);
+      if (rejected) {
+        removePredictIntent(window.localStorage, intent.owner, intent.id);
+        setFundingPending((items) => items.filter((item) => item.id !== intent.id));
+      } else if (failedOnChain) {
+        intent.status = 'failed';
+        writePredictIntent(window.localStorage, intent);
+        removePredictIntent(window.localStorage, intent.owner, intent.id);
+        setFundingPending((items) => items.filter((item) => item.id !== intent.id));
+      } else if (uncertain) {
+        intent.status = submitted ? 'unknown' : 'unknown';
+        writePredictIntent(window.localStorage, intent);
+        setFundingPending((items) => [
+          ...items.filter((item) => item.id !== intent.id),
+          {
+            id: intent.id,
+            owner: intent.owner,
+            digest: intent.digest ?? '',
+            action: intent.action as FundingReview['action'],
+            status: 'unknown',
+            createdAt: intent.createdAt,
+          },
+        ]);
+      }
       setActionError(
-        uncertain
-          ? 'Chưa xác định được kết quả giao dịch. Không gửi lại trước khi kiểm tra digest trên chain.'
-          : error instanceof Error
-            ? error.message
-            : 'Không thể gửi giao dịch DUSDC.',
+        `${
+          uncertain
+            ? 'Chưa xác định được kết quả giao dịch. Không gửi lại trước khi kiểm tra digest trên chain.'
+            : error instanceof Error
+              ? error.message
+              : 'Không thể gửi giao dịch DUSDC.'
+        }${historyPersistenceFailed ? ' Trình duyệt không lưu được history; hãy giữ digest để tra cứu.' : ''}`,
       );
       if (rejected) setNotice('Bạn đã hủy yêu cầu ký giao dịch.');
       else if (failedOnChain) setNotice('Giao dịch thất bại on-chain.');
@@ -827,17 +953,25 @@ export function PredictLive({
     }
   }
 
-  async function checkFundingStatus() {
-    if (!fundingPending || busy) return;
+  async function checkFundingStatus(pending: FundingPending) {
+    if (!pending.digest || busy || pending.owner.toLowerCase() !== owner?.toLowerCase()) return;
     setBusy(true);
     setActionError('');
     try {
       const result = await suiClient.core.getTransaction({
-        digest: fundingPending.digest,
+        digest: pending.digest,
         include: { effects: true },
       });
       if (result.FailedTransaction) {
-        setFundingPending(undefined);
+        const failedIntent = readPredictIntents(window.localStorage, pending.owner).find(
+          (item) => item.id === pending.id,
+        );
+        if (failedIntent) {
+          failedIntent.status = 'failed';
+          writePredictIntent(window.localStorage, failedIntent);
+          removePredictIntent(window.localStorage, pending.owner, pending.id);
+        }
+        setFundingPending((items) => items.filter((item) => item.id !== pending.id));
         setActionError(
           result.FailedTransaction.status.error?.message ?? 'Giao dịch thất bại on-chain.',
         );
@@ -846,14 +980,30 @@ export function PredictLive({
       if (!result.Transaction?.effects)
         throw new Error('Chưa tìm thấy effects xác nhận trên chain.');
       if (!result.Transaction.effects.status.success) {
-        setFundingPending(undefined);
+        const failedIntent = readPredictIntents(window.localStorage, pending.owner).find(
+          (item) => item.id === pending.id,
+        );
+        if (failedIntent) {
+          failedIntent.status = 'failed';
+          writePredictIntent(window.localStorage, failedIntent);
+          removePredictIntent(window.localStorage, pending.owner, pending.id);
+        }
+        setFundingPending((items) => items.filter((item) => item.id !== pending.id));
         setActionError(
           result.Transaction.effects.status.error?.message ?? 'Giao dịch thất bại on-chain.',
         );
         return;
       }
-      const completed = fundingPending;
-      setFundingPending(undefined);
+      const completed = pending;
+      const intent = readPredictIntents(window.localStorage, completed.owner).find(
+        (item) => item.id === completed.id,
+      );
+      if (intent) {
+        intent.status = 'confirmed';
+        writePredictIntent(window.localStorage, intent);
+        removePredictIntent(window.localStorage, completed.owner, intent.id);
+      }
+      setFundingPending((items) => items.filter((item) => item.id !== pending.id));
       setActionError('');
       setNotice(
         completed.action === 'deposit'
@@ -868,6 +1018,68 @@ export function PredictLive({
     } finally {
       setBusy(false);
     }
+  }
+
+  async function checkOrderStatus(pending: PendingOrder) {
+    if (!pending.digest || busy || pending.owner.toLowerCase() !== owner?.toLowerCase()) return;
+    setBusy(true);
+    setActionError('');
+    try {
+      const receipt = await suiClient.core.getTransaction({
+        digest: pending.digest,
+        include: { events: true, effects: true },
+      });
+      const transaction = receipt.Transaction;
+      if (!transaction) throw new Error('Chưa đọc được receipt từ Sui. Hãy thử kiểm tra lại sau.');
+      if (transaction.effects && !transaction.effects.status.success) {
+        const failed = { ...pending, status: 'failed' as const };
+        writePredictIntent(window.localStorage, failed);
+        removePredictIntent(window.localStorage, failed.owner, failed.id);
+        setPendingOrder((items) => items.filter((item) => item.id !== pending.id));
+        throw new Error(
+          transaction.effects.status.error?.message ?? 'Giao dịch thất bại on-chain.',
+        );
+      }
+      if (!pending.order) throw new Error('Thiếu thông tin lệnh để khôi phục từ receipt.');
+      const { recordId } = client.decode.enqueue(transaction);
+      const saved: SavedQueueOrder = { ...pending.order, recordId: recordId.toString() };
+      const orders = readSavedOrders(pending.owner).filter(
+        (item) => item.recordId !== saved.recordId,
+      );
+      writeSavedOrders(pending.owner, [...orders, saved]);
+      const confirmed = { ...pending, status: 'confirmed' as const };
+      writePredictIntent(window.localStorage, confirmed);
+      removePredictIntent(window.localStorage, confirmed.owner, confirmed.id);
+      setPendingOrder((items) => items.filter((item) => item.id !== pending.id));
+      setNotice('Đã khôi phục mã lệnh từ receipt Sui. Trạng thái khớp được đọc riêng từ on-chain.');
+      refresh();
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : 'Chưa đọc được trạng thái giao dịch.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function continueAfterWarning(intent: PredictIntent) {
+    const continued = { ...intent, status: 'superseded' as const };
+    if (!writePredictIntent(window.localStorage, continued)) {
+      setActionError(
+        'Không thể lưu lựa chọn tiếp tục trong trình duyệt. Giao dịch mới chưa được mở.',
+      );
+      return;
+    }
+    if (intent.action === 'deposit' || intent.action === 'withdraw') {
+      setFundingPending((items) =>
+        items.map((item) => (item.id === intent.id ? { ...item, status: 'superseded' } : item)),
+      );
+    } else {
+      setPendingOrder((items) =>
+        items.map((item) => (item.id === intent.id ? { ...item, status: 'superseded' } : item)),
+      );
+    }
+    setActionError('');
   }
 
   async function deposit() {
@@ -949,7 +1161,16 @@ export function PredictLive({
   }
 
   async function submitOrder() {
-    if (!owner || !account || !connectedToTestnet || !activePlan || busy) return;
+    if (
+      !owner ||
+      !account ||
+      !connectedToTestnet ||
+      !activePlan ||
+      busy ||
+      activeFundingPending ||
+      activePendingOrder
+    )
+      return;
     if (Number(activePlan.market.expiryMs) - Date.now() < MIN_MARKET_LIFETIME_MS) {
       setPlan(undefined);
       setActionError('Thị trường sắp hết hạn. Chọn kỳ hạn khác để đặt lệnh.');
@@ -962,6 +1183,9 @@ export function PredictLive({
     setBusy(true);
     setActionError('');
     setNotice('');
+    let intent: PendingOrder | undefined;
+    let failedOnChain = false;
+    let historyPersistenceFailed = false;
     try {
       const descriptor = {
         underlying: activePlan.market.underlying ?? 'BTC',
@@ -976,15 +1200,56 @@ export function PredictLive({
         dAppKit.stores.$currentNetwork.get() !== 'testnet'
       )
         throw new Error('Ví hoặc mạng đã đổi. Hãy xem lại lệnh trên Sui Testnet.');
+      intent = {
+        id: `${Date.now()}-${Math.random()}`,
+        owner,
+        action: 'buy',
+        status: 'awaiting-signature',
+        createdAt: Date.now(),
+        order: {
+          marketId: descriptor.marketId,
+          underlying: descriptor.underlying,
+          expiryMs: descriptor.expiryMs.toString(),
+          side: descriptor.side,
+          strike: descriptor.strike,
+          kind: 'mint',
+        },
+      };
+      const reserved = reservePredictIntent(window.localStorage, intent);
+      if (reserved !== true) {
+        intent = undefined;
+        throw new Error(
+          reserved === null
+            ? 'Trình duyệt không cho lưu trạng thái giao dịch. Hãy bật local storage rồi thử lại trước khi ký.'
+            : 'Đang có intent Predict chưa rõ kết quả. Kiểm tra giao dịch trước khi ký tiếp.',
+        );
+      }
+      setPendingOrder((items) => [...items.filter((item) => item.id !== intent!.id), intent!]);
       const result = await dAppKit.signAndExecuteTransaction({
         transaction: queued.transaction,
         account,
         network: 'testnet',
       });
       if (result.FailedTransaction) {
+        failedOnChain = true;
         throw new Error(result.FailedTransaction.status.error?.message ?? 'Giao dịch bị từ chối.');
       }
       setDigest(result.Transaction.digest);
+      setPendingOrder((items) =>
+        items.map((item) =>
+          item.id === intent!.id
+            ? { ...item, digest: result.Transaction.digest, status: 'submitted' }
+            : item,
+        ),
+      );
+      intent.digest = result.Transaction.digest;
+      intent.status = 'submitted';
+      if (!writePredictIntent(window.localStorage, intent)) {
+        historyPersistenceFailed = true;
+        setActionError(
+          'Giao dịch đã gửi, nhưng trình duyệt không lưu được history. Hãy giữ digest để tra cứu.',
+        );
+      }
       setPlan(undefined);
       setNotice('Đã gửi giao dịch lên Sui. Đang đọc mã lệnh từ biên nhận.');
       const receipt = await suiClient.core.getTransaction({
@@ -1010,12 +1275,38 @@ export function PredictLive({
         saved,
       ];
       writeSavedOrders(owner, allOrders);
+      intent.status = 'confirmed';
+      writePredictIntent(window.localStorage, intent);
+      removePredictIntent(window.localStorage, owner, intent.id);
+      setPendingOrder((items) => items.filter((item) => item.id !== intent!.id));
       setNotice(
         'Lệnh đã được Sui xác nhận và xếp hàng. Bộ xử lý sẽ khớp theo giá Pyth tại thời điểm lệnh hoặc hoàn tiền; trạng thái khớp chưa được giả định.',
       );
       refresh();
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Không gửi được lệnh lên Sui.');
+      if (intent) {
+        const rejected =
+          typeof error === 'object' &&
+          error !== null &&
+          'code' in error &&
+          (error.code === 4001 || error.code === 4001000);
+        if (rejected) {
+          removePredictIntent(window.localStorage, intent.owner, intent.id);
+          setPendingOrder((items) => items.filter((item) => item.id !== intent!.id));
+        } else if (failedOnChain) {
+          intent.status = 'failed';
+          writePredictIntent(window.localStorage, intent);
+          removePredictIntent(window.localStorage, intent.owner, intent.id);
+          setPendingOrder((items) => items.filter((item) => item.id !== intent!.id));
+        } else {
+          intent.status = 'unknown';
+          writePredictIntent(window.localStorage, intent);
+          setPendingOrder((items) => [...items.filter((item) => item.id !== intent!.id), intent!]);
+        }
+      }
+      setActionError(
+        `${error instanceof Error ? error.message : 'Không gửi được lệnh lên Sui.'}${historyPersistenceFailed ? ' Trình duyệt không lưu được history; hãy giữ digest để tra cứu.' : ''}`,
+      );
     } finally {
       setBusy(false);
     }
@@ -1023,7 +1314,15 @@ export function PredictLive({
 
   async function reviewSell(target: SellTarget, amountValue: string) {
     const amount = parsePredictAmount(amountValue);
-    if (!owner || !connectedToTestnet || !amount || busy || fundingPending) return;
+    if (
+      !owner ||
+      !connectedToTestnet ||
+      !amount ||
+      busy ||
+      activeFundingPending ||
+      activePendingOrder
+    )
+      return;
     setBusy(true);
     setActionError('');
     setNotice('');
@@ -1057,7 +1356,16 @@ export function PredictLive({
   }
 
   async function submitSell() {
-    if (!sellReview || !owner || !account || !connectedToTestnet || busy || fundingPending) return;
+    if (
+      !sellReview ||
+      !owner ||
+      !account ||
+      !connectedToTestnet ||
+      busy ||
+      activeFundingPending ||
+      activePendingOrder
+    )
+      return;
     const current = dAppKit.stores.$connection.get().account;
     if (
       !current ||
@@ -1075,6 +1383,9 @@ export function PredictLive({
     setBusy(true);
     setActionError('');
     setNotice('');
+    let intent: PendingOrder | undefined;
+    let failedOnChain = false;
+    let historyPersistenceFailed = false;
     try {
       const { saved, view } = sellReview.target;
       const descriptor = {
@@ -1119,12 +1430,41 @@ export function PredictLive({
       if (!currentPlan.accepting)
         throw new Error('Thị trường chưa nhận lệnh bán. Tải lại báo giá.');
       const queued = await client.tx.enqueuePlan(owner, descriptor, currentPlan);
+      intent = {
+        id: `${Date.now()}-${Math.random()}`,
+        owner,
+        action: 'sell',
+        status: 'awaiting-signature',
+        createdAt: Date.now(),
+        order: {
+          marketId: saved.marketId,
+          underlying: saved.underlying ?? 'BTC',
+          expiryMs: saved.expiryMs,
+          side: saved.side,
+          strike: saved.strike,
+          kind: 'sell',
+          rootId: position.rootId.toString(),
+          positionOrderId: position.orderId.toString(),
+          quantityRaw: position.quantityRaw.toString(),
+        },
+      };
+      const reserved = reservePredictIntent(window.localStorage, intent);
+      if (reserved !== true) {
+        intent = undefined;
+        throw new Error(
+          reserved === null
+            ? 'Trình duyệt không cho lưu trạng thái giao dịch. Hãy bật local storage rồi thử lại trước khi ký.'
+            : 'Đang có intent Predict chưa rõ kết quả. Kiểm tra giao dịch trước khi ký tiếp.',
+        );
+      }
+      setPendingOrder((items) => [...items.filter((item) => item.id !== intent!.id), intent!]);
       const result = await dAppKit.signAndExecuteTransaction({
         transaction: queued.transaction,
         account: current,
         network: 'testnet',
       });
       if (result.FailedTransaction) {
+        failedOnChain = true;
         throw new Error(
           result.FailedTransaction.status.error?.message ?? 'Giao dịch bán thất bại on-chain.',
         );
@@ -1132,6 +1472,21 @@ export function PredictLive({
       if (!result.Transaction)
         throw new Error('Ví chưa trả digest; trạng thái lệnh bán chưa xác định.');
       setDigest(result.Transaction.digest);
+      setPendingOrder((items) =>
+        items.map((item) =>
+          item.id === intent!.id
+            ? { ...item, digest: result.Transaction.digest, status: 'submitted' }
+            : item,
+        ),
+      );
+      intent.digest = result.Transaction.digest;
+      intent.status = 'submitted';
+      if (!writePredictIntent(window.localStorage, intent)) {
+        historyPersistenceFailed = true;
+        setActionError(
+          'Giao dịch đã gửi, nhưng trình duyệt không lưu được history. Hãy giữ digest để tra cứu.',
+        );
+      }
       const receipt = await suiClient.core.getTransaction({
         digest: result.Transaction.digest,
         include: { events: true },
@@ -1155,6 +1510,10 @@ export function PredictLive({
       };
       const allOrders = [...readSavedOrders(owner), savedOrder];
       writeSavedOrders(owner, allOrders);
+      intent.status = 'confirmed';
+      writePredictIntent(window.localStorage, intent);
+      removePredictIntent(window.localStorage, owner, intent.id);
+      setPendingOrder((items) => items.filter((item) => item.id !== intent!.id));
       setSellReview(undefined);
       setSellAmounts((current) => ({ ...current, [savedOrder.recordId]: '' }));
       setNotice(
@@ -1162,7 +1521,29 @@ export function PredictLive({
       );
       refresh();
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Không gửi được lệnh bán lên Sui.');
+      if (intent) {
+        const rejected =
+          typeof error === 'object' &&
+          error !== null &&
+          'code' in error &&
+          (error.code === 4001 || error.code === 4001000);
+        if (rejected) {
+          removePredictIntent(window.localStorage, intent.owner, intent.id);
+          setPendingOrder((items) => items.filter((item) => item.id !== intent!.id));
+        } else if (failedOnChain) {
+          intent.status = 'failed';
+          writePredictIntent(window.localStorage, intent);
+          removePredictIntent(window.localStorage, intent.owner, intent.id);
+          setPendingOrder((items) => items.filter((item) => item.id !== intent!.id));
+        } else {
+          intent.status = 'unknown';
+          writePredictIntent(window.localStorage, intent);
+          setPendingOrder((items) => [...items.filter((item) => item.id !== intent!.id), intent!]);
+        }
+      }
+      setActionError(
+        `${error instanceof Error ? error.message : 'Không gửi được lệnh bán lên Sui.'}${historyPersistenceFailed ? ' Trình duyệt không lưu được history; hãy giữ digest để tra cứu.' : ''}`,
+      );
     } finally {
       setBusy(false);
     }
@@ -1185,6 +1566,41 @@ export function PredictLive({
           {actionError}
         </p>
       )}
+      {currentPendingOrder.map((pending) => (
+        <section className={styles.review} aria-label="Kiểm tra giao dịch Predict" key={pending.id}>
+          <h4>
+            {pending.status === 'superseded'
+              ? 'Giao dịch Predict cũ cần đối chiếu'
+              : 'Giao dịch Predict chưa rõ trạng thái'}
+          </h4>
+          <p>
+            {pending.status === 'superseded'
+              ? 'Bạn đã chọn tiếp tục dù giao dịch cũ chưa rõ kết quả. Có thể phát sinh lệnh trùng; vẫn giữ digest để đối chiếu.'
+              : 'Giữ lại intent và digest. Không ký lại trước khi kiểm tra receipt on-chain.'}
+          </p>
+          {pending.digest ? (
+            <>
+              <a
+                href={`https://suiscan.xyz/testnet/tx/${pending.digest}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Mở digest {shortId(pending.digest)}
+              </a>
+              <button type="button" disabled={busy} onClick={() => void checkOrderStatus(pending)}>
+                {busy ? 'Đang kiểm tra…' : 'Kiểm tra và khôi phục receipt'}
+              </button>
+            </>
+          ) : (
+            <p>Ví chưa trả digest. Kiểm tra lịch sử ví; digest sẽ được giữ nếu ví cung cấp lại.</p>
+          )}
+          {pending.status !== 'superseded' && (
+            <button type="button" disabled={busy} onClick={() => continueAfterWarning(pending)}>
+              Tiếp tục dù có nguy cơ gửi trùng
+            </button>
+          )}
+        </section>
+      ))}
     </>
   );
 
@@ -1201,6 +1617,12 @@ export function PredictLive({
               Tải lại thị trường
             </button>
           )}
+        </div>
+      )}
+      {(currentFundingPending.length > 0 || currentPendingOrder.length > 0) && (
+        <div className={styles.alert} role="alert" aria-label="Giao dịch Predict cần đối chiếu">
+          Có giao dịch Predict chưa rõ kết quả. Digest và intent được giữ theo ví; mở phiếu hoặc tài
+          khoản DUSDC để kiểm tra receipt. Nếu chọn tiếp tục, giao dịch mới có nguy cơ bị gửi trùng.
         </div>
       )}
 
@@ -1407,7 +1829,8 @@ export function PredictLive({
                             !parsedDeposit ||
                             busy ||
                             walletBalance === undefined ||
-                            !!fundingPending
+                            activeFundingPending ||
+                            activePendingOrder
                           }
                         >
                           {busy
@@ -1445,7 +1868,11 @@ export function PredictLive({
                             placeholder="0.00"
                           />
                           <span>DUSDC</span>
-                          <button disabled={!parsedWithdraw || busy || !!fundingPending}>
+                          <button
+                            disabled={
+                              !parsedWithdraw || busy || activeFundingPending || activePendingOrder
+                            }
+                          >
                             {busy ? 'Đang mô phỏng…' : 'Xem lại rút DUSDC'}
                           </button>
                         </div>
@@ -1557,7 +1984,10 @@ export function PredictLive({
                                 <button
                                   type="button"
                                   disabled={
-                                    busy || !!fundingPending || now >= Number(row.saved.expiryMs)
+                                    busy ||
+                                    activeFundingPending ||
+                                    activePendingOrder ||
+                                    now >= Number(row.saved.expiryMs)
                                   }
                                   onClick={() =>
                                     void reviewSell(
@@ -1632,27 +2062,55 @@ export function PredictLive({
                   </section>
                 )}
 
-              {fundingPending && fundingPending.owner.toLowerCase() === owner?.toLowerCase() && (
-                <section className={styles.review} aria-label="Kiểm tra giao dịch DUSDC">
-                  <h4>Giao dịch đang chờ xác nhận</h4>
+              {currentFundingPending.map((pending) => (
+                <section
+                  className={styles.review}
+                  aria-label="Kiểm tra giao dịch DUSDC"
+                  key={pending.id}
+                >
+                  <h4>
+                    {pending.status === 'superseded'
+                      ? 'Giao dịch DUSDC cũ cần đối chiếu'
+                      : 'Giao dịch đang chờ xác nhận'}
+                  </h4>
                   <p>
-                    Chưa khẳng định giao dịch thành công. Hãy kiểm tra digest trên chain trước khi
-                    gửi giao dịch khác.
+                    {pending.status === 'superseded'
+                      ? 'Bạn đã chọn tiếp tục dù giao dịch cũ chưa rõ kết quả. Có thể phát sinh giao dịch trùng; vẫn giữ digest để đối chiếu.'
+                      : 'Chưa khẳng định giao dịch thành công. Hãy kiểm tra digest trên chain trước khi gửi giao dịch khác.'}
                   </p>
                   <p>
-                    <a
-                      href={`https://suiscan.xyz/testnet/tx/${fundingPending.digest}`}
-                      target="_blank"
-                      rel="noreferrer"
+                    {pending.digest ? (
+                      <a
+                        href={`https://suiscan.xyz/testnet/tx/${pending.digest}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Mở digest {shortId(pending.digest)}
+                      </a>
+                    ) : (
+                      <span>Ví chưa trả digest. Intent được giữ; hãy kiểm tra lịch sử ví.</span>
+                    )}
+                  </p>
+                  {pending.digest && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void checkFundingStatus(pending)}
                     >
-                      Mở digest {shortId(fundingPending.digest)}
-                    </a>
-                  </p>
-                  <button type="button" disabled={busy} onClick={() => void checkFundingStatus()}>
-                    {busy ? 'Đang kiểm tra…' : 'Kiểm tra trạng thái on-chain'}
-                  </button>
+                      {busy ? 'Đang kiểm tra…' : 'Kiểm tra trạng thái on-chain'}
+                    </button>
+                  )}
+                  {pending.status !== 'superseded' && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => continueAfterWarning(pending)}
+                    >
+                      Tiếp tục dù có nguy cơ gửi trùng
+                    </button>
+                  )}
                 </section>
-              )}
+              ))}
 
               {sellReview &&
                 sellReview.owner.toLowerCase() === owner?.toLowerCase() &&
@@ -1700,7 +2158,12 @@ export function PredictLive({
                     <button
                       className={styles.primary}
                       type="button"
-                      disabled={!sellReview.value.accepting || busy || !!fundingPending}
+                      disabled={
+                        !sellReview.value.accepting ||
+                        busy ||
+                        activeFundingPending ||
+                        activePendingOrder
+                      }
                       onClick={() => void submitSell()}
                     >
                       {busy ? 'Đang chờ ví…' : 'Xác nhận và ký lệnh bán'}
@@ -1765,7 +2228,12 @@ export function PredictLive({
                   <button
                     className={styles.primary}
                     type="button"
-                    disabled={!activePlan.value.accepting || busy}
+                    disabled={
+                      !activePlan.value.accepting ||
+                      busy ||
+                      activeFundingPending ||
+                      activePendingOrder
+                    }
                     onClick={() => void submitOrder()}
                   >
                     {busy ? 'Đang chờ ví…' : 'Xác nhận và ký lệnh'}
