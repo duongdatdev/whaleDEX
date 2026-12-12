@@ -12,7 +12,7 @@ Kiểm tra [hai đường dẫn sức khỏe và lưu trữ](local-development.m
 | Sổ lệnh trống, giá cũ hoặc thiếu giá | Giới hạn báo giá và định giá danh mục                                                            | Phân biệt lỗi RPC với thị trường không có thanh khoản. Kiểm tra tuổi dữ liệu, cặp và trạng thái từng nguồn. Chỉ cộng tài sản có giá. Khi không có giá cho số dư dương, hiển thị chưa định giá |
 | Gửi giao dịch rồi mất kết nối        | Kết quả có thể chưa xác định                                                                     | Giữ digest, kiểm tra lại cùng mạng và ví, đối chiếu Explorer. Cảnh báo nguy cơ trùng trước khi cho người dùng tiếp tục. Không tự gửi lại                                                      |
 | Cảnh báo không cập nhật              | Có thể thiếu dữ liệu giá trong khoảng gián đoạn                                                  | Kiểm tra [worker](../../apps/api/src/alert-worker.ts), trạng thái lưu trữ và lần đọc giá gần nhất. Xác nhận mốc kiểm tra tiến lên sau phục hồi                                                |
-| Build lỗi tải phông chữ              | Next.js không hoàn tất build                                                                     | Xem lỗi tải tài nguyên của Turbopack, kiểm tra kết nối và kho chứng chỉ của máy. Chạy lại build trong môi trường có kết nối                                                                   |
+| Build dừng ở `next/font/google`      | Turbopack báo `next/font/google queries have exactly one entry` với JetBrains Mono               | Ghi phiên bản Next.js và so sánh với bản cài sạch từ cùng lockfile. Build thành công ở thư mục đã có cache chưa đủ để loại trừ lỗi. Chỉ kiểm tra mạng và chứng chỉ nếu log báo lỗi tải phông. |
 
 ## Kiểm tra khi PostgreSQL gián đoạn
 
