@@ -38,13 +38,14 @@ export function SpotOrderBook({
       <tbody aria-label={side === 'bid' ? 'Bên mua' : 'Bên bán'}>
         {entries.length ? (
           entries.map(({ price, size, total }, index) => (
-            <tr key={index} className={side === 'bid' ? styles.bid : styles.ask}>
+            <tr
+              key={index}
+              style={{ backgroundSize: (max ? (total / max) * 100 : 0) + '% 100%' }}
+              className={side === 'bid' ? styles.bid : styles.ask}
+            >
               <td>{number.format(price)}</td>
               <td>{number.format(size)}</td>
-              <td className={styles.depth}>
-                <span aria-hidden="true" style={{ width: max ? (total / max) * 100 + '%' : 0 }} />
-                {number.format(total)}
-              </td>
+              <td>{number.format(total)}</td>
             </tr>
           ))
         ) : (

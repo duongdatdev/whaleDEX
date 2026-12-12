@@ -18,7 +18,7 @@ const dateTime = new Intl.DateTimeFormat('vi-VN', {
   minute: '2-digit',
   timeZone: 'Asia/Ho_Chi_Minh',
 });
-const demoChartTime = new Intl.DateTimeFormat('vi-VN', {
+const clock = new Intl.DateTimeFormat('vi-VN', {
   hour: '2-digit',
   minute: '2-digit',
   timeZone: 'Asia/Ho_Chi_Minh',
@@ -69,6 +69,7 @@ export function SpotCandlestickChart({
   const x = (index: number) => left + slot * (index + 0.5);
   const body = Math.min(10, slot * 0.68);
   const maxVolume = Math.max(...visible.map((candle) => candle.volume), Number.EPSILON);
+  const intraday = demo || date.format(visible[0]!.time) === date.format(last.time);
   const tickCount = Math.min(visible.length, width < 480 ? 3 : 6);
   const ticks = Array.from({ length: tickCount }, (_, i) =>
     Math.round((i * (visible.length - 1)) / Math.max(1, tickCount - 1)),
@@ -124,9 +125,11 @@ export function SpotCandlestickChart({
           return (
             <g key={line}>
               <line className="spot-chart-grid" x1={left} x2={right} y1={y(price)} y2={y(price)} />
-              <text x={right + 6} y={y(price) + 4}>
-                {spotNumber.format(price)}
-              </text>
+              {Math.abs(y(price) - y(last.close)) > 14 && (
+                <text x={right + 6} y={y(price) + 4}>
+                  {spotNumber.format(price)}
+                </text>
+              )}
             </g>
           );
         })}
@@ -148,7 +151,7 @@ export function SpotCandlestickChart({
           <g key={i}>
             <line className="spot-chart-grid" x1={x(i)} x2={x(i)} y1={gridTop} y2={volumeBottom} />
             <text x={Math.max(31, Math.min(x(i), right - 27))} y={height - 8} textAnchor="middle">
-              {demo ? demoChartTime.format(visible[i]!.time) : date.format(visible[i]!.time)}
+              {intraday ? clock.format(visible[i]!.time) : date.format(visible[i]!.time)}
             </text>
           </g>
         ))}

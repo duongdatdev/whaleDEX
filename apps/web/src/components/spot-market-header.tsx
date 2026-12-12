@@ -121,17 +121,14 @@ export function SpotMarketHeader({
             </span>
           </h1>
         )}
-        <span className={styles.badge}>Spot</span>
-        <span className={styles.badge} data-net="testnet">
-          Sui Testnet
-        </span>
         <a
-          className={styles.more}
+          className={styles.badge}
           href={`https://suiscan.xyz/testnet/object/${definition.pool}`}
           target="_blank"
           rel="noreferrer"
+          aria-label="Thông tin pool Spot trên SuiScan"
         >
-          Thông tin ↗
+          Spot ↗
         </a>
         {open && onMarketChange && (
           <div className={styles.menu} role="dialog" aria-label="Chọn cặp giao dịch">
@@ -169,6 +166,18 @@ export function SpotMarketHeader({
       </div>
 
       <dl className={styles.stats}>
+        {readable && (
+          <>
+            <div>
+              <dt>Mua cao nhất</dt>
+              <dd className="spot-bid">{bid === undefined ? '—' : number.format(bid)}</dd>
+            </div>
+            <div>
+              <dt>Bán thấp nhất</dt>
+              <dd className="spot-ask">{ask === undefined ? '—' : number.format(ask)}</dd>
+            </div>
+          </>
+        )}
         <div>
           <dt>Giá giữa sổ lệnh</dt>
           <dd>
@@ -201,7 +210,7 @@ export function SpotMarketHeader({
 
       <div className={styles.statusGroup}>
         <span className={styles.live} data-live={live}>
-          {live ? '● Live' : '○ Làm mới dự phòng'}
+          {live ? '● Live' : '○ Dự phòng'}
         </span>
         <button
           type="button"

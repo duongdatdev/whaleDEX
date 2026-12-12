@@ -1,7 +1,13 @@
 'use client';
 
-import { useCurrentAccount, useCurrentClient, useCurrentNetwork, useDAppKit } from '@mysten/dapp-kit-react';
+import {
+  useCurrentAccount,
+  useCurrentClient,
+  useCurrentNetwork,
+  useDAppKit,
+} from '@mysten/dapp-kit-react';
 import { useEffect, useRef, useState } from 'react';
+import { WalletControlLoader } from './wallet-control-loader';
 import { formatUnits, parseUnits } from '../lib/amounts';
 import { GAS_BUDGET, getMarket, type MarketId } from '../lib/deepbook';
 import {
@@ -45,8 +51,7 @@ export function LimitOrderForm({
   const kit = useDAppKit();
   const wallet = useCurrentAccount();
   const network = useCurrentNetwork();
-  const walletReady =
-    !!wallet && network === 'testnet' && wallet.chains.includes('sui:testnet');
+  const walletReady = !!wallet && network === 'testnet' && wallet.chains.includes('sui:testnet');
   const marketInfo = getMarket(marketId);
   const [input, setInput] = useState<LimitOrderInput>({
     side: 'buy',
@@ -89,6 +94,11 @@ export function LimitOrderForm({
       ? undefined
       : decimal(lotSize.toFixed(marketInfo.base.decimals), marketInfo.base.decimals);
   const maxQuantity = rawMax !== undefined && lot ? (rawMax / lot) * lot : undefined;
+  const maxLots = lot && maxQuantity ? maxQuantity / lot : 0n;
+  const steps = maxLots && maxLots < 100n ? maxLots : 100n;
+  const allocation = maxQuantity && quantity ? (quantity * 100n) / maxQuantity : 0n;
+  const position =
+    maxQuantity && quantity ? (quantity * steps + maxQuantity - 1n) / maxQuantity : 0n;
   function change(patch: Partial<LimitOrderInput>) {
     request.current++;
     setInput((value) => ({ ...value, ...patch }));
@@ -202,26 +212,6 @@ export function LimitOrderForm({
           preview();
         }}
       >
-        <div className="side-toggle" role="group" aria-label="Chiều lệnh">
-          <button
-            type="button"
-            data-side="buy"
-            aria-pressed={input.side === 'buy'}
-            disabled={busy}
-            onClick={() => change({ side: 'buy' })}
-          >
-            Mua {marketInfo.base.symbol}
-          </button>
-          <button
-            type="button"
-            data-side="sell"
-            aria-pressed={input.side === 'sell'}
-            disabled={busy}
-            onClick={() => change({ side: 'sell' })}
-          >
-            Bán {marketInfo.base.symbol}
-          </button>
-        </div>
         <div className="type-tabs" role="group" aria-label="Loại lệnh">
           {spot && (
             <button
@@ -257,6 +247,26 @@ export function LimitOrderForm({
             }}
           >
             Post-only
+          </button>
+        </div>
+        <div className="side-toggle" role="group" aria-label="Chiều lệnh">
+          <button
+            type="button"
+            data-side="buy"
+            aria-pressed={input.side === 'buy'}
+            disabled={busy}
+            onClick={() => change({ side: 'buy' })}
+          >
+            Mua {marketInfo.base.symbol}
+          </button>
+          <button
+            type="button"
+            data-side="sell"
+            aria-pressed={input.side === 'sell'}
+            disabled={busy}
+            onClick={() => change({ side: 'sell' })}
+          >
+            Bán {marketInfo.base.symbol}
           </button>
         </div>
         {market ? (
@@ -297,6 +307,25 @@ export function LimitOrderForm({
             onChange={(e) => change({ quantity: e.target.value })}
           />
         </label>
+        {spot && !market && (
+          <label className="allocation">
+            <input
+              type="range"
+              min="0"
+              max={Number(steps)}
+              aria-valuetext={String(allocation) + '%'}
+              aria-label="Tỷ lệ số dư khả dụng"
+              disabled={busy || !maxQuantity}
+              value={Number(position > steps ? steps : position)}
+              onChange={(event) => {
+                if (!lot || !maxQuantity) return;
+                const lots = (maxLots * BigInt(event.target.value)) / steps;
+                change({ quantity: lots ? formatUnits(lots * lot, marketInfo.base.decimals) : '' });
+              }}
+            />
+            <span>{String(allocation)}%</span>
+          </label>
+        )}
         {!market && (
           <label>
             Thời hạn lệnh
@@ -313,25 +342,31 @@ export function LimitOrderForm({
             </select>
           </label>
         )}
-        <button disabled={!account || busy || (!market && !input.price) || !input.quantity}>
-          {!wallet
-            ? 'Cần kết nối ví Testnet'
-            : !walletReady
-              ? 'Chuyển ví sang Sui Testnet'
-              : !account
-                ? 'Cần tài khoản giao dịch'
-                : preparing
-                  ? 'Đang mô phỏng lệnh…'
-                  : market
-                    ? 'Xem lại lệnh IOC'
-                    : input.replaceOrderId
-                      ? 'Xem lại lệnh thay thế'
-                      : 'Xem lại lệnh giới hạn'}
-        </button>
+        {spot && !wallet ? (
+          <div className="ticket-connect">
+            <WalletControlLoader />
+          </div>
+        ) : (
+          <button disabled={!account || busy || (!market && !input.price) || !input.quantity}>
+            {!wallet
+              ? 'Cần kết nối ví Testnet'
+              : !walletReady
+                ? 'Chuyển ví sang Sui Testnet'
+                : !account
+                  ? 'Cần tài khoản giao dịch'
+                  : preparing
+                    ? 'Đang mô phỏng lệnh…'
+                    : market
+                      ? 'Xem lại lệnh IOC'
+                      : input.replaceOrderId
+                        ? 'Xem lại lệnh thay thế'
+                        : 'Xem lại lệnh giới hạn'}
+          </button>
+        )}
         {spot && wallet && walletReady && !account && (
           <p className="spot-account-hint">
-            Ví chưa có tài khoản giao dịch. Mở tab Số dư bên dưới để tạo tài khoản rồi nạp token
-            đặt lệnh.
+            Ví chưa có tài khoản giao dịch. Mở tab Số dư bên dưới để tạo tài khoản rồi nạp token đặt
+            lệnh.
           </p>
         )}
       </form>
@@ -342,7 +377,7 @@ export function LimitOrderForm({
             <dd>
               {balance === undefined
                 ? '—'
-                : `${formatUnits(balance, token === 'SUI' ? 9 : 6)} ${token}`}
+                : `${formatUnits(balance, input.side === 'buy' ? marketInfo.quote.decimals : marketInfo.base.decimals)} ${token}`}
               {!market && maxQuantity !== undefined && maxQuantity > 0n && (
                 <button
                   type="button"
@@ -358,11 +393,13 @@ export function LimitOrderForm({
             </dd>
           </div>
           <div>
-            <dt>Tổng theo giá Limit</dt>
+            <dt>{market ? 'Loại khớp' : 'Tổng theo giá Limit'}</dt>
             <dd>
-              {total === undefined
-                ? '—'
-                : `${formatUnits(total, marketInfo.quote.decimals)} ${marketInfo.quote.symbol}`}
+              {market
+                ? 'IOC'
+                : total === undefined
+                  ? '—'
+                  : `${formatUnits(total, marketInfo.quote.decimals)} ${marketInfo.quote.symbol}`}
             </dd>
           </div>
           <div>

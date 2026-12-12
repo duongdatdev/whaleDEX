@@ -282,3 +282,15 @@ it('keeps the spot form honest while the trading account is still loading', asyn
   fireEvent.change(screen.getByLabelText('Số lượng lệnh (SUI)'), { target: { value: '1' } });
   expect(screen.getByRole('button', { name: 'Xem lại lệnh giới hạn' })).toBeEnabled();
 });
+
+it('sizes spot allocation in whole lots and hides it for market orders', async () => {
+  render(<LimitOrders tracker={tracker} now={Date.now()} version={0} spot lotSize={0.1} />);
+  await screen.findByRole('button', { name: 'Xem lại lệnh giới hạn' });
+  fireEvent.click(screen.getByRole('button', { name: 'Bán SUI' }));
+  const slider = screen.getByRole('slider');
+  fireEvent.change(slider, { target: { value: '5' } });
+  expect(screen.getByLabelText('Số lượng lệnh (SUI)')).toHaveValue('0.5');
+  expect(slider).toHaveAttribute('aria-valuetext', '50%');
+  fireEvent.click(screen.getByRole('button', { name: 'Market' }));
+  expect(screen.queryByRole('slider')).not.toBeInTheDocument();
+});
