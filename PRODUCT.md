@@ -8,11 +8,11 @@ web
 
 ## Users
 
-Individual spot traders using Sui Testnet who want to inspect a market, understand a trade before signing, and follow their assets and on-chain activity.
+Web3 users from beginners to experienced traders. Beginners need understandable trade reviews and clear network/token context; experienced users need market depth, order controls, and precise transaction state. The MVP serves spot traders on Sui Testnet. These are product hypotheses, not validated research findings.
 
 ## Product Purpose
 
-WhaleDEX provides a non-custodial spot trading experience on Sui with DeepBookV3. Users connect their own Sui wallet, review and sign transactions themselves, and use WhaleDEX to understand markets, trading-account balances, orders, and activity. Success means users can complete these tasks with clear transaction state and without confusing Testnet assets for real funds.
+WhaleDEX is a Web3 financial platform with a decentralized exchange (DEX) at its core. Its first release provides non-custodial spot trading on Sui with DeepBookV3. Users connect their own Sui wallet, review and sign transactions themselves, and understand markets, trading-account balances, orders, and activity. The broader platform vision is documented separately from the Testnet MVP; success requires clear transaction state and no confusion between Testnet assets and real funds.
 
 ## Positioning
 
@@ -36,7 +36,7 @@ The product is named WhaleDEX. The user requested a distinct whale/ocean identit
 
 ## Evidence on Hand
 
-The repository contains the approved MVP scope in `docs/prd-whaledex.md`, current implementation in `apps/web` and `apps/api`, and Testnet verification notes in `docs/testnet-verification.md`. No customer research, testimonials, or production market metrics are established; do not invent them.
+The canonical requirements are in `docs/product/prd.md`; vision, MVP scope, and roadmap are in `docs/product/`. Current implementation is in `apps/web` and `apps/api`; Testnet evidence and gaps are in `docs/testnet-verification.md`. No customer research, testimonials, or production market metrics are established; do not invent them.
 
 ## Product Principles
 
