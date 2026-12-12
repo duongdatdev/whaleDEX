@@ -42,7 +42,7 @@ Applications may depend on packages but must not import each other's code. `shar
 
 The PRD is the product source of truth, code and schemas describe implemented behavior, the roadmap controls delivery order, and ADRs record accepted architecture decisions. Planned behavior is not considered implemented until it exists in code and passes the relevant release checks.
 
-The supporting Chapter 3 requirements package contains the [AI-assisted requirements guide](docs/chapter-3/README.md), [MVP PRD](docs/archive/chapter-3-mvp-prd.md), [practical lab](docs/chapter-3/practical-lab.md), and [traceability matrix](docs/chapter-3/traceability-matrix.md). It is a requirements baseline, not proof that the described product features are implemented; assumption-derived items must be validated before blockchain integration begins.
+The [Chapter 3 guide](docs/learning/README.md) and [lab](docs/learning/practical-lab.md) explain how to use the [traceability matrix](docs/testing/traceability.md).
 
 ## Getting started
 

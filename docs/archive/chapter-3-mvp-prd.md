@@ -88,4 +88,4 @@ Non-functional IDs: NFR-SEC-01, NFR-SEC-02, NFR-DATA-01, NFR-REL-01, NFR-A11Y-01
 
 ## 7. Definition of done
 
-Done requires accepted happy/failure-path tests, correct loading/empty/stale/error states, browser verification for UI, relevant format/lint/typecheck/test/build checks, updated docs/config and an atomic commit. Planned descriptions must be replaced with source and test evidence in the [traceability matrix](../chapter-3/traceability-matrix.md) as implementation lands.
+Done requires accepted happy/failure-path tests, correct loading/empty/stale/error states, browser verification for UI, relevant format/lint/typecheck/test/build checks, updated docs/config and an atomic commit. Planned descriptions must be replaced with source and test evidence in the [traceability matrix](../testing/traceability.md) as implementation lands.
