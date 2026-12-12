@@ -106,6 +106,16 @@ beforeEach(() => {
 function mount(marketId: 'SUI_DBUSDC' | 'DEEP_SUI' = 'SUI_DBUSDC') {
   return render(<LimitOrders tracker={tracker} now={Date.now()} version={0} marketId={marketId} />);
 }
+it('shows compact funding controls and a full accessible manager ID disclosure', async () => {
+  render(<LimitOrders tracker={tracker} now={Date.now()} version={0} fundingOnly />);
+  await screen.findByRole('region', { name: 'Số dư tài khoản' });
+  expect(screen.getByText(/0x222222…222222/)).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Hiện đầy đủ Manager ID'));
+  expect(screen.getByText(manager)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Rút về ví' }));
+  expect(screen.getByRole('button', { name: 'Rút về ví' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText('Số dư ví và DeepBook')).toBeInTheDocument();
+});
 it('reviews deposits before calling the wallet and invalidates review when inputs change', async () => {
   mount();
   await screen.findByRole('table');

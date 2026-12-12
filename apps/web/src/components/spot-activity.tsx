@@ -16,6 +16,7 @@ export function SpotActivity({
   version = 0,
   id = 'open-orders',
   marketId = 'SUI_DBUSDC',
+  className,
 }: {
   balances?: ReactNode;
   children?: ReactNode;
@@ -26,6 +27,7 @@ export function SpotActivity({
   version?: number;
   id?: string;
   marketId?: MarketId;
+  className?: string;
 }) {
   const tabs = balances ? (['Số dư', ...tradeViews] as const) : tradeViews;
   const [active, setActive] = useState<(typeof tabs)[number]>(tabs[0]);
@@ -33,7 +35,7 @@ export function SpotActivity({
   return (
     <section
       id={id}
-      className="panel spot-open-orders"
+      className={`panel spot-open-orders ${className ?? ''}`}
       aria-label="Giao dịch của tôi"
       tabIndex={-1}
     >

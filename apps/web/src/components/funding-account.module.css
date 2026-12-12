@@ -1,0 +1,283 @@
+.account {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 20px;
+  padding: clamp(16px, 2.4vw, 28px) !important;
+  background: linear-gradient(120deg, #0d1827, #0b1322 58%);
+}
+:global(.trading-workspace) .account {
+  margin-top: 0;
+}
+
+.account > p,
+.account > :global(.table-scroll),
+.account > :global(form),
+.account > :global([role='alert']),
+.account > :global([role='status']),
+.account > :global(.review) {
+  grid-column: 1 / -1;
+}
+:global(.trading-workspace) .account > p {
+  margin-block: 3px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+.stale {
+  padding: 8px 10px;
+  border-inline-start: 3px solid var(--color-warning);
+  background: rgb(245 197 106 / 8%);
+  color: var(--color-warning) !important;
+}
+.account h2 {
+  margin: 0;
+}
+.refresh {
+  min-height: 34px !important;
+  padding: 5px 10px !important;
+  background: transparent !important;
+  color: var(--color-text-muted) !important;
+  font-size: 12px !important;
+}
+.refresh:hover:not(:disabled) {
+  background: var(--color-surface-hover) !important;
+  color: var(--color-text) !important;
+}
+.manager {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+  margin: 0 !important;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+.manager > span {
+  color: var(--color-text);
+}
+.manager > p {
+  margin: 0 !important;
+}
+.fullId {
+  position: relative;
+  margin: 0 !important;
+}
+.fullId summary {
+  color: var(--color-primary);
+  cursor: pointer;
+}
+.fullId code {
+  display: block;
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+}
+.balanceTable {
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+.balanceTable::after {
+  content: 'Vuốt ngang để xem đủ số dư';
+  display: none;
+  padding: 6px 10px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+.balanceTable table {
+  min-width: 570px;
+}
+:global(.trading-workspace) .balanceTable th,
+:global(.trading-workspace) .balanceTable td {
+  padding: 10px 12px !important;
+  white-space: nowrap;
+  font-size: 12px;
+}
+:global(.trading-workspace) .balanceTable thead th {
+  color: var(--color-text-muted);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+}
+:global(.trading-workspace) .balanceTable caption {
+  padding: 10px 12px 8px;
+}
+:global(.trading-workspace) .balanceTable th:first-child,
+:global(.trading-workspace) .balanceTable td:first-child {
+  text-align: left;
+}
+.coin {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.coinIcon {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 50%;
+  background: var(--color-surface-raised);
+  color: var(--color-primary);
+  font: 600 11px var(--font-family-mono);
+}
+.dbusdc {
+  color: #b3a0ff;
+}
+.deep {
+  color: #f1c96a;
+}
+:global(.trading-workspace) .fundingForm {
+  grid-template-columns: minmax(150px, 0.8fr) minmax(140px, 0.8fr) minmax(170px, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  margin-top: 0 !important;
+  padding: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: #09111e;
+}
+.fundingForm label {
+  gap: 6px !important;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+.fundingForm :global(input),
+.fundingForm :global(select) {
+  min-height: 40px;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+.fundingForm > button {
+  min-height: 40px;
+  padding: 8px 14px;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.actionTabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 3px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+.actionTabs legend {
+  padding-inline: 4px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+.actionTabs button {
+  min-height: 34px !important;
+  padding: 5px 8px !important;
+  background: transparent !important;
+  color: var(--color-text-muted) !important;
+  font-size: 11px !important;
+}
+.actionTabs button[aria-pressed='true'] {
+  background: var(--color-surface-hover) !important;
+  color: var(--color-primary) !important;
+}
+.activity {
+  grid-column: 1 / -1;
+}
+.activity :global(.activity-switch) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 12px;
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: #09111e;
+}
+.activity :global(.activity-switch button) {
+  min-height: 36px;
+  padding: 6px 12px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+.activity :global(.activity-switch button[aria-pressed='true']) {
+  background: var(--color-surface-hover);
+  color: var(--color-primary);
+}
+.activity :global(.limit-ticket) {
+  margin-top: 4px;
+  padding-top: 12px;
+}
+.activity :global(.limit-ticket > p:first-of-type) {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.activity :global(.limit-ticket > p:first-of-type):has(+ .table-scroll) {
+  color: var(--color-warning);
+}
+.activity :global(.limit-ticket > .row > button) {
+  min-height: 34px;
+  padding: 5px 10px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+.activity :global(.orders-table) {
+  min-width: 600px;
+}
+.activity :global(.orders-table th),
+.activity :global(.orders-table td) {
+  padding: 9px 10px;
+  font-size: 12px;
+}
+.activity :global(.orders-table th:first-child),
+.activity :global(.orders-table td:first-child) {
+  text-align: left;
+}
+.activity :global(.open-orders-bulk-actions button),
+.activity :global(.open-order-actions button) {
+  min-height: 34px;
+  padding: 5px 9px;
+  font-size: 11px;
+}
+
+@media (max-width: 860px) {
+  :global(.trading-workspace) .fundingForm {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .actionTabs {
+    grid-column: 1 / -1;
+  }
+  .fundingForm > button {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 560px) {
+  .account {
+    grid-template-columns: 1fr auto;
+    gap: 8px 10px;
+  }
+  :global(.trading-workspace) .fundingForm {
+    grid-template-columns: 1fr;
+    padding: 11px;
+  }
+  .actionTabs,
+  .fundingForm > button {
+    grid-column: auto;
+  }
+  .activity :global(.activity-switch) {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .activity :global(.activity-switch button) {
+    padding-inline: 4px;
+    font-size: 11px;
+  }
+  .balanceTable::after {
+    display: block;
+  }
+}
