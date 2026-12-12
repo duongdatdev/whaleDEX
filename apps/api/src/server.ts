@@ -3,7 +3,7 @@ import { buildApp } from './app.js';
 import { parseEnv } from './env.js';
 import { createStorageRuntime } from './storage-runtime.js';
 import { createPortfolioPricesReader } from './market-reference.js';
-import { createMarketTradesReader } from './market-trades.js';
+import { createAlertTradesReader } from './market-trades.js';
 
 config({ path: new URL('../.env', import.meta.url), quiet: true });
 const env = parseEnv(process.env);
@@ -16,7 +16,7 @@ const storage = createStorageRuntime(env.DATABASE_URL, {
     );
   },
 });
-const readTrades = createMarketTradesReader();
+const readAlertTrades = createAlertTradesReader();
 const app = buildApp(
   { logger: true },
   {
@@ -29,11 +29,7 @@ const app = buildApp(
     storageStatus: () => storage.status,
     origin: env.APP_ORIGIN,
     adminWallets: new Set(env.ADMIN_WALLET_ADDRESSES),
-    loadAlertTrades: async () => {
-      const market = await readTrades({ limit: 100, since: Date.now() - 600_000 });
-      if (market.status === 'unavailable') throw new Error('ALERT_PRICE_UNAVAILABLE');
-      return market.status === 'live' ? (market.data ?? []) : [];
-    },
+    loadAlertTrades: readAlertTrades,
     loadPortfolioPrices: createPortfolioPricesReader(),
   },
 );

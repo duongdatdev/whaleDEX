@@ -12,12 +12,13 @@ import { registerOutcomes } from './outcomes.js';
 import { registerAdmin } from './admin.js';
 import { registerWalletReferrals } from './wallet-referrals.js';
 import type { StorageState } from '@whaledex/shared/storage-status';
+import type { AlertTradeRange, AlertTradeRangeResult } from './market-trades.js';
 
 export type ApplicationDependencies = PortfolioDependencies & {
   store?: DocumentStore;
   origin?: string;
   now?: () => number;
-  loadAlertTrades?: () => Promise<AlertTrade[]>;
+  loadAlertTrades?: (range: AlertTradeRange) => Promise<AlertTrade[] | AlertTradeRangeResult>;
   storageStatus?: () => StorageState;
   alertPollMs?: number;
   adminWallets?: ReadonlySet<string>;
