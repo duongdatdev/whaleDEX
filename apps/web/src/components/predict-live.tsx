@@ -4,6 +4,7 @@ import type { MintPlan, QueuedOrderView, SellPlan } from '@mysten/deepbook-v3/pr
 import { cost } from '@mysten/deepbook-v3/predict';
 import { useCurrentAccount, useCurrentClient, useCurrentNetwork } from '@mysten/dapp-kit-react';
 import Link from 'next/link';
+import { formatPredictPrice, formatReviewPrice } from './predict-price';
 import { PredictAssetIcon } from './predict-asset-icon';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PredictBoard, PredictMarketDetail } from '../lib/predict-live';
@@ -23,10 +24,6 @@ import styles from './predict-live.module.css';
 
 const money = (value: number) =>
   value.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 6 });
-
-function oddsLabel(value: number | null | undefined) {
-  return value === null || value === undefined ? '—' : `${(value * 100).toFixed(2)}¢`;
-}
 
 function expiry(value: bigint) {
   return new Date(Number(value)).toLocaleString('vi-VN', {
@@ -247,7 +244,7 @@ function PredictMarketDetailView({
             onClick={() => onTrade('up')}
           >
             <span>Mua Có · trên mốc</span>
-            <strong>{hasPrice ? oddsLabel(market?.up) : '—'}</strong>
+            <strong>{hasPrice ? formatPredictPrice(market?.up) : '—'}</strong>
           </button>
           <button
             type="button"
@@ -255,7 +252,7 @@ function PredictMarketDetailView({
             onClick={() => onTrade('down')}
           >
             <span>Mua Không · dưới hoặc bằng</span>
-            <strong>{hasPrice ? oddsLabel(market?.down) : '—'}</strong>
+            <strong>{hasPrice ? formatPredictPrice(market?.down) : '—'}</strong>
           </button>
         </div>
       </section>
@@ -1319,11 +1316,11 @@ export function PredictLive({
                       key={outcome}
                       type="button"
                       aria-pressed={side === outcome}
-                      aria-label={`${outcome === 'up' ? 'Có' : 'Không'} ${oddsLabel(selected[outcome])}`}
+                      aria-label={`${outcome === 'up' ? 'Có' : 'Không'} ${formatPredictPrice(selected[outcome])}`}
                       onClick={() => setSide(outcome)}
                     >
                       <span>{outcome === 'up' ? 'Có' : 'Không'}</span>
-                      <strong>{oddsLabel(selected[outcome])}</strong>
+                      <strong>{formatPredictPrice(selected[outcome])}</strong>
                     </button>
                   ))}
                 </div>
@@ -1346,7 +1343,7 @@ export function PredictLive({
                   >
                     {[1, 3, 5, 10].map((cents) => (
                       <option key={cents} value={cents}>
-                        {cents}¢/hợp đồng
+                        {formatPredictPrice(cents / 100)}/hợp đồng
                       </option>
                     ))}
                   </select>
@@ -1669,7 +1666,7 @@ export function PredictLive({
                       </div>
                       <div>
                         <dt>Giá bán hiện tại</dt>
-                        <dd>{(sellReview.value.quote.probability * 100).toFixed(2)}¢</dd>
+                        <dd>{formatPredictPrice(sellReview.value.quote.probability)}</dd>
                       </div>
                       <div>
                         <dt>Tiền về nếu khớp</dt>
@@ -1685,7 +1682,9 @@ export function PredictLive({
                       </div>
                       <div>
                         <dt>Giới hạn trượt</dt>
-                        <dd>{sellReview.value.slippage.cents}¢/hợp đồng</dd>
+                        <dd>
+                          {formatPredictPrice(sellReview.value.slippage.cents / 100)}/hợp đồng
+                        </dd>
                       </div>
                     </dl>
                     <p>
@@ -1730,7 +1729,7 @@ export function PredictLive({
                     </div>
                     <div>
                       <dt>Giá báo mỗi hợp đồng</dt>
-                      <dd>{money(activePlan.value.pricePerContract * 100)}¢</dd>
+                      <dd>{formatReviewPrice(activePlan.value.pricePerContract)}</dd>
                     </div>
                     <div>
                       <dt>Ngân sách lệnh tối đa (trước phí xếp lệnh)</dt>
@@ -1750,7 +1749,7 @@ export function PredictLive({
                     </div>
                     <div>
                       <dt>Độ trượt giá</dt>
-                      <dd>{activePlan.value.slippage.cents}¢/hợp đồng</dd>
+                      <dd>{formatPredictPrice(activePlan.value.slippage.cents / 100)}/hợp đồng</dd>
                     </div>
                   </dl>
                   <p>
