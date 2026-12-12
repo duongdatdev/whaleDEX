@@ -301,6 +301,8 @@ describe('PredictLive', () => {
     fireEvent.click(within(featured).getByRole('button', { name: /^Không/ }));
 
     const ticket = await screen.findByRole('dialog', { name: 'Phiếu dự đoán' });
+    expect(within(ticket).getByRole('presentation')).toHaveAttribute('src', '/coins/eth.svg');
+    expect(within(ticket).getByRole('group', { name: 'Hành động giao dịch' })).toBeVisible();
     expect(within(ticket).getByRole('button', { name: 'Không 40.00¢' })).toHaveAttribute(
       'aria-pressed',
       'true',
