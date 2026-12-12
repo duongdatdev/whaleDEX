@@ -29,7 +29,7 @@ it('subtracts the last pre-window cumulative value and offers 24 hour, 7 day, an
     target: { value: '1' },
   });
   expect(screen.getByText('-1')).toBeInTheDocument();
-  expect(screen.getByText(/Fill history is incomplete/)).toBeInTheDocument();
+  expect(screen.getByText('Lịch sử lệnh khớp chưa đầy đủ.')).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Khoảng thời gian PnL đã thực hiện'), {
     target: { value: '30' },
   });
@@ -38,8 +38,6 @@ it('subtracts the last pre-window cumulative value and offers 24 hour, 7 day, an
 
 it('shows an explicit empty state when there are no verified realized fills', () => {
   render(<RealizedPnlHistory now={100} series={[]} reasons={['No fills observed.']} />);
-  expect(
-    screen.getByText('Chưa có fill đã thực hiện trong khoảng thời gian này.'),
-  ).toBeInTheDocument();
-  expect(screen.getByText(/No fills observed/)).toBeInTheDocument();
+  expect(screen.getByText('Chưa có lệnh khớp trong khoảng thời gian này.')).toBeInTheDocument();
+  expect(screen.getByText('Chưa ghi nhận lệnh khớp.')).toBeInTheDocument();
 });

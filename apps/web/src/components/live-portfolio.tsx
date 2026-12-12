@@ -6,7 +6,7 @@ import {
   type PortfolioWallet,
   type PortfolioHistory,
 } from '@whaledex/shared';
-import styles from '../app/assets/portfolio.module.css';
+import styles from './portfolio-analytics.module.css';
 
 export function formatRawAmount(raw: string, decimals: number): string {
   if (raw.startsWith('-')) return '-' + formatRawAmount(raw.slice(1), decimals);
@@ -15,6 +15,17 @@ export function formatRawAmount(raw: string, decimals: number): string {
   const fraction = padded.slice(-decimals).replace(/0+$/, '');
   return padded.slice(0, -decimals) + (fraction ? '.' + fraction : '');
 }
+
+function formatSnapshotTime(time: number): string {
+  const date = new Date(time);
+  const dateKey = new Intl.DateTimeFormat('vi-VN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+  return `${dateKey} · ${new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' }).format(date)}`;
+}
+
 export function LivePortfolio({
   owner,
   historyEnabled = false,
@@ -121,7 +132,7 @@ function PortfolioForOwner({
   if (segment.length) fullSegments.push(segment);
   return (
     <section
-      className={styles.positions}
+      className={styles.valuationSection}
       aria-label={
         showBalances
           ? 'Tổng quan danh mục Testnet'
@@ -130,7 +141,7 @@ function PortfolioForOwner({
             : 'Định giá danh mục hiện tại'
       }
     >
-      <div className={styles.panelTitle}>
+      <div className={styles.panelHeading}>
         {showBalances ? (
           <h2>Số dư ví Testnet</h2>
         ) : historyEnabled ? (
@@ -139,7 +150,7 @@ function PortfolioForOwner({
           <h3>Định giá danh mục hiện tại</h3>
         )}
         <button
-          className="btn btn-secondary"
+          className={styles.refreshButton}
           disabled={pending}
           onClick={() => {
             setPending(true);
@@ -149,17 +160,23 @@ function PortfolioForOwner({
           {showBalances ? 'Đọc lại số dư' : historyEnabled ? 'Làm mới lịch sử' : 'Đọc lại giá trị'}
         </button>
       </div>
-      {showBalances && <p>Chỉ đọc các token hỗ trợ trong ví Testnet.</p>}
+      {showBalances && (
+        <p className={styles.subtle}>Chỉ đọc các token được hỗ trợ trong ví Testnet.</p>
+      )}
       {pending && (
-        <p role="status">
+        <p className={styles.pendingState} role="status">
           {showBalances ? 'Đang đọc số dư Testnet…' : 'Đang đọc lịch sử định giá…'}
         </p>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
       {showBalances && wallet && !error && (
-        <>
+        <div className={styles.plainSection}>
           <p>Cập nhật: {new Date(wallet.updatedAt).toLocaleString('vi-VN')}</p>
-          <table>
+          <table className={styles.balanceTable}>
             <caption>Số dư token do nhà cung cấp Testnet trả về</caption>
             <thead>
               <tr>
@@ -176,40 +193,75 @@ function PortfolioForOwner({
               ))}
             </tbody>
           </table>
-          {!wallet.balances.length && <p>Ví chưa có token được hỗ trợ.</p>}
-        </>
+          {!wallet.balances.length && (
+            <p className={styles.emptyState}>Ví chưa có token được hỗ trợ.</p>
+          )}
+        </div>
       )}
       {showValuation && wallet?.valuation && !error && (
-        <div aria-label="Định giá danh mục hiện tại">
-          <h3>Giá trị hiện tại · DBUSDC</h3>
-          <p>
-            {wallet.valuation.totalAssets > 0 && wallet.valuation.valuedAssets === 0
-              ? 'Chưa định giá được'
-              : `${wallet.valuation.partialValue.toLocaleString('vi-VN', { maximumFractionDigits: 8 })} DBUSDC`}
-            {' · '}
-            {wallet.valuation.valuedAssets}/{wallet.valuation.totalAssets} tài sản được định giá
-          </p>
+        <div className={styles.plainSection} aria-label="Định giá danh mục hiện tại">
+          <div className={styles.valuationTitle}>
+            <h3>Giá trị hiện tại</h3>
+            <small>DBUSDC</small>
+          </div>
+          <dl className={styles.valuationMetrics}>
+            <div>
+              <dt>
+                {wallet.valuation.valuedAssets < wallet.valuation.totalAssets
+                  ? 'Giá trị đã định giá'
+                  : 'Tổng giá trị'}
+              </dt>
+              <dd>
+                {wallet.valuation.totalAssets > 0 && wallet.valuation.valuedAssets === 0
+                  ? 'Chưa định giá được'
+                  : `${wallet.valuation.valuedAssets < wallet.valuation.totalAssets ? '≈ ' : ''}${wallet.valuation.partialValue.toLocaleString('vi-VN', { maximumFractionDigits: 8 })} DBUSDC`}
+              </dd>
+            </div>
+            <div>
+              <dt>Có giá tham chiếu</dt>
+              <dd>
+                {wallet.valuation.valuedAssets}/{wallet.valuation.totalAssets}
+              </dd>
+            </div>
+            <div>
+              <dt>Cập nhật</dt>
+              <dd>{new Date(wallet.valuation.asOf).toLocaleTimeString('vi-VN')}</dd>
+            </div>
+          </dl>
           {wallet.valuation.missingPrices.length > 0 && (
-            <>
-              <p role="status">Thiếu giá tham chiếu cho các tài sản sau:</p>
-              <ul>
-                {wallet.valuation.missingPrices.map((coin) => (
-                  <li key={coin.symbol}>
-                    {coin.symbol}: {formatRawAmount(coin.raw, coin.decimals)}
-                  </li>
-                ))}
-              </ul>
-            </>
+            <details className={styles.missingPrices}>
+              <summary>
+                Thiếu giá · {wallet.valuation.missingPrices.map((coin) => coin.symbol).join(', ')}
+              </summary>
+              <div className={styles.balanceTableWrap}>
+                <table className={styles.missingTable}>
+                  <thead>
+                    <tr>
+                      <th scope="col">Tài sản</th>
+                      <th scope="col">Số dư ví</th>
+                      <th scope="col">Giá</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {wallet.valuation.missingPrices.map((coin) => (
+                      <tr key={coin.symbol}>
+                        <th scope="row">{coin.symbol}</th>
+                        <td>{formatRawAmount(coin.raw, coin.decimals)}</td>
+                        <td>Chưa có</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
           )}
-          <small>
-            Giá tham chiếu lúc {new Date(wallet.valuation.asOf).toLocaleString('vi-VN')}
-          </small>
+          <p className={styles.subtle}>Giá tham chiếu đã quan sát trên Testnet.</p>
         </div>
       )}
       {historyEnabled && showBalances && <h3>Giá trị lịch sử được ghi nhận</h3>}
       {historyEnabled && (
-        <label>
-          Khoảng thời gian{' '}
+        <label className={styles.periodControl}>
+          <span>Khoảng thời gian</span>
           <select
             aria-label="Khoảng thời gian lịch sử"
             value={days}
@@ -226,15 +278,20 @@ function PortfolioForOwner({
       )}
       {historyEnabled && history ? (
         <>
-          <p>
-            Độ phủ: {history.recordedDays}/{history.requestedDays} ngày.{' '}
-            {history.complete
-              ? 'Đủ định giá trong kỳ được ghi.'
-              : 'Chưa đủ lịch sử hoặc giá quy đổi.'}{' '}
-            Không tính lãi/lỗ khi chưa có đầy đủ dòng tiền.
-          </p>
+          <div className={styles.coverageLine}>
+            <span className={styles.coverageBadge} data-complete={history.complete}>
+              {history.complete ? 'Đủ dữ liệu' : 'Chưa đủ dữ liệu'}
+            </span>
+            <span>
+              {history.recordedDays}/{history.requestedDays} ngày
+            </span>
+          </div>
+          {!history.complete && (
+            <p className={styles.chartNote}>Chưa tính PnL khi thiếu dòng tiền đầy đủ.</p>
+          )}
           {plotted.length > 0 && (
             <svg
+              className={styles.chart}
               viewBox="0 0 600 160"
               role="img"
               aria-label="Giá trị DBUSDC đã quan sát; điểm một phần được đánh dấu riêng và không nối với đường định giá đầy đủ"
@@ -274,9 +331,13 @@ function PortfolioForOwner({
               point.value === null &&
               point.partialValue !== undefined &&
               (point.valuedAssets === undefined || point.valuedAssets > 0),
-          ) && <p>Điểm màu vàng là giá trị một phần, không thể so sánh như lãi/lỗ.</p>}
+          ) && (
+            <p className={styles.chartNote}>
+              Điểm màu vàng là giá trị một phần, không dùng để so sánh lãi/lỗ.
+            </p>
+          )}
           {history.snapshots.length ? (
-            <table>
+            <table className={styles.historyTable}>
               <caption>Giá trị quan sát, không nội suy ngày thiếu</caption>
               <thead>
                 <tr>
@@ -288,7 +349,11 @@ function PortfolioForOwner({
               <tbody>
                 {history.snapshots.map((point) => (
                   <tr key={point.time}>
-                    <td>{new Date(point.time).toLocaleDateString('vi-VN')}</td>
+                    <td>
+                      <time dateTime={new Date(point.time).toISOString()}>
+                        {formatSnapshotTime(point.time)}
+                      </time>
+                    </td>
                     <td>
                       {point.value === null
                         ? 'Chưa đủ dữ liệu'
@@ -309,7 +374,9 @@ function PortfolioForOwner({
               </tbody>
             </table>
           ) : (
-            <p>Chưa ghi nhận lịch sử. Lịch sử bắt đầu từ lần đọc số dư đầu tiên.</p>
+            <p className={styles.emptyState}>
+              Chưa ghi nhận lịch sử. Lịch sử bắt đầu từ lần đọc số dư đầu tiên.
+            </p>
           )}
         </>
       ) : null}
