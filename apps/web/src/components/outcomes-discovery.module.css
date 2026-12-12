@@ -158,8 +158,39 @@
 }
 .ticker {
   overflow: auto;
-  scrollbar-width: thin;
   padding: 3px;
+}
+.ticker,
+.side {
+  --scroll-thumb: color-mix(in srgb, var(--color-text-muted) 42%, transparent);
+}
+.ticker:is(:hover, :focus-within),
+.side:is(:hover, :focus-within) {
+  --scroll-thumb: color-mix(in srgb, var(--color-primary) 65%, transparent);
+}
+@supports selector(::-webkit-scrollbar) {
+  :is(.ticker, .side)::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  :is(.ticker, .side)::-webkit-scrollbar-button {
+    display: none;
+  }
+  :is(.ticker, .side)::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 8px;
+    background: var(--scroll-thumb) padding-box;
+  }
+  :is(.ticker, .side)::-webkit-scrollbar-thumb:hover {
+    background-color: var(--color-primary);
+  }
+}
+@supports not selector(::-webkit-scrollbar) {
+  .ticker,
+  .side {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
 }
 .ticker button {
   display: flex;
@@ -342,7 +373,6 @@
   align-self: stretch;
   contain: size;
   overflow-y: auto;
-  scrollbar-width: thin;
 }
 .sectionTitle h2 {
   font-size: 16px;
