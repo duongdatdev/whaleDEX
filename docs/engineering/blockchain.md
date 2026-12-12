@@ -1,23 +1,28 @@
-# Blockchain: Sui và DeepBookV3
+# Sui Testnet và DeepBookV3
 
-## Deployment và identities
+## Xác định tài sản
 
-MVP chỉ giao dịch trên Sui Testnet. Client `createSuiClient` dùng shared network resolver, gRPC URL override và timeout. DeepBook SDK cung cấp coin types/pool IDs qua `testnetCoins` và `testnetPools`; web allowlist các cặp trong `deepbook.ts`, shared package định nghĩa enum market/symbol/decimals cho contract. Ticker là nhãn hiển thị, không phải identity; giao dịch xác nhận coin type và pool theo deployment SDK Testnet. API market catalog đọc pool params từ chain. Không có token/pool tự do trong flow MVP.
+Đối chiếu [cấu hình mạng](../../packages/shared/src/sui-networks.ts), [client Sui](../../apps/web/src/lib/sui-client.ts) và [danh mục thị trường](../../apps/web/src/lib/deepbook.ts). Cặp giao dịch được chọn từ danh sách cho phép. Định danh dựa trên mạng, package, pool và loại token đầy đủ. Hai token cùng ký hiệu có thể là tài sản khác nhau.
 
-## Custody và signing
+[SDK web](../../apps/web/package.json) cung cấp `testnetCoins` và `testnetPools`. Đối chiếu riêng [phiên bản ở API](../../apps/api/package.json) khi đổi SDK. [Script Testnet](../../apps/web/scripts/verify-testnet.mjs) đọc registry, kiểm tra package, loại pool và decimals. Kết quả chỉ phản ánh mạng tại thời điểm đọc.
 
-Ví Sui của người dùng giữ khóa, xác thực địa chỉ và ký transaction. Client dựng transaction bằng `@mysten/sui` + `@mysten/deepbook-v3`, mô phỏng trước khi hiển thị review. Không gửi private key đến API, không server-sign/relayer. DeepBook `BalanceManager` là shared object để giữ tài sản đặt lệnh; nạp/rút và order actions đều do owner ký. API kiểm tra package gốc/loại object/ownership khi phục vụ account reads.
+| Token                | Chữ số thập phân | Một token tính theo đơn vị nhỏ nhất |
+| -------------------- | ---------------: | ----------------------------------: |
+| SUI, WAL             |                9 |                       1 000 000 000 |
+| DBUSDC, DEEP, DBUSDT |                6 |                           1 000 000 |
+| DBTC                 |                8 |                         100 000 000 |
 
-## Định lượng, gas và quote
+[Schema dùng chung](../../packages/shared/src/accounts.ts) định nghĩa độ chính xác. [parseUnits](../../apps/web/src/lib/amounts.ts) nhận dấu chấm hoặc phẩy, chuyển sang `bigint` và từ chối lượng bằng 0, vượt u64 hoặc có quá nhiều chữ số thập phân.
 
-Coin amount được biểu diễn bằng integer `bigint` theo decimals: SUI/WAL 9, DBUSDC/DEEP/DBUSDT 6, DBTC 8 theo registry đang dùng. `parseUnits` chặn precision vượt decimals và giới hạn u64. Giá/quantity phải thỏa tick/lot/minimum size lấy từ pool; không làm tròn tùy tiện để âm thầm biến đổi ý định. `minimumOutput` dùng integer division và làm tròn xuống; một số lượng không thể biểu diễn hợp lệ sẽ bị từ chối. UI nên hiển thị lượng/rules trước ký.
+## Hai cơ chế bảo vệ giá
 
-Gas budget hiện khai báo `100_000_000` MIST (0,1 SUI) làm reserve/check, còn estimated gas được tính từ computation + storage - rebate của simulation, chặn giá trị âm về 0. Đây là budget/reserve của code, không phải lời hứa mọi giao dịch tiêu đúng 0,1 SUI. Swap quote có TTL 30 giây và gắn owner/market; preflight xác minh lại trạng thái, mô phỏng và balances trước signing.
+- **Swap trực tiếp từ ví.** [minimumOutput](../../apps/web/src/lib/deepbook.ts) tính `floor(output × (10000 − bps) / 10000)`. Với đầu ra mô phỏng 1 000 000 đơn vị và mức trượt giá 50 điểm cơ bản (0,5%), lượng tối thiểu là 995 000 đơn vị. Báo giá gắn với ví, cặp và hạn 30 giây. Kết quả tính bằng 0 bị từ chối.
+- **Market trên tài khoản giao dịch.** [protectedMarketPrice](../../apps/web/src/lib/deepbook-orders.ts) dùng mức 10, 50 hoặc 100 điểm cơ bản. Giá mua làm tròn xuống theo bước giá, giá bán làm tròn lên để giữ giới hạn đã chọn. Lệnh IOC khớp phần có thể thực hiện ngay và hủy phần dư. Kiểm tra thêm bước khối lượng và lượng tối thiểu của pool. Xem [kiểm thử hai chiều](../../apps/web/src/lib/deepbook-orders.test.ts).
 
-## Transaction lifecycle và recovery
+Ngân sách gas trong mã là 100 000 000 MIST (0,1 SUI). Với Swap dùng SUI đầu vào, kiểm tra số dư gồm cả đầu vào và phần dành cho gas. Ước tính gas lấy chi phí tính toán cộng lưu trữ trừ phần hoàn trả, tối thiểu bằng 0. Chi phí cuối cùng cần đối chiếu kết quả thực thi.
 
-UI phân biệt chờ ký, submit và trạng thái chain; digest được tra bằng endpoint status và có link Explorer. `confirmed`/`failed` là trạng thái đọc được từ chain; `unknown` giữ nguyên bất định khi không thể xác nhận. Sau reload có thể tra digest được lưu trong transaction history client, nhưng chưa có guarantee khôi phục mọi pending transaction/session sau mọi lỗi trình duyệt hoặc RPC. Không tự resubmit giao dịch unknown để tránh duplicate action; tra digest và kiểm tra wallet/chain trước khi tiếp tục.
+## Ký và phục hồi
 
-## Ranh giới và kiểm chứng
+Web dựng và mô phỏng giao dịch. Người dùng xem lại rồi ký bằng ví. Khi thao tác với [BalanceManager](balance-manager.md), xác minh package, loại đối tượng và chủ sở hữu. API không thu khóa và không ký thay.
 
-Sui/DeepBook là authoritative cho balances, orders, fills, custody và settlement. PostgreSQL, history reader và indexer là derived/supporting data. Khi indexer/DB lỗi, chức năng độc lập vẫn tiếp tục; chain-dependent action vẫn cần Sui RPC. Mainnet, EVM, bridge, AMM, margin, perpetual và custom Move package đều ngoài MVP. Automated fixtures chứng minh code paths theo fixture, không chứng minh thanh khoản, chữ ký hoặc deployment live. E2E với ví/token Testnet thật còn là nghiệm thu riêng theo roadmap.
+Sau khi gửi, giữ mã giao dịch theo ví và mạng để [tra cứu lại](../features/transactions.md). Nếu không xác nhận được, hiển thị cảnh báo trước khi cho phép tiếp tục và giữ bản ghi cũ. Khi trình duyệt không cho ghi bộ nhớ, người dùng cần giữ mã để có thể đối chiếu sau khi đóng trang. Xem [điều kiện nghiệm thu](../testing/testnet-verification.md).
