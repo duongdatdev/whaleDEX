@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
+import { PredictAssetIcon } from './predict-asset-icon';
 import type { PredictBoard } from '../lib/predict-live';
 import styles from './outcomes-discovery.module.css';
 
@@ -185,9 +186,7 @@ function OutcomeCard({
   return (
     <article className={styles.card}>
       <div className={styles.cardMeta}>
-        <span className={styles.coinChip} aria-hidden="true">
-          {symbol === 'BTC' ? '₿' : 'Ξ'}
-        </span>
+        <PredictAssetIcon symbol={symbol} size={26} />
         <span>
           {symbol} · Kết thúc {expiryLabel(board.expiryMs)}
         </span>
@@ -369,7 +368,8 @@ export function OutcomesDiscovery({
                   aria-pressed={assetFilter === symbol}
                   onClick={() => updateUrlParam('asset', symbol)}
                 >
-                  {symbol} <span className={styles.chipCount}>{count}</span>
+                  <PredictAssetIcon symbol={symbol} size={17} /> {symbol}{' '}
+                  <span className={styles.chipCount}>{count}</span>
                 </button>
               );
             })}
@@ -416,6 +416,7 @@ export function OutcomesDiscovery({
                         >
                           <span>
                             <span className={styles.visuallyHidden}>Xem </span>
+                            <PredictAssetIcon symbol={board.underlying ?? 'BTC'} size={16} />
                             {board.underlying ?? 'BTC'} trên {fmt(board.strike)} USD
                           </span>
                           <small>{expiryLabel(board.expiryMs)}</small>
@@ -427,7 +428,7 @@ export function OutcomesDiscovery({
                   <div className={styles.layout}>
                     <section className={styles.featured} aria-label="Thị trường nổi bật">
                       <div className={styles.meta}>
-                        <span className={styles.liveMark} aria-hidden="true" />
+                        <PredictAssetIcon symbol={asset} size={26} />
                         {asset} · Kết thúc {expiryLabel(featured.expiryMs)} (UTC+7)
                         <span>Còn {expiresIn(featured.expiryMs, now)}</span>
                       </div>
@@ -489,7 +490,8 @@ export function OutcomesDiscovery({
                             <article className={styles.row} key={board.id}>
                               <a href={detailHref(board, search)} className={styles.marketTitle}>
                                 <span>
-                                  {symbol} · {expiryLabel(board.expiryMs)}
+                                  <PredictAssetIcon symbol={symbol} size={18} /> {symbol} ·{' '}
+                                  {expiryLabel(board.expiryMs)}
                                 </span>
                                 <strong>
                                   {symbol} trên {fmt(board.strike)} USD?

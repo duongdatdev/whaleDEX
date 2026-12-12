@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { PredictAssetIcon } from './predict-asset-icon';
 import { useState, useSyncExternalStore } from 'react';
 import { parsePredictMarketRoute, type PredictMarketRoute } from '../lib/predict-market-route';
 import styles from './outcomes-discovery.module.css';
@@ -132,7 +133,9 @@ export function PredictWatchlist() {
             return (
               <article className={styles.card} key={marketKey(market)}>
                 <Link className={styles.marketTitle} href={href}>
-                  <strong>{title}</strong>
+                  <strong>
+                    <PredictAssetIcon symbol={market.underlying} /> {title}
+                  </strong>
                 </Link>
                 <p>Quyết toán {expiry.format(Number(market.expiryMs))} · UTC+7</p>
                 <button

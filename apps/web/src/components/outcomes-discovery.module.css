@@ -220,12 +220,7 @@
 .meta > span:last-child {
   margin-left: auto;
 }
-.liveMark {
-  height: 7px;
-  width: 7px;
-  background: var(--color-buy);
-  border-radius: 50%;
-}
+
 .question {
   display: block;
   color: inherit;
@@ -386,16 +381,13 @@
   gap: 14px;
 }
 .cardMeta {
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 6px;
   color: var(--color-text-muted);
   font: 11px var(--font-family-mono);
-}
-
-.cardMeta > span:first-child {
-  color: var(--color-primary);
 }
 
 .cards {
@@ -413,19 +405,6 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
   background: var(--color-background-deep, var(--color-background));
-}
-
-.coinChip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: 22px;
-  block-size: 22px;
-  border-radius: 50%;
-  border: 1px solid var(--color-border-strong, var(--color-control-border));
-  background: var(--color-surface-raised);
-  color: var(--color-primary);
-  font: 600 11px var(--font-family-mono);
 }
 
 .cardMeta > span:last-child {
