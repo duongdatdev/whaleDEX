@@ -577,3 +577,49 @@ it('keeps the transaction digest visible when browser storage rejects writes', a
   expect(screen.getByRole('link', { name: `${digest} ↗` })).toBeInTheDocument();
   setItem.mockRestore();
 });
+
+it('combines funding activity into one latest-first list with accessible full identifiers and recovery controls', async () => {
+  const owner = mocks.account.address;
+  const olderDigest = 'B'.repeat(44);
+  localStorage.setItem(
+    `whaledex:transaction:v2:testnet:trading:${owner}:${olderDigest}`,
+    JSON.stringify({
+      network: 'testnet',
+      scope: 'trading',
+      digest: olderDigest,
+      owner,
+      action: 'Nạp vào tài khoản',
+      status: 'confirmed',
+      updatedAt: 1,
+    }),
+  );
+  localStorage.setItem(
+    `whaledex:transaction:v2:testnet:trading:${owner}:${digest}`,
+    JSON.stringify({
+      network: 'testnet',
+      scope: 'trading',
+      digest,
+      owner,
+      action: 'Rút về ví',
+      status: 'unknown',
+      updatedAt: 2,
+    }),
+  );
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 503 })));
+  render(<TradeDesk view="funding" onConfirmed={vi.fn()} />);
+
+  expect(screen.getAllByRole('region', { name: 'Lịch sử giao dịch' })).toHaveLength(1);
+  expect(screen.getByText('Mới nhất')).toBeInTheDocument();
+  expect(screen.getAllByLabelText(`Ví đầy đủ ${owner}`)).toHaveLength(2);
+  expect(
+    screen.getByRole('link', { name: `Mở Digest ${digest} trên SuiScan, mở tab mới` }),
+  ).toHaveAttribute('href', `https://suiscan.xyz/testnet/tx/${digest}`);
+  expect(screen.getByText('Chưa rõ')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Kiểm tra trạng thái' })).toBeInTheDocument();
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục dù có nguy cơ gửi trùng' }));
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(await screen.findByText('Đã tiếp tục có cảnh báo')).toBeInTheDocument();
+  confirm.mockRestore();
+  vi.unstubAllGlobals();
+});

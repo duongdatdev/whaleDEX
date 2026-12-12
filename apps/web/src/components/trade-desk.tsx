@@ -34,6 +34,7 @@ import { SpotOrderBook } from './spot-order-book';
 import { SwapBalanceSummary } from './swap-balance-summary';
 import { subscribeSpot } from '../lib/spot-live';
 import type { SpotTrade } from '../lib/spot-market-data';
+import activityStyles from './trade-activity.module.css';
 
 export type TradeDeskView = 'all' | 'terminal' | 'trade' | 'markets' | 'orders' | 'funding';
 
@@ -55,6 +56,17 @@ function transactionHistoryStatus(status: string) {
       superseded: 'Đã tiếp tục có cảnh báo',
     }[status] ?? status
   );
+}
+
+function shorten(value: string) {
+  return value.length > 18 ? `${value.slice(0, 10)}…${value.slice(-6)}` : value;
+}
+
+function transactionStatusClass(status: string) {
+  if (['confirmed'].includes(status)) return activityStyles.confirmed;
+  if (['failed', 'rejected'].includes(status)) return activityStyles.failed;
+  if (['unknown', 'superseded'].includes(status)) return activityStyles.uncertain;
+  return activityStyles.pending;
 }
 
 export function TradeDesk({
@@ -108,6 +120,58 @@ export function TradeDesk({
   const { record, records, checking, unresolved, storageAvailable } = tracker;
   const receiptMarket = getMarket(record?.spotOrder?.market ?? 'SUI_DBUSDC');
   const busy = preparing || tracker.busy;
+  const activityItems =
+    view === 'funding' ? [...records].sort((a, b) => b.updatedAt - a.updatedAt) : [];
+  if (
+    view === 'funding' &&
+    record &&
+    !activityItems.some((item) => item.digest === record.digest && item.owner === record.owner)
+  )
+    activityItems.unshift(record);
+
+  function continueAnyway(tx: NonNullable<typeof record>) {
+    if (
+      window.confirm(
+        'Giao dịch cũ vẫn có thể hoàn tất trên Sui. Chỉ tiếp tục nếu bạn chấp nhận nguy cơ gửi trùng. Bản ghi và digest cũ sẽ được giữ trong lịch sử.',
+      )
+    ) {
+      tracker.continueAnyway(tx);
+    }
+  }
+
+  function renderFillReceipt() {
+    if (!record?.spotOrder) return null;
+    if (!tracker.fillReceipt)
+      return <p>Chưa xác minh được lần khớp từ giao dịch này. Xem lệnh mở hoặc Explorer.</p>;
+    return (
+      <dl className="ticket-summary">
+        <div>
+          <dt>Khớp trong giao dịch này</dt>
+          <dd>
+            {tracker.fillReceipt.base} {receiptMarket.base.symbol}
+          </dd>
+        </div>
+        <div>
+          <dt>Giá trung bình</dt>
+          <dd>
+            {tracker.fillReceipt.average} {receiptMarket.quote.symbol}/{receiptMarket.base.symbol}
+          </dd>
+        </div>
+        <div>
+          <dt>Số lần khớp</dt>
+          <dd>{tracker.fillReceipt.fillCount}</dd>
+        </div>
+        <div>
+          <dt>Phí khớp</dt>
+          <dd>
+            {tracker.fillReceipt.fee === undefined
+              ? 'Chưa xác minh'
+              : `${tracker.fillReceipt.fee} DEEP`}
+          </dd>
+        </div>
+      </dl>
+    );
+  }
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -624,7 +688,7 @@ export function TradeDesk({
           fundingOnly={view === 'funding'}
         />
       )}
-      {record && view !== 'markets' && (
+      {record && view !== 'markets' && view !== 'funding' && (
         <section
           className={`panel full-width ${view === 'terminal' ? 'terminal-status' : view === 'trade' ? 'swap-status' : ''}`}
           aria-label="Giao dịch gần nhất"
@@ -633,39 +697,7 @@ export function TradeDesk({
           <h2>Giao dịch gần nhất · Testnet</h2>
           {record.action && <p>{record.action}</p>}
           <p>{TX_STATUS[record.status]}</p>
-          {record.status === 'confirmed' &&
-            record.spotOrder &&
-            (tracker.fillReceipt ? (
-              <dl className="ticket-summary">
-                <div>
-                  <dt>Khớp trong giao dịch này</dt>
-                  <dd>
-                    {tracker.fillReceipt.base} {receiptMarket.base.symbol}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Giá trung bình</dt>
-                  <dd>
-                    {tracker.fillReceipt.average} {receiptMarket.quote.symbol}/
-                    {receiptMarket.base.symbol}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Số lần khớp</dt>
-                  <dd>{tracker.fillReceipt.fillCount}</dd>
-                </div>
-                <div>
-                  <dt>Phí khớp</dt>
-                  <dd>
-                    {tracker.fillReceipt.fee === undefined
-                      ? 'Chưa xác minh'
-                      : `${tracker.fillReceipt.fee} DEEP`}
-                  </dd>
-                </div>
-              </dl>
-            ) : (
-              <p>Chưa xác minh được lần khớp từ giao dịch này. Xem lệnh mở hoặc Explorer.</p>
-            ))}
+          {record.status === 'confirmed' && renderFillReceipt()}
           <p className="mono address">Ví: {record.owner}</p>
           <a
             className="mono address"
@@ -684,18 +716,7 @@ export function TradeDesk({
           )}
           {record.status === 'unknown' && (
             <p>
-              <button
-                disabled={checking || busy}
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      'Giao dịch cũ vẫn có thể hoàn tất trên Sui. Chỉ tiếp tục nếu bạn chấp nhận nguy cơ gửi trùng. Bản ghi và digest cũ sẽ được giữ trong lịch sử.',
-                    )
-                  ) {
-                    tracker.continueAnyway(record);
-                  }
-                }}
-              >
+              <button disabled={checking || busy} onClick={() => continueAnyway(record)}>
                 Tiếp tục dù có nguy cơ gửi trùng
               </button>
             </p>
@@ -708,7 +729,7 @@ export function TradeDesk({
           )}
         </section>
       )}
-      {records.length > 0 && view !== 'markets' && (
+      {records.length > 0 && view !== 'markets' && view !== 'funding' && (
         <section className="panel full-width transaction-history" aria-label="Lịch sử giao dịch">
           <h2>Lịch sử giao dịch · {records.length}</h2>
           <ul>
@@ -736,6 +757,89 @@ export function TradeDesk({
               </li>
             ))}
           </ul>
+        </section>
+      )}
+      {view === 'funding' && (record || records.length > 0) && (
+        <section
+          className={`panel full-width ${activityStyles.section}`}
+          aria-label="Lịch sử giao dịch"
+        >
+          <header className={activityStyles.header}>
+            <div>
+              <p className={activityStyles.eyebrow}>Sui Testnet · Giao dịch trên chuỗi</p>
+              <h2>Hoạt động giao dịch</h2>
+            </div>
+            <span className={activityStyles.count}>{activityItems.length} giao dịch</span>
+          </header>
+          <ol className={activityStyles.list}>
+            {activityItems.map((item, index) => {
+              const isLatest = index === 0;
+              const isFocused = record?.digest === item.digest && record.owner === item.owner;
+              return (
+                <li
+                  className={`${activityStyles.item} ${isLatest ? activityStyles.latest : ''}`}
+                  key={`${item.network}:${item.owner}:${item.digest}`}
+                >
+                  <div className={activityStyles.itemTop}>
+                    <div className={activityStyles.titleGroup}>
+                      <strong>{item.action ?? 'Giao dịch'}</strong>
+                      {isLatest && <span className={activityStyles.latestLabel}>Mới nhất</span>}
+                    </div>
+                    <span
+                      className={`${activityStyles.status} ${transactionStatusClass(item.status)}`}
+                      title={TX_STATUS[item.status]}
+                    >
+                      <span aria-hidden="true" className={activityStyles.statusDot} />
+                      {transactionHistoryStatus(item.status)}
+                    </span>
+                  </div>
+                  <div className={activityStyles.details}>
+                    <span>{new Date(item.updatedAt).toLocaleString('vi-VN')}</span>
+                    <span className={activityStyles.wallet} aria-label={`Ví đầy đủ ${item.owner}`}>
+                      Ví <code title={item.owner}>{shorten(item.owner)}</code>
+                    </span>
+                    <a
+                      className={activityStyles.digest}
+                      href={`https://suiscan.xyz/${item.network}/tx/${item.digest}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`Mở Digest ${item.digest} trên SuiScan, mở tab mới`}
+                      title={`Digest đầy đủ: ${item.digest}`}
+                    >
+                      Digest <code>{shorten(item.digest)}</code> ↗
+                    </a>
+                  </div>
+                  {isFocused && item.status === 'confirmed' && renderFillReceipt()}
+                  {['unknown', 'submitted', 'awaiting-signature', 'superseded'].includes(
+                    item.status,
+                  ) && (
+                    <div className={activityStyles.actions}>
+                      {item.status === 'superseded' && (
+                        <p role="status">
+                          Giao dịch cũ vẫn có thể hoàn tất. Kiểm tra Digest trước khi tiếp tục giao
+                          dịch khác.
+                        </p>
+                      )}
+                      <button disabled={checking || busy} onClick={() => tracker.check(item)}>
+                        {isFocused && checking ? 'Đang kiểm tra…' : 'Kiểm tra trạng thái'}
+                      </button>
+                      {isFocused && item.status === 'unknown' && (
+                        <button disabled={checking || busy} onClick={() => continueAnyway(item)}>
+                          Tiếp tục dù có nguy cơ gửi trùng
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+          {!storageAvailable && (
+            <p className={activityStyles.storageWarning} role="alert">
+              Bộ nhớ trình duyệt không khả dụng. Digest đang hiển thị trong thẻ này nhưng có thể
+              không còn sau khi tải lại.
+            </p>
+          )}
         </section>
       )}
       {(view === 'all' || view === 'markets') && (
