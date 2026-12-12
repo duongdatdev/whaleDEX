@@ -50,10 +50,12 @@ beforeEach(() => {
     checking: false,
     unresolved: false,
     record: null,
+    records: [],
+    storageAvailable: true,
     fillReceipt: undefined,
     execute: vi.fn(),
     check: vi.fn(),
-    forget: vi.fn(),
+    continueAnyway: vi.fn(),
   };
   mocks.ids.mockResolvedValue([manager]);
   mocks.orders.mockResolvedValue({

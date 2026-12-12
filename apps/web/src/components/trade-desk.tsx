@@ -43,6 +43,20 @@ function formatBasisPoints(value: bigint) {
   return `${sign}${absolute / 100n},${(absolute % 100n).toString().padStart(2, '0')}%`;
 }
 
+function transactionHistoryStatus(status: string) {
+  return (
+    {
+      'awaiting-signature': 'Chờ ký',
+      submitted: 'Đã gửi',
+      confirmed: 'Đã xác nhận',
+      failed: 'Thất bại',
+      rejected: 'Từ chối ký',
+      unknown: 'Chưa rõ',
+      superseded: 'Đã tiếp tục có cảnh báo',
+    }[status] ?? status
+  );
+}
+
 export function TradeDesk({
   onConfirmed,
   view = 'all',
@@ -91,7 +105,7 @@ export function TradeDesk({
     onConfirmed();
     setMarketVersion((value) => value + 1);
   });
-  const { record, checking, unresolved } = tracker;
+  const { record, records, checking, unresolved, storageAvailable } = tracker;
   const receiptMarket = getMarket(record?.spotOrder?.market ?? 'SUI_DBUSDC');
   const busy = preparing || tracker.busy;
 
@@ -675,17 +689,53 @@ export function TradeDesk({
                 onClick={() => {
                   if (
                     window.confirm(
-                      'Chỉ tiếp tục sau khi đã kiểm tra Explorer và ví. Giao dịch cũ có thể vẫn được gửi. Bỏ theo dõi giao dịch này?',
+                      'Giao dịch cũ vẫn có thể hoàn tất trên Sui. Chỉ tiếp tục nếu bạn chấp nhận nguy cơ gửi trùng. Bản ghi và digest cũ sẽ được giữ trong lịch sử.',
                     )
                   ) {
-                    tracker.forget();
+                    tracker.continueAnyway(record);
                   }
                 }}
               >
-                Bỏ theo dõi sau khi kiểm tra ví/Explorer
+                Tiếp tục dù có nguy cơ gửi trùng
               </button>
             </p>
           )}
+          {!storageAvailable && (
+            <p role="alert">
+              Bộ nhớ trình duyệt không khả dụng. Digest đang hiển thị trong thẻ này nhưng có thể
+              không còn sau khi tải lại.
+            </p>
+          )}
+        </section>
+      )}
+      {records.length > 0 && view !== 'markets' && (
+        <section className="panel full-width transaction-history" aria-label="Lịch sử giao dịch">
+          <h2>Lịch sử giao dịch · {records.length}</h2>
+          <ul>
+            {[...records].reverse().map((item) => (
+              <li key={`${item.network}:${item.owner}:${item.digest}`}>
+                <span>{item.action ?? 'Giao dịch'}</span> · {item.network} · Ví{' '}
+                <code>{item.owner}</code> ·{' '}
+                <span title={TX_STATUS[item.status]}>{transactionHistoryStatus(item.status)}</span>{' '}
+                ·{' '}
+                <a
+                  className="mono address"
+                  href={`https://suiscan.xyz/${item.network}/tx/${item.digest}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {item.digest}
+                </a>
+                {['unknown', 'submitted', 'awaiting-signature', 'superseded'].includes(
+                  item.status,
+                ) && (
+                  <button disabled={checking || busy} onClick={() => tracker.check(item)}>
+                    Kiểm tra
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
         </section>
       )}
       {(view === 'all' || view === 'markets') && (

@@ -112,7 +112,10 @@ async function preview(confirmImpact = true) {
   fireEvent.click(screen.getByText('Lấy quote & mô phỏng'));
   await screen.findByText('Xem lại trước khi ký');
   const checkbox = screen.queryByRole('checkbox');
-  if (confirmImpact && checkbox) fireEvent.click(checkbox);
+  if (confirmImpact && checkbox) {
+    await waitFor(() => expect(checkbox).toBeEnabled());
+    fireEvent.click(checkbox);
+  }
 }
 
 it('focuses the prepared Swap review and clears it when reversing direction', async () => {
@@ -120,7 +123,7 @@ it('focuses the prepared Swap review and clears it when reversing direction', as
   fireEvent.change(screen.getByLabelText('Số lượng DBUSDC'), { target: { value: '2' } });
   fireEvent.click(screen.getByRole('button', { name: 'Xem lại giao dịch' }));
   const review = await screen.findByRole('region', { name: 'Xem lại giao dịch' });
-  expect(review).toHaveFocus();
+  await waitFor(() => expect(review).toHaveFocus());
 
   fireEvent.click(screen.getByRole('button', { name: 'Đảo chiều giao dịch' }));
   expect(screen.getByLabelText('Số lượng SUI')).toHaveValue('');
@@ -289,8 +292,12 @@ it('keeps tracking a submitted transaction after the connected account changes',
   await act(async () => {
     confirm({ Transaction: { digest } });
   });
-  expect(screen.getByText('Đã xác nhận on-chain')).toBeInTheDocument();
-  expect(screen.getByText(`Ví: ${mocks.account.address}`)).toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'Lịch sử giao dịch' })).toHaveTextContent(
+    'Đã xác nhận',
+  );
+  expect(screen.getByRole('region', { name: 'Lịch sử giao dịch' })).toHaveTextContent(
+    mocks.account.address,
+  );
   expect(onConfirmed).toHaveBeenCalledOnce();
 });
 it('keeps tracking a submitted transaction after the network changes', async () => {
@@ -310,7 +317,9 @@ it('keeps tracking a submitted transaction after the network changes', async () 
   await act(async () => {
     confirm({ Transaction: { digest } });
   });
-  expect(screen.getByText('Đã xác nhận on-chain')).toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'Lịch sử giao dịch' })).toHaveTextContent(
+    'Đã xác nhận',
+  );
   expect(onConfirmed).toHaveBeenCalledOnce();
 });
 it('blocks a stale quote at click time even before the countdown rerenders', async () => {
@@ -328,7 +337,12 @@ it('keeps an unknown send result and digest without resubmitting', async () => {
   await preview();
   fireEvent.click(screen.getByText('Xác nhận & ký trong ví'));
   await screen.findByText(/Chưa xác định kết quả/);
-  expect(localStorage.getItem('whaledex:testnet:last-swap')).toContain(digest);
+  expect(
+    Object.keys(localStorage).some(
+      (key) =>
+        key.startsWith('whaledex:transaction:v2:') && localStorage.getItem(key)?.includes(digest),
+    ),
+  ).toBe(true);
   expect(screen.getByText('Lấy quote & mô phỏng')).toBeDisabled();
   expect(mocks.sign).toHaveBeenCalledOnce();
 });
@@ -339,9 +353,64 @@ it('keeps the submitted digest unknown when the RPC lookup is unavailable', asyn
   fireEvent.click(screen.getByText('Xác nhận & ký trong ví'));
 
   await screen.findByText(/Chưa xác định kết quả/);
-  expect(localStorage.getItem('whaledex:testnet:last-swap')).toContain(digest);
+  expect(
+    Object.keys(localStorage).some(
+      (key) =>
+        key.startsWith('whaledex:transaction:v2:') && localStorage.getItem(key)?.includes(digest),
+    ),
+  ).toBe(true);
   expect(mocks.sign).toHaveBeenCalledOnce();
   expect(screen.getByText('Lấy quote & mô phỏng')).toBeDisabled();
+});
+
+it('keeps unknown transaction history and requires explicit confirmation to proceed', async () => {
+  mocks.sign.mockRejectedValue(new Error('transport lost'));
+  render(<TradeDesk onConfirmed={vi.fn()} />);
+  await preview();
+  fireEvent.click(screen.getByText('Xác nhận & ký trong ví'));
+  await screen.findByText(/Chưa xác định kết quả/);
+
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+  fireEvent.click(screen.getByText('Tiếp tục dù có nguy cơ gửi trùng'));
+  expect(confirm).toHaveBeenCalledOnce();
+  await waitFor(() => expect(screen.getByText(/Đã chủ động tiếp tục/)).toBeInTheDocument());
+  expect(localStorage.getItem('whaledex:testnet:last-swap')).toBeNull();
+  expect(mocks.sign).toHaveBeenCalledOnce();
+  confirm.mockRestore();
+});
+
+it('does not let an old tab lookup downgrade a later confirmed history record', async () => {
+  let finishUnknown!: (response: Response) => void;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input: string) => {
+      if (input.includes(digest))
+        return new Promise<Response>((resolve) => (finishUnknown = resolve));
+      return Promise.resolve(new Response('{}', { status: 503 }));
+    }),
+  );
+  render(<TradeDesk onConfirmed={vi.fn()} />);
+  await preview();
+  fireEvent.click(screen.getByText('Xác nhận & ký trong ví'));
+  await screen.findByText('Đã gửi, đang chờ xác nhận');
+
+  const stored = Object.keys(localStorage).find((key) =>
+    key.startsWith('whaledex:transaction:v2:'),
+  )!;
+  localStorage.setItem(
+    stored,
+    JSON.stringify({
+      network: 'testnet',
+      digest,
+      owner: mocks.account.address,
+      status: 'confirmed',
+      updatedAt: Date.now() + 10,
+    }),
+  );
+  await act(async () => {
+    finishUnknown(new Response('{}', { status: 503 }));
+  });
+  expect(JSON.parse(localStorage.getItem(stored)!).status).toBe('confirmed');
 });
 it('reports explicit wallet rejection and failed on-chain transactions distinctly', async () => {
   mocks.sign.mockRejectedValue({ code: 4001 });
@@ -349,8 +418,10 @@ it('reports explicit wallet rejection and failed on-chain transactions distinctl
   await preview();
   fireEvent.click(screen.getByText('Xác nhận & ký trong ví'));
   await screen.findByText('Đã từ chối ký');
-  mocks.sign.mockResolvedValue({ FailedTransaction: { digest } });
-  mocks.wait.mockResolvedValue({ FailedTransaction: { digest } });
+  const failedDigest = 'B'.repeat(44);
+  mocks.prepare.mockResolvedValue({ transaction: {}, digest: failedDigest, gasEstimate: 10000n });
+  mocks.sign.mockResolvedValue({ FailedTransaction: { digest: failedDigest } });
+  mocks.wait.mockResolvedValue({ FailedTransaction: { digest: failedDigest } });
   await preview();
   fireEvent.click(screen.getByText('Xác nhận & ký trong ví'));
   await screen.findByText('Giao dịch thất bại on-chain');
@@ -419,4 +490,65 @@ it('recovers a stored digest after reconnect without submitting it again', async
   view.rerender(<TradeDesk onConfirmed={vi.fn()} />);
   await screen.findByText('Đã xác nhận on-chain');
   expect(mocks.sign).not.toHaveBeenCalled();
+});
+
+it('keeps another wallet history visible without blocking the connected wallet', async () => {
+  const otherOwner = `0x${'2'.repeat(64)}`;
+  localStorage.setItem(
+    `whaledex:transaction:v2:testnet:${otherOwner}:${digest}`,
+    JSON.stringify({
+      network: 'testnet',
+      digest,
+      owner: otherOwner,
+      action: 'Lệnh cũ',
+      status: 'unknown',
+      updatedAt: 1,
+    }),
+  );
+  mocks.current = { ...mocks.account, address: `0x${'3'.repeat(64)}` };
+  render(<TradeDesk view="trade" onConfirmed={vi.fn()} />);
+
+  expect(screen.getByRole('region', { name: 'Lịch sử giao dịch' })).toHaveTextContent(otherOwner);
+  fireEvent.change(screen.getByLabelText('Số lượng DBUSDC'), { target: { value: '2' } });
+  expect(screen.getByRole('button', { name: 'Xem lại giao dịch' })).toBeEnabled();
+  expect(mocks.sign).not.toHaveBeenCalled();
+});
+
+it('keeps a continued unknown digest checkable and updates it if it confirms later', async () => {
+  localStorage.setItem(
+    `whaledex:transaction:v2:testnet:${mocks.account.address}:${digest}`,
+    JSON.stringify({
+      network: 'testnet',
+      digest,
+      owner: mocks.account.address,
+      status: 'unknown',
+      updatedAt: 1,
+    }),
+  );
+  mocks.current = null;
+  render(<TradeDesk onConfirmed={vi.fn()} />);
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+  fireEvent.click(screen.getByText('Tiếp tục dù có nguy cơ gửi trùng'));
+  await screen.findByText(/Đã chủ động tiếp tục/);
+  fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra' }));
+  await screen.findByText('Đã xác nhận on-chain');
+  expect(mocks.sign).not.toHaveBeenCalled();
+  confirm.mockRestore();
+});
+
+it('keeps the transaction digest visible when browser storage rejects writes', async () => {
+  render(<TradeDesk onConfirmed={vi.fn()} />);
+  await preview();
+  const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('Storage quota exceeded');
+  });
+  fireEvent.click(screen.getByText('Xác nhận & ký trong ví'));
+  await screen.findByText('Đã xác nhận on-chain');
+  expect(
+    screen
+      .getAllByRole('alert')
+      .some((alert) => alert.textContent?.includes('có thể không còn sau khi tải lại')),
+  ).toBe(true);
+  expect(screen.getByRole('link', { name: `${digest} ↗` })).toBeInTheDocument();
+  setItem.mockRestore();
 });
