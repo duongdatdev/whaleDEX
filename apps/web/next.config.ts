@@ -11,6 +11,7 @@ parseWebEnv({
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   transpilePackages: ['@whaledex/shared'],
+  distDir: process.env.PLAYWRIGHT_E2E === 'true' ? '.next-e2e' : '.next',
 };
 
 export default nextConfig;

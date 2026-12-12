@@ -277,6 +277,13 @@ summary:focus-visible,
 .trading-workspace .full-width[aria-live='polite'] {
   border-top: 2px solid var(--color-primary);
 }
+.transaction-history,
+.transaction-history li,
+.transaction-history code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 .trading-workspace .manager-picker {
   margin-top: var(--space-5);
 }
