@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest';
 import type { ApplicationAlert } from '@whaledex/shared';
 import { createAlertWorker } from './alert-worker.js';
 import { createTestStore } from './test-store.js';
+import type { DocumentStore } from './db.js';
 
 it('commits hit and one event atomically and does not repeat after restart', async () => {
   const store = createTestStore();
@@ -201,4 +202,101 @@ it('does not let a slower worker overwrite a newer cursor with an old gap', asyn
   expect(await store.get<{ gap?: unknown }>('alert_worker_state', 'SUI_DBUSDC')).not.toHaveProperty(
     'gap',
   );
+});
+
+it('batch reads a hundred registered sessions and avoids writes for alerts that cannot match', async () => {
+  const base = createTestStore();
+  const ids = Array.from({ length: 100 }, (_, index) => `session-${index}`);
+  await base.update('alert_registry', 'sessions', { ids: [] as string[] }, (state) => {
+    state.ids = ids;
+  });
+  for (const id of ids) {
+    await base.update(
+      'alerts',
+      id,
+      { alerts: [{ id: `${id}-alert`, direction: 'above', target: 100, createdAt: 100 }] },
+      () => undefined,
+    );
+  }
+  let batchReads = 0;
+  let pointAlertReads = 0;
+  let alertWrites = 0;
+  const store: DocumentStore = {
+    get: async <T>(namespace: string, id: string) => {
+      if (namespace === 'alerts') pointAlertReads += 1;
+      return base.get<T>(namespace, id);
+    },
+    getMany: async <T>(namespace: string, keys: string[]) => {
+      if (namespace === 'alerts') batchReads += 1;
+      const rows = new Map<string, T>();
+      for (const key of keys) {
+        const value = await base.get<T>(namespace, key);
+        if (value !== null) rows.set(key, value);
+      }
+      return rows;
+    },
+    update: async <T, R>(namespace: string, id: string, initial: T, mutate: (state: T) => R) => {
+      if (namespace === 'alerts') alertWrites += 1;
+      return base.update(namespace, id, initial, mutate);
+    },
+  };
+  await createAlertWorker({
+    store,
+    loadTrades: async () => [{ id: 'trade', time: 200, price: 2 }],
+    now: () => 300,
+  }).tick();
+  expect({ batchReads, pointAlertReads, alertWrites }).toEqual({
+    batchReads: 1,
+    pointAlertReads: 0,
+    alertWrites: 0,
+  });
+});
+
+it('prunes old events from the latest state without dropping a concurrently added alert', async () => {
+  const base = createTestStore();
+  await base.update('alert_registry', 'sessions', { ids: ['active'] }, () => undefined);
+  await base.update(
+    'alerts',
+    'active',
+    {
+      alerts: [] as ApplicationAlert[],
+      events: [{ id: 'old', alertId: 'old', tradeId: 'old', time: 0, price: 2 }],
+    },
+    () => undefined,
+  );
+  let inserted = false;
+  const store: DocumentStore = {
+    get: base.get,
+    getMany: async <T>(namespace: string, ids: string[]) => {
+      const snapshot = new Map<string, T>();
+      for (const id of ids) {
+        const value = await base.get<T>(namespace, id);
+        if (value !== null) snapshot.set(id, value);
+      }
+      if (namespace === 'alerts' && !inserted) {
+        inserted = true;
+        await base.update<
+          {
+            alerts: ApplicationAlert[];
+            events: { id: string; alertId: string; tradeId: string; time: number; price: number }[];
+          },
+          void
+        >('alerts', 'active', { alerts: [], events: [] }, (state) =>
+          state.alerts.push({ id: 'new-alert', direction: 'above', target: 3, createdAt: 100 }),
+        );
+      }
+      return snapshot;
+    },
+    update: base.update,
+  };
+  await createAlertWorker({ store, loadTrades: async () => [], now: () => 40 * 86400000 }).tick();
+  expect(
+    await base.get<{ alerts: ApplicationAlert[]; events: unknown[] }>('alerts', 'active'),
+  ).toEqual({
+    alerts: [expect.objectContaining({ id: 'new-alert' })],
+    events: [],
+  });
+  expect(await base.get<{ ids: string[] }>('alert_registry', 'sessions')).toEqual({
+    ids: ['active'],
+  });
 });

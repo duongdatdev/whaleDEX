@@ -44,27 +44,31 @@ export function createAlertWorker({
       running = true;
       try {
         const registry = await store.get<{ ids: string[] }>('alert_registry', 'sessions');
-        const sessions: string[] = [];
-        let earliestAlert = Number.POSITIVE_INFINITY;
+        const registryIds = [...new Set(registry?.ids ?? [])];
         const cutoff = now() - 30 * 86400000;
-        for (const session of registry?.ids ?? []) {
-          const state = await store.get<WorkerState>('alerts', session);
+        const states = store.getMany
+          ? await store.getMany<WorkerState>('alerts', registryIds, {
+              alertsNeedingWorkBefore: cutoff,
+            })
+          : new Map(
+              await Promise.all(
+                registryIds.map(
+                  async (session) =>
+                    [session, await store.get<WorkerState>('alerts', session)] as const,
+                ),
+              ),
+            );
+        const sessions: string[] = [];
+        const pruneCandidates: string[] = [];
+        let earliestAlert = Number.POSITIVE_INFINITY;
+        for (const session of registryIds) {
+          const state = states.get(session);
           if (!state) continue;
           if (
             (state.events ?? []).length > 500 ||
             (state.events ?? []).some((event) => event.time < cutoff)
-          ) {
-            await store.update<WorkerState, void>(
-              'alerts',
-              session,
-              { alerts: [], events: [] },
-              (current) => {
-                current.events = (current.events ?? [])
-                  .filter((event) => event.time >= cutoff)
-                  .slice(-500);
-              },
-            );
-          }
+          )
+            pruneCandidates.push(session);
           const openAlerts = state.alerts.filter((alert) => !alert.hit);
           if (openAlerts.length) {
             sessions.push(session);
@@ -72,7 +76,21 @@ export function createAlertWorker({
               earliestAlert = Math.min(earliestAlert, alert.createdAt);
           }
         }
-        if (!sessions.length) return;
+        const pruneSession = (session: string) =>
+          store.update<WorkerState, void>(
+            'alerts',
+            session,
+            { alerts: [], events: [] },
+            (current) => {
+              current.events = (current.events ?? [])
+                .filter((event) => event.time >= cutoff)
+                .slice(-500);
+            },
+          );
+        if (!sessions.length) {
+          await Promise.all(pruneCandidates.map(pruneSession));
+          return;
+        }
         const feed =
           (await store.get<AlertFeedCursor>('alert_worker_state', alertFeedCursorId)) ?? {};
         const startedAt = now();
@@ -123,8 +141,26 @@ export function createAlertWorker({
             return true;
           })
           .sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
+        const matchingSessions = sessions.filter((session) => {
+          const state = states.get(session);
+          return !!state?.alerts.some(
+            (alert) =>
+              !alert.hit &&
+              trades.some(
+                (trade) =>
+                  trade.time >= alert.createdAt &&
+                  (alert.direction === 'above'
+                    ? trade.price >= alert.target
+                    : trade.price <= alert.target),
+              ),
+          );
+        });
+        const matching = new Set(matchingSessions);
+        await Promise.all(
+          pruneCandidates.filter((session) => !matching.has(session)).map(pruneSession),
+        );
         if (trades.length) {
-          for (const session of sessions) {
+          for (const session of matchingSessions) {
             await store.update<WorkerState, void>(
               'alerts',
               session,

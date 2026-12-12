@@ -152,6 +152,18 @@ integration('PostgreSQL integration', () => {
       { ids: ['expired-demo_sessions', 'active-demo_sessions', 'legacy-demo_sessions', 'orphan'] },
       () => undefined,
     );
+    await store.update(
+      'alerts',
+      'expired-demo_sessions',
+      { alerts: [] as { id: string; direction: 'above'; target: number; createdAt: number }[] },
+      (state) =>
+        state.alerts.push({
+          id: 'new-during-cleanup',
+          direction: 'above',
+          target: 2,
+          createdAt: now,
+        }),
+    );
     await store.update('portfolio_history', 'keep', { expiresAt: now - 1 }, () => undefined);
 
     const preview = await pruneExpiredDocuments(database, { now, limit: 1, dryRun: true });
@@ -172,10 +184,99 @@ integration('PostgreSQL integration', () => {
       expect(await store.get(namespace, `legacy-${namespace}`)).toEqual({ legacy: true });
     }
     expect(await store.get('alert_registry', 'sessions')).toEqual({
-      ids: ['active-demo_sessions', 'legacy-demo_sessions', 'orphan'],
+      ids: ['expired-demo_sessions', 'active-demo_sessions', 'legacy-demo_sessions'],
+    });
+    expect(await store.get('alerts', 'expired-demo_sessions')).toEqual({
+      alerts: [{ id: 'new-during-cleanup', direction: 'above', target: 2, createdAt: now }],
     });
     expect(await store.get('portfolio_history', 'keep')).toEqual({ expiresAt: now - 1 });
     expect((await pruneExpiredDocuments(database, { now, limit: 1 })).total).toBe(0);
+    await pruneExpiredDocuments(database, { now: now + 31 * 86400000 });
+    expect(await store.get('alert_registry', 'sessions')).toEqual({
+      ids: ['legacy-demo_sessions'],
+    });
+  });
+
+  it('keeps a concurrently registered alert visible when its demo session expires', async () => {
+    const store = createDocumentStore(scopedDatabase.database);
+    const now = Date.now();
+    const sessionId = 'session-racing-with-cleanup';
+    await store.update('demo_sessions', sessionId, { expiresAt: now - 1 }, () => undefined);
+    await store.update('alert_registry', 'sessions', { ids: [] as string[] }, (state) => {
+      state.ids = [];
+    });
+
+    const cleanup = pruneExpiredDocuments(scopedDatabase.database, { now });
+    const registration = store.updateMany!([
+      {
+        namespace: 'alerts',
+        id: sessionId,
+        initial: {
+          alerts: [] as { id: string; direction: string; target: number; createdAt: number }[],
+        },
+        mutate: (value) => {
+          (value as { alerts: unknown[] }).alerts.push({
+            id: 'racing-alert',
+            direction: 'above',
+            target: 2,
+            createdAt: now,
+          });
+        },
+      },
+      {
+        namespace: 'alert_registry',
+        id: 'sessions',
+        initial: { ids: [] as string[] },
+        mutate: (value) => {
+          const state = value as { ids: string[] };
+          if (!state.ids.includes(sessionId)) state.ids.push(sessionId);
+        },
+      },
+    ]);
+    await Promise.all([cleanup, registration]);
+
+    expect(await store.get('alerts', sessionId)).toMatchObject({
+      alerts: [{ id: 'racing-alert' }],
+    });
+    expect(await store.get('alert_registry', 'sessions')).toEqual({ ids: [sessionId] });
+  });
+
+  it('loads only alert sessions that still need evaluation or event pruning', async () => {
+    const store = createDocumentStore(scopedDatabase.database);
+    const cutoff = 1000;
+    await store.update('alerts', 'open-alerts', { alerts: [] as unknown[] }, (state) => {
+      state.alerts.push({ id: 'open', createdAt: 1200, direction: 'above', target: 2 });
+    });
+    await store.update('alerts', 'hit-alerts', { alerts: [] as unknown[] }, (state) => {
+      state.alerts.push({
+        id: 'hit',
+        createdAt: 100,
+        direction: 'above',
+        target: 2,
+        hit: { time: 200, price: 3 },
+      });
+    });
+    await store.update(
+      'alerts',
+      'old-events',
+      { alerts: [], events: [{ id: 'old', time: 10 }] },
+      () => undefined,
+    );
+    await store.update(
+      'alerts',
+      'inactive',
+      { alerts: [{ id: 'hit', hit: { time: 200 } }], events: [] },
+      () => undefined,
+    );
+
+    const selected = await store.getMany!(
+      'alerts',
+      ['open-alerts', 'hit-alerts', 'old-events', 'inactive'],
+      {
+        alertsNeedingWorkBefore: cutoff,
+      },
+    );
+    expect([...selected.keys()].sort()).toEqual(['old-events', 'open-alerts']);
   });
 
   it('upgrades a legacy document store and preserves data across a database restart', async () => {
