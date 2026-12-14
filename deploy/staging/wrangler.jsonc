@@ -1,0 +1,8 @@
+{
+  "name": "whaledex-staging",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vpc_services": [{ "binding": "WEB", "service_id": "01a2737a-86cf-7153-996d-ca97eb9f6c39" }],
+}

@@ -1,0 +1,10 @@
+[Unit]
+Description=Check WhaleDEX staging readiness
+After=whaledex-api.service whaledex-web.service
+
+[Service]
+Type=oneshot
+DynamicUser=true
+NoNewPrivileges=true
+ExecStart=/usr/bin/curl --fail --silent --show-error --max-time 15 --output /dev/null http://127.0.0.1:3001/ready/application
+ExecStart=/usr/bin/curl --fail --silent --show-error --max-time 10 --output /dev/null https://whaledex-staging.duongdat030.workers.dev/api/application/status

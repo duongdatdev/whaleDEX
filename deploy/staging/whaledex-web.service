@@ -1,0 +1,25 @@
+[Unit]
+Description=WhaleDEX staging web
+After=network-online.target whaledex-api.service
+Wants=network-online.target whaledex-api.service
+[Service]
+User=whaledex
+WorkingDirectory=/srv/whaledex/current/apps/web
+Environment=PATH=/opt/whaledex-node/bin:/usr/bin:/bin
+Environment=NODE_ENV=production
+Environment=APP_ORIGIN=https://whaledex-staging.duongdat030.workers.dev
+Environment=NEXT_TELEMETRY_DISABLED=1
+Environment=NEXT_PUBLIC_DEFAULT_SUI_NETWORK=testnet
+Environment=NEXT_PUBLIC_API_URL=https://whaledex-staging.duongdat030.workers.dev
+Environment=API_ORIGIN=http://127.0.0.1:3001
+Environment=MARKET_READ_TRUST_FORWARDED_IP=true
+ExecStart=/opt/whaledex-node/bin/node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3000
+EnvironmentFile=-/etc/whaledex/web.env
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+Restart=on-failure
+RestartSec=4
+[Install]
+WantedBy=multi-user.target

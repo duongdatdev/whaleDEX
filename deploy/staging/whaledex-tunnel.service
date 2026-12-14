@@ -1,0 +1,15 @@
+[Unit]
+Description=WhaleDEX staging tunnel
+After=network-online.target
+Wants=network-online.target
+[Service]
+DynamicUser=true
+LoadCredential=tunnel.token:/etc/whaledex/tunnel.token
+ExecStart=/usr/local/bin/cloudflared tunnel --no-autoupdate run --token-file %d/tunnel.token
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
+[Install]
+WantedBy=multi-user.target

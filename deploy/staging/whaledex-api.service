@@ -1,0 +1,24 @@
+[Unit]
+Description=WhaleDEX staging api
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+[Service]
+User=whaledex
+WorkingDirectory=/srv/whaledex/current/apps/api
+Environment=PATH=/opt/whaledex-node/bin:/usr/bin:/bin
+Environment=NODE_ENV=production
+Environment=APP_ORIGIN=https://whaledex-staging.duongdat030.workers.dev
+Environment=DATABASE_URL=postgresql://whaledex@localhost/whaledex?host=/var/run/postgresql
+Environment=DEFAULT_SUI_NETWORK=testnet
+Environment=HOST=127.0.0.1
+Environment=PORT=3001
+ExecStart=/opt/whaledex-node/bin/node dist/server.js
+EnvironmentFile=-/etc/whaledex/api.env
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+Restart=on-failure
+RestartSec=4
+[Install]
+WantedBy=multi-user.target

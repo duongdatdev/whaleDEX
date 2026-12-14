@@ -40,3 +40,14 @@ Khởi động lại dịch vụ sau khi đổi biến. Build lại web khi đ�
 Khi PostgreSQL sẵn sàng, mở `/admin` bằng ví trong danh sách cho phép. Phiên ký quản trị riêng có thời hạn 15 phút. Thử tạo nháp trong môi trường cục bộ, chỉ bản đã công bố mới xuất hiện ở `/announcements`. Xem [logic quản trị](../../apps/api/src/admin.ts).
 
 Dừng dev trước khi dùng các cổng mặc định cho bản build. Chạy `pnpm build`, sau đó mở hai terminal chạy `pnpm start:api` và `pnpm start:web`. Nếu gặp lỗi, tra [hướng dẫn xử lý](troubleshooting.md).
+
+## Staging Sui Testnet
+
+[Web staging](https://whaledex-staging.duongdat030.workers.dev) đi qua Worker và Cloudflare Tunnel tới Next.js trên loopback cổng 3000. API cổng 3001 và PostgreSQL chỉ phục vụ nội bộ. Các [unit systemd và Worker](../../deploy/staging/) dùng tài khoản Linux `whaledex`, Node 24 trong `/opt/whaledex-node`, pnpm 11.19.0 và PostgreSQL qua Unix socket. Tệp `/etc/whaledex/tunnel.token` chỉ cho root đọc. Không đặt token này trong repository hoặc biến công khai của Next.js.
+
+1. Người trực triển khai giải nén `git archive` của SHA đã kiểm tra vào thư mục mới `/srv/whaledex/releases/<sha>`. Dùng tài khoản dịch vụ, cài bằng `pnpm install --frozen-lockfile`, build shared, chạy format, lint, typecheck, test và build. Đặt cả hai biến mạng thành `testnet` và `NEXT_PUBLIC_API_URL` thành URL staging khi build. Chạy test PostgreSQL trên database riêng `whaledex_test`.
+2. Rà tính tương thích của migration với bản trước. Chạy `node apps/api/dist/migrate.js` bằng tài khoản dịch vụ với DATABASE_URL trong unit API. Ghi lại đích hiện tại bằng `readlink -f /srv/whaledex/current`. Chuyển symlink `current` tới bản mới, rồi chạy `sudo systemctl restart whaledex-api whaledex-web`. Khi đổi unit, cài bản mới vào `/etc/systemd/system` và chạy `sudo systemctl daemon-reload` trước khi restart.
+3. Khi đổi Worker, chạy `node --test deploy/staging/worker.test.mjs`, rồi `wrangler deploy -c deploy/staging/wrangler.jsonc`. Kiểm tra `/health`, `/ready/application` trên API nội bộ, `/trade`, `/swap` và `/api/application/status` trên web công khai. Xem `journalctl -u whaledex-probe -u whaledex-api` để theo dõi kiểm tra mỗi phút.
+4. Nếu cần quay lại, trỏ `current` về đích đã ghi, restart hai dịch vụ và kiểm tra lại. Nếu Worker cũng thay đổi, dùng `wrangler rollback <version-id> -c deploy/staging/wrangler.jsonc` với phiên bản đã xác minh. Không tự động hạ schema hoặc xóa dữ liệu.
+
+Để đổi provider API, cập nhật `SUI_GRPC_URL` trong `/etc/whaledex/api.env` bằng quyền root, restart API rồi xác minh `sui.network` là `testnet` và checkpoint tăng. Giữ cấu hình cũ để khôi phục nếu lỗi. Đổi RPC công khai phía web cần build lại. Không dùng URL chứa khóa ở trình duyệt.
