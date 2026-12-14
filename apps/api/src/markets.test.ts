@@ -4,6 +4,42 @@ import { registerMarketRoutes } from './markets.js';
 import { marketAssetSymbols } from '@whaledex/shared';
 import type { MarketId } from '@whaledex/shared';
 
+it('distinguishes quiet markets, indexer outage and recovery without repeating warnings', async () => {
+  const read = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ candles: [] }))
+    .mockResolvedValueOnce(Response.json({ candles: [] }))
+    .mockRejectedValueOnce(new Error('private-provider-token'))
+    .mockResolvedValueOnce(Response.json({ candles: [[1000, 1, 2, 1, 2, 4]] }));
+  const app = Fastify();
+  const warn = vi.spyOn(app.log, 'warn');
+  const info = vi.spyOn(app.log, 'info');
+  registerMarketRoutes(app, { fetch: read, now: () => 1000010 });
+  try {
+    const probe = () => app.inject('/v1/markets/SUI_DBUSDC/candles');
+    expect((await probe()).json().status).toBe('stale');
+    await probe();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'market_source',
+        resource: 'candles:1m',
+        status: 'stale',
+        sourceUpdatedAt: null,
+      }),
+    );
+    expect((await probe()).statusCode).toBe(503);
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ status: 'unavailable' }));
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('private-provider-token');
+    expect((await probe()).json().status).toBe('live');
+    expect(info).toHaveBeenCalledWith(expect.objectContaining({ status: 'live' }));
+  } finally {
+    warn.mockRestore();
+    info.mockRestore();
+    await app.close();
+  }
+});
+
 it('serves validated Testnet history and rejects unknown markets before upstream I/O', async () => {
   const read = vi
     .fn<typeof fetch>()

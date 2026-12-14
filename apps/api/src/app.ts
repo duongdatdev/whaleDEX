@@ -11,7 +11,7 @@ import {
   createAccountReader,
   type AccountReader,
 } from './accounts/routes.js';
-import Fastify, { type FastifyServerOptions } from 'fastify';
+import Fastify, { LogController, type FastifyServerOptions } from 'fastify';
 import {
   DEFAULT_SUI_NETWORK,
   resolveSuiConnection,
@@ -54,14 +54,47 @@ export function buildApp(
   } = {},
 ) {
   const defaultNetwork = suiNetworkNameSchema.parse(network.defaultNetwork);
-  const checkSui =
+  const readSui =
     dependencies.checkSui ??
     createSuiReadinessCheck({
       network: defaultNetwork,
       grpcUrl: network.grpcUrl,
       timeoutMs: network.timeoutMs,
     });
-  const app = Fastify(options);
+  // Fastify's default request logs include the raw URL and user-controlled request IDs.
+  const app = Fastify({
+    ...options,
+    logController: new LogController({ disableRequestLogging: true }),
+    requestIdHeader: false,
+  });
+
+  async function checkSui() {
+    const start = performance.now();
+    const result = await readSui().catch(() => ({
+      status: 'unavailable' as const,
+      network: defaultNetwork,
+      code: 'SUI_UNAVAILABLE' as const,
+    }));
+    const fields = {
+      event: 'sui_readiness',
+      network: defaultNetwork,
+      latencyMs: Math.round(performance.now() - start),
+      status: result.status,
+    };
+    if (result.status === 'ok') app.log.info(fields);
+    else app.log.warn({ ...fields, code: result.code });
+    return result;
+  }
+
+  app.addHook('onResponse', async (request, reply) => {
+    if (reply.statusCode < 500) return;
+    request.log.warn({
+      event: 'api_unavailable',
+      route: request.routeOptions.url,
+      statusCode: reply.statusCode,
+      latencyMs: Math.round(reply.elapsedTime),
+    });
+  });
 
   app.setErrorHandler((error, _request, reply) => {
     const failure = error as {
@@ -82,7 +115,7 @@ export function buildApp(
     return reply.code(statusCode).send({
       statusCode,
       error: statusCode >= 500 ? 'Internal Server Error' : failure.name,
-      message: failure.message,
+      message: statusCode >= 500 ? 'Internal Server Error' : failure.message,
     });
   });
 

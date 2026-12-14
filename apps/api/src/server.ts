@@ -8,17 +8,18 @@ import { createAlertTradesReader } from './market-trades.js';
 config({ path: new URL('../.env', import.meta.url), quiet: true });
 const env = parseEnv(process.env);
 const storage = createStorageRuntime(env.DATABASE_URL, {
-  onError: (error) => {
-    const code = (error as { code?: unknown } | null)?.code;
-    app.log.warn(
-      { code: typeof code === 'string' ? code : 'DATABASE_ERROR' },
-      'PostgreSQL check failed',
-    );
-  },
+  onError: () => app.log.warn({ code: 'DATABASE_ERROR' }, 'PostgreSQL check failed'),
 });
 const readAlertTrades = createAlertTradesReader();
 const app = buildApp(
-  { logger: true },
+  {
+    logger: {
+      serializers: {
+        err: () => ({ type: 'Error', message: 'Redacted', stack: '' }),
+        req: () => ({ redacted: true }),
+      },
+    },
+  },
   {
     defaultNetwork: env.DEFAULT_SUI_NETWORK,
     grpcUrl: env.SUI_GRPC_URL,
@@ -44,8 +45,8 @@ async function shutdown(signal: string) {
   app.log.info({ signal }, 'Shutting down server');
   try {
     await closeApp();
-  } catch (error) {
-    app.log.error(error);
+  } catch {
+    app.log.error('Server shutdown failed');
     process.exitCode = 1;
   }
 }
@@ -56,8 +57,8 @@ process.once('SIGTERM', () => void shutdown('SIGTERM'));
 try {
   storage.start();
   await app.listen({ host: env.HOST, port: env.PORT });
-} catch (error) {
-  app.log.error(error);
+} catch {
+  app.log.error('Server startup failed');
   process.exitCode = 1;
   await closeApp();
 }

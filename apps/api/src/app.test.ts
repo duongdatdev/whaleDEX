@@ -3,6 +3,63 @@ import { buildApp } from './app.js';
 import { suiNetworksResponseSchema, suiReadinessSchema } from '@whaledex/shared';
 import { createStorageRuntime } from './storage-runtime.js';
 
+it('reports a failed RPC probe and recovery without logging client or provider secrets', async () => {
+  const lines: string[] = [];
+  const secret = 'private-provider-token';
+  const checkSui = vi.fn().mockRejectedValueOnce(new Error(secret)).mockResolvedValue({
+    status: 'ok',
+    network: 'testnet',
+    checkpoint: '42',
+  });
+  const app = buildApp(
+    {
+      logger: {
+        stream: {
+          write: (line: string) => {
+            lines.push(line);
+          },
+        },
+      },
+    },
+    { defaultNetwork: 'testnet' },
+    { checkSui, storageStatus: () => 'ready' },
+  );
+  app.post('/probe/:owner', async () => {
+    throw new Error(secret);
+  });
+  try {
+    const failure = await app.inject({
+      url: '/probe/' + secret + '?key=' + secret,
+      method: 'POST',
+      headers: { authorization: secret, 'request-id': secret },
+      payload: { signature: secret, seed: secret },
+    });
+    expect(failure.statusCode).toBe(500);
+    expect(failure.body).not.toContain(secret);
+    expect((await app.inject('/ready?key=' + secret)).statusCode).toBe(503);
+    expect((await app.inject('/health')).statusCode).toBe(200);
+    expect((await app.inject('/ready/application')).statusCode).toBe(200);
+    expect(lines.join('')).not.toContain(secret);
+    expect(lines.map((line) => JSON.parse(line))).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          event: 'api_unavailable',
+          route: '/probe/:owner',
+          statusCode: 500,
+        }),
+        expect.objectContaining({
+          event: 'sui_readiness',
+          code: 'SUI_UNAVAILABLE',
+          latencyMs: expect.any(Number),
+        }),
+        expect.objectContaining({ event: 'sui_readiness', status: 'ok' }),
+      ]),
+    );
+  } finally {
+    await app.close();
+  }
+});
+
 it('keeps liveness and public catalog independent of the upstream readiness check', async () => {
   const checkSui = vi
     .fn()

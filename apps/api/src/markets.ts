@@ -54,13 +54,31 @@ export function registerMarketRoutes(app: FastifyInstance, dependencies: MarketD
   const reader = dependencies.reader ?? createMarketReader(dependencies);
   const reference = createReferenceReader(read, now);
   const trades = createMarketTradesReader(upstreamFetch, now);
+  // Quiet markets can stay stale for hours. Limit repeat warnings per validated series.
+  const warnings = new Map<string, { status: string; at: number }>();
+  function observe<T extends { status: string; sourceUpdatedAt: number | null; fetchedAt: number }>(
+    market: MarketId,
+    resource: string,
+    result: T,
+  ): T {
+    const key = market + ':' + resource;
+    const previous = warnings.get(key);
+    const fields = { event: 'market_source', market, resource, status: result.status };
+    if (result.status === 'live') {
+      if (warnings.delete(key)) app.log.info(fields);
+    } else if (previous?.status !== result.status || result.fetchedAt - previous.at >= 60000) {
+      warnings.set(key, { status: result.status, at: result.fetchedAt });
+      app.log.warn({ ...fields, sourceUpdatedAt: result.sourceUpdatedAt });
+    }
+    return result;
+  }
   app.get<{ Params: { market: string } }>(
     '/v1/markets/:market/reference',
     async (request, reply) => {
       reply.header('Cache-Control', 'no-store');
       const market = marketIdSchema.safeParse(request.params.market);
       if (!market.success) return reply.code(404).send({ error: 'UNKNOWN_MARKET' });
-      const result = await reference(market.data);
+      const result = observe(market.data, 'reference', await reference(market.data));
       return reply.code(result.status === 'unavailable' ? 503 : 200).send(result);
     },
   );
@@ -75,35 +93,41 @@ export function registerMarketRoutes(app: FastifyInstance, dependencies: MarketD
         if (prices.length !== quantities.length) throw new Error('INVALID_BOOK');
         return prices.map((price, index) => [price, quantities[index]]);
       };
-      return marketBookResponseSchema.parse({
-        network: 'testnet',
-        market: market.data,
-        source: 'deepbook-rpc',
-        fetchedAt,
-        sourceUpdatedAt,
-        status:
-          sourceUpdatedAt !== null &&
-          sourceUpdatedAt <= fetchedAt &&
-          fetchedAt - sourceUpdatedAt < 30_000
-            ? 'live'
-            : 'stale',
-        data: {
-          bids: levels(book.bid_prices, book.bid_quantities),
-          asks: levels(book.ask_prices, book.ask_quantities),
-          checkpoint,
-          checkpointScope: 'observed-before-book',
-        },
-      });
+      return observe(
+        market.data,
+        'book',
+        marketBookResponseSchema.parse({
+          network: 'testnet',
+          market: market.data,
+          source: 'deepbook-rpc',
+          fetchedAt,
+          sourceUpdatedAt,
+          status:
+            sourceUpdatedAt !== null &&
+            sourceUpdatedAt <= fetchedAt &&
+            fetchedAt - sourceUpdatedAt < 30_000
+              ? 'live'
+              : 'stale',
+          data: {
+            bids: levels(book.bid_prices, book.bid_quantities),
+            asks: levels(book.ask_prices, book.ask_quantities),
+            checkpoint,
+            checkpointScope: 'observed-before-book',
+          },
+        }),
+      );
     } catch {
-      return reply.code(503).send({
-        network: 'testnet',
-        market: market.data,
-        source: 'deepbook-rpc',
-        fetchedAt,
-        sourceUpdatedAt: null,
-        status: 'unavailable',
-        data: null,
-      });
+      return reply.code(503).send(
+        observe(market.data, 'book', {
+          network: 'testnet',
+          market: market.data,
+          source: 'deepbook-rpc',
+          fetchedAt,
+          sourceUpdatedAt: null,
+          status: 'unavailable',
+          data: null,
+        }),
+      );
     }
   });
   app.get('/v1/markets', async (_request, reply) => {
@@ -143,11 +167,15 @@ export function registerMarketRoutes(app: FastifyInstance, dependencies: MarketD
         if (tradeBounds?.since !== undefined && tradeBounds.since > fetchedAt)
           return reply.code(400).send({ error: 'INVALID_TRADE_RANGE' });
         if (resource === 'trades') {
-          const result = await trades({
-            market: market.data,
-            limit: tradeBounds?.limit,
-            since: tradeBounds?.since,
-          });
+          const result = observe(
+            market.data,
+            'trades',
+            await trades({
+              market: market.data,
+              limit: tradeBounds?.limit,
+              since: tradeBounds?.since,
+            }),
+          );
           return reply.code(result.status === 'unavailable' ? 503 : 200).send(result);
         }
         if (
@@ -183,35 +211,42 @@ export function registerMarketRoutes(app: FastifyInstance, dependencies: MarketD
                   .slice(0, tradeBounds?.limit ?? 15);
           if (data.some((item) => item.time > fetchedAt)) throw new Error('FUTURE_MARKET_DATA');
           const sourceUpdatedAt = data.length ? Math.max(...data.map((item) => item.time)) : null;
-          return (
-            resource === 'candles' ? marketCandlesResponseSchema : marketTradesResponseSchema
-          ).parse({
-            network: 'testnet',
-            market: market.data,
-            source: 'deepbook-indexer',
-            fetchedAt,
-            sourceUpdatedAt,
-            status:
-              sourceUpdatedAt !== null &&
-              sourceUpdatedAt <= fetchedAt &&
-              fetchedAt - sourceUpdatedAt <
-                (resource === 'candles'
-                  ? intervalSeconds[interval as SpotInterval] * 1000 + 60_000
-                  : 60_000)
-                ? 'live'
-                : 'stale',
-            data,
-          });
+          return observe(
+            market.data,
+            'candles:' + interval,
+            (resource === 'candles'
+              ? marketCandlesResponseSchema
+              : marketTradesResponseSchema
+            ).parse({
+              network: 'testnet',
+              market: market.data,
+              source: 'deepbook-indexer',
+              fetchedAt,
+              sourceUpdatedAt,
+              status:
+                sourceUpdatedAt !== null &&
+                sourceUpdatedAt <= fetchedAt &&
+                fetchedAt - sourceUpdatedAt <
+                  (resource === 'candles'
+                    ? intervalSeconds[interval as SpotInterval] * 1000 + 60_000
+                    : 60_000)
+                  ? 'live'
+                  : 'stale',
+              data,
+            }),
+          );
         } catch {
-          return reply.code(503).send({
-            network: 'testnet',
-            market: market.data,
-            source: 'deepbook-indexer',
-            fetchedAt,
-            sourceUpdatedAt: null,
-            status: 'unavailable',
-            data: null,
-          });
+          return reply.code(503).send(
+            observe(market.data, 'candles:' + interval, {
+              network: 'testnet',
+              market: market.data,
+              source: 'deepbook-indexer',
+              fetchedAt,
+              sourceUpdatedAt: null,
+              status: 'unavailable',
+              data: null,
+            }),
+          );
         }
       },
     );

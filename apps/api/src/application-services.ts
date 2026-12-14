@@ -107,11 +107,8 @@ export function registerApplicationServices(
         });
         if (deleted.total) app.log.info({ cleanup: deleted }, 'Expired documents removed');
       })()
-        .catch((error) => {
-          app.log.warn(
-            { code: (error as { code?: string } | null)?.code ?? 'DATABASE_CLEANUP' },
-            'Expired document cleanup failed',
-          );
+        .catch(() => {
+          app.log.warn({ code: 'DATABASE_CLEANUP' }, 'Expired document cleanup failed');
         })
         .finally(() => schedule(5 * 60_000));
     };
