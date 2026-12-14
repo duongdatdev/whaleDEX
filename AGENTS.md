@@ -12,8 +12,8 @@ File này áp dụng cho toàn bộ repository. Nếu một thư mục con có `
 
 ## 2. Code & Schema First và tiết kiệm context
 
-- **Dữ liệu**: Đọc trực tiếp `apps/api/prisma/schema.prisma`, migration và seed liên quan khi cần hiểu bảng, trường hoặc quan hệ.
-- **API**: Đọc controller, DTO, service, guard và hợp đồng OpenAPI được sinh từ code liên quan trực tiếp.
+- **Dữ liệu**: Đọc các migration SQL trong `apps/api/src/db.ts`, lệnh `apps/api/src/migrate.ts` và test liên quan khi cần hiểu bảng, chỉ mục hoặc dữ liệu lưu trữ.
+- **API**: Đọc nơi đăng ký route trong `apps/api/src/app.ts`, handler Fastify, kiểm tra quyền, schema Zod trong `packages/shared/src/`, proxy web và test liên quan trực tiếp.
 - **Logic & UI**: Đọc component, hook, service, state và test gần nhất với hành vi cần thay đổi.
 - **Cấu hình**: Đọc đúng `package.json`, `tsconfig`, file môi trường mẫu hoặc cấu hình của workspace chịu ảnh hưởng; không mở file lock nếu không xử lý dependency.
 - **Tra cứu có mục tiêu**: Dùng `rg`/`rg --files` để định vị trước, sau đó chỉ đọc đoạn hoặc file cần thiết. Không duyệt toàn bộ thư mục lớn khi chưa có lý do cụ thể.

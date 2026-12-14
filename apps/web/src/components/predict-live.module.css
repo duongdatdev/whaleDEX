@@ -1,8 +1,52 @@
 .page {
+  --color-control-border: var(--color-border-strong);
+  --color-overlay: rgb(0 0 0 / 62%);
+  --radius-dialog: 10px;
   display: grid;
   gap: 16px;
   margin-block: 16px 40px;
   min-width: 0;
+}
+
+.overview {
+  margin-block-end: 0;
+}
+
+.portfolioHeader {
+  display: grid;
+  gap: 18px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.portfolioHeader > a {
+  width: fit-content;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-primary);
+}
+
+.portfolioHeader > div > p:last-child {
+  margin: 6px 0 0;
+  color: var(--color-text-muted);
+}
+
+.portfolioHeader h1 {
+  margin: 0;
+  font-size: clamp(24px, 3vw, 32px);
+}
+
+.portfolioKicker {
+  margin: 0 0 6px;
+  color: var(--color-primary);
+  font: 11px var(--font-family-mono);
+  letter-spacing: 0.08em;
+}
+
+.portfolioHeader a:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 .panelHeading,
@@ -75,7 +119,6 @@
 }
 
 .ticketHeading,
-.ticketSlippage,
 .ticketPayout {
   display: flex;
   justify-content: space-between;
@@ -88,15 +131,28 @@
   margin-bottom: 16px;
 }
 
-.ticketHeading h3,
-.ticketHeading p {
-  margin: 0 0 5px;
+.ticketHeading h3 {
+  font-size: 18px;
+  margin: 0 0 14px;
 }
-
 .ticketHeading p {
-  font-size: 14px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+  margin: 5px 0;
 }
-
+.ticketHeading .contract {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+.ticketHeading .live {
+  color: var(--color-buy);
+  font: inherit;
+  font-size: 12px;
+}
 .ticketClose,
 .ticketSlippage select {
   min-height: 44px;
@@ -108,6 +164,15 @@
   font: inherit;
 }
 
+.ticketSlippage {
+  display: grid;
+  gap: 6px;
+  color: var(--color-text-muted);
+}
+.ticketSlippage select {
+  width: 100%;
+  cursor: pointer;
+}
 .ticketSlippage,
 .ticketRules {
   margin-block: 12px;
@@ -144,6 +209,7 @@
   min-width: 0;
   padding: clamp(12px, 1.8vw, 20px);
   border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
   background: var(--color-surface);
 }
 
@@ -151,9 +217,6 @@
   display: flex;
   gap: 4px;
   margin: 12px 0;
-  padding: 4px;
-  border: 1px solid var(--color-border);
-  background: var(--color-background);
 }
 
 .filterTabs button,
@@ -177,6 +240,11 @@
   border-color: var(--color-primary);
   background: var(--color-surface-raised);
   color: var(--color-primary);
+}
+
+.filterTabs button:hover,
+.queueEmpty a:hover {
+  background: var(--color-surface-hover);
 }
 
 .filterTabs button:focus-visible,
@@ -243,10 +311,36 @@
 }
 
 .queueEmpty {
-  margin: 0;
-  padding: 20px 8px;
-  border-top: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-background-deep);
   color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.queueEmpty strong {
+  color: var(--color-text);
+}
+
+.queueEmpty p {
+  margin-top: 4px;
+}
+
+.queueEmpty a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  color: var(--color-primary);
+  text-decoration: none;
 }
 
 .sellPosition {
@@ -265,7 +359,7 @@
   margin-bottom: 12px;
 }
 
-.panelHeading h3 {
+.panelHeading :is(h2, h3) {
   margin: 0 0 4px;
   font-size: 17px;
 }
@@ -293,7 +387,7 @@
   outline-offset: 2px;
 }
 
-.accountBox span,
+.balanceInfo span,
 .depositForm small {
   color: var(--color-text-muted);
   font-size: 11px;
@@ -310,6 +404,55 @@
   background: var(--color-background);
 }
 
+.tradeActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--color-surface-raised);
+  gap: 4px;
+}
+.tradeActions button {
+  min-height: 40px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.tradeActions button[aria-pressed='true'] {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.tradeActions button:last-child[aria-pressed='true'] {
+  background: var(--color-sell);
+}
+.tradeActions button[aria-pressed='false']:hover {
+  color: var(--color-text);
+}
+.ticketDialog .outcomeChoices {
+  margin-top: 12px;
+}
+.ticketDialog .outcomeChoices button {
+  padding: 7px 10px;
+  border: 1px solid var(--color-border-strong);
+  font-size: 14px;
+}
+.ticketDialog .outcomeChoices button[aria-pressed='true'] {
+  border-color: currentColor;
+  color: var(--color-buy);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.ticketDialog .outcomeChoices button:last-child[aria-pressed='true'] {
+  color: var(--color-sell);
+}
+.ticketDialog .ticketClose {
+  cursor: pointer;
+  font-size: 13px;
+}
 .outcomeChoices button {
   display: flex;
   flex-wrap: wrap;
@@ -324,12 +467,33 @@
 }
 
 .accountBox {
-  align-items: flex-start;
+  flex-direction: column;
+  align-items: stretch;
   padding: 12px;
-  margin-bottom: 12px;
+  margin-block: 12px;
+  border-radius: var(--radius-control);
 }
 
-.accountBox > div {
+.connect {
+  width: 100%;
+}
+.connect :global(mysten-dapp-kit-connect-button),
+.connect :global(mysten-dapp-kit-connect-button)::part(trigger),
+.connect button {
+  width: 100%;
+}
+.connect :global(mysten-dapp-kit-connect-button) span {
+  color: var(--color-on-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+.ticketDialog small.note {
+  display: block;
+  margin: 9px 0 16px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+.balanceInfo {
   display: grid;
   gap: 4px;
   min-width: 0;
@@ -356,10 +520,12 @@
 }
 
 .inputRow {
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .inputRow input {
+  flex: 1 1 100%;
   min-width: 0;
   width: 100%;
   height: 44px;
@@ -368,7 +534,7 @@
   border-radius: var(--radius-control);
   background: var(--color-background);
   color: var(--color-text);
-  font: 16px var(--font-mono);
+  font: 16px var(--font-family-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -385,7 +551,7 @@
 
 .inputRow button {
   flex: 0 0 auto;
-  max-width: 52%;
+  max-width: 100%;
   padding-inline: 10px;
   font-size: 12px;
 }
@@ -520,6 +686,202 @@
   line-height: 1.55;
 }
 
+.detail {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  padding: clamp(16px, 3vw, 30px);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+.detailBack {
+  width: fit-content;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+.detailBack:focus-visible,
+.detailHeader button:focus-visible,
+.detailChoices button:focus-visible,
+.detailRules a:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.detailHeader,
+.detailTradeHeading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.detailHeader h1 {
+  margin: 0;
+  font-size: clamp(25px, 4vw, 38px);
+  overflow-wrap: anywhere;
+}
+
+.detailHeader p {
+  margin: 8px 0 0;
+  color: var(--color-text-muted);
+}
+
+.detailKicker {
+  margin-bottom: 8px !important;
+  color: var(--color-primary) !important;
+  font: 11px var(--font-mono);
+  letter-spacing: 0.07em;
+}
+
+.detailHeader button,
+.detailChoices button {
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.detailHeader button:disabled,
+.detailChoices button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.detailFacts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  border-block: 1px solid var(--color-border);
+}
+
+.detailFacts div {
+  min-width: 0;
+  padding: 14px 12px;
+  border-right: 1px solid var(--color-border);
+}
+
+.detailFacts div:first-child {
+  padding-left: 0;
+}
+
+.detailFacts div:last-child {
+  border-right: 0;
+}
+
+.detailFacts dt {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.detailFacts dd {
+  margin: 5px 0 0;
+  font: 14px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.detailStatus {
+  margin: 0;
+  padding: 12px 14px;
+  border-inline-start: 3px solid var(--color-warning);
+  background: var(--color-background);
+  color: var(--color-text);
+}
+
+.detailTrade {
+  display: grid;
+  gap: 14px;
+}
+
+.detailTradeHeading {
+  align-items: center;
+}
+
+.detailTradeHeading h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.detailTradeHeading p {
+  margin: 4px 0 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.detailOpen,
+.detailClosed {
+  color: var(--color-positive);
+  font: 12px var(--font-mono);
+}
+
+.detailClosed {
+  color: var(--color-warning);
+}
+
+.detailChoices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.detailChoices button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+
+.detailChoices button:first-child {
+  border-color: color-mix(in srgb, var(--color-positive) 55%, var(--color-border));
+}
+
+.detailChoices button:last-child {
+  border-color: color-mix(in srgb, var(--color-negative) 55%, var(--color-border));
+}
+
+.detailChoices strong {
+  font: 600 17px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.detailChoices button:first-child strong {
+  color: var(--color-positive);
+}
+
+.detailChoices button:last-child strong {
+  color: var(--color-negative);
+}
+
+.detailRules {
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.detailRules summary {
+  min-height: 44px;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.detailRules a {
+  color: var(--color-primary);
+}
+
 @media (max-width: 820px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
@@ -532,20 +894,16 @@
 
 @media (max-width: 520px) {
   .panelHeading,
-  .accountBox,
   .alert {
     align-items: flex-start;
     flex-direction: column;
   }
 
-  .inputRow {
-    flex-wrap: wrap;
+  .outcomeChoices button {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
   }
-
-  .inputRow input {
-    flex: 1 1 100%;
-  }
-
   .inputRow button {
     max-width: none;
     margin-left: auto;
@@ -567,4 +925,43 @@
     grid-column: 1 / -1;
     width: 100%;
   }
+
+  .detailHeader {
+    flex-direction: column;
+  }
+
+  .detailHeader button {
+    width: 100%;
+  }
+
+  .detailFacts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .detailFacts div:nth-child(2) {
+    border-right: 0;
+  }
+
+  .detailFacts div:nth-child(n + 3) {
+    border-top: 1px solid var(--color-border);
+  }
+
+  .detailFacts div:nth-child(odd) {
+    padding-left: 0;
+  }
+
+  .detailChoices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.detailActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.detailActions button[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
 }

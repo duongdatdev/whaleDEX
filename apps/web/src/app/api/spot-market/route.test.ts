@@ -62,3 +62,71 @@ it('routes each selected allowlisted market to its own candle and trade resource
     'http://localhost:3999/v1/markets/DEEP_SUI/trades?interval=1h',
   ]);
 });
+
+it('serves fifty concurrent sessions from two coalesced public reads under per-client limits', async () => {
+  vi.stubEnv('API_ORIGIN', 'http://localhost:3999');
+  vi.stubEnv('MARKET_READ_TRUST_FORWARDED_IP', 'true');
+  const envelope = {
+    network: 'testnet',
+    market: 'WAL_DBUSDC',
+    source: 'deepbook-indexer',
+    status: 'live',
+    fetchedAt: Date.now(),
+    sourceUpdatedAt: Date.now(),
+  };
+  const read = vi.fn(async (url: URL) =>
+    Response.json(
+      String(url).includes('/candles')
+        ? { ...envelope, data: [] }
+        : { ...envelope, data: [{ id: 'trade', time: 1, price: 2, size: 1, side: 'buy' }] },
+    ),
+  );
+  vi.stubGlobal('fetch', read);
+  const latencies: number[] = [];
+  const responses = await Promise.all(
+    Array.from({ length: 50 }, async (_, index) => {
+      const started = performance.now();
+      const response = await GET(
+        new Request('http://localhost/api/spot-market?market=WAL_DBUSDC&interval=4h', {
+          headers: { 'x-real-ip': `198.51.100.${index + 1}` },
+        }),
+      );
+      latencies.push(performance.now() - started);
+      return response;
+    }),
+  );
+  const orderedLatencies = [...latencies].sort((a, b) => a - b);
+  const p95 = orderedLatencies[Math.ceil(orderedLatencies.length * 0.95) - 1] ?? 0;
+  expect(responses.every((response) => response.status === 200)).toBe(true);
+  expect(responses.filter((response) => response.status === 429)).toHaveLength(0);
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(Number.isFinite(p95)).toBe(true);
+});
+
+it('preserves upstream Retry-After when the API proxy rate-limits a market read', async () => {
+  vi.stubEnv('API_ORIGIN', 'http://localhost:3999');
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json(
+        { error: 'READ_RATE_LIMIT' },
+        { status: 429, headers: { 'Retry-After': '23' } },
+      ),
+    ),
+  );
+  const response = await GET(
+    new Request('http://localhost/api/spot-market?market=DBTC_DBUSDC&interval=1d'),
+  );
+  expect(response.status).toBe(429);
+  expect(response.headers.get('Retry-After')).toBe('23');
+});
+
+it('reports an invalid API_ORIGIN as configuration failure without forwarding credentials', async () => {
+  vi.stubEnv('API_ORIGIN', 'https://user:secret@example.test');
+  const read = vi.fn();
+  vi.stubGlobal('fetch', read);
+  const response = await GET(new Request('http://localhost/api/spot-market?interval=1m'));
+  expect(response.status).toBe(503);
+  expect(await response.json()).toEqual({ error: 'Market source is unavailable.' });
+  expect(read).not.toHaveBeenCalled();
+});

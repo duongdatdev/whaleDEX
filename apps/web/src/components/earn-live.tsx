@@ -13,6 +13,13 @@ import { formatUnits, parseUnits } from '../lib/amounts';
 import { dAppKit } from '../lib/dapp-kit';
 import { MARKET } from '../lib/deepbook';
 import {
+  earnTransactionPrefix as storagePrefix,
+  readEarnTransactions as readRecords,
+  saveEarnTransaction as saveRecord,
+  type EarnTransactionRecord as TxRecord,
+  type EarnTransactionStatus as TxStatus,
+} from '../lib/earn-transaction-history';
+import {
   earnAssets,
   EARN_POOL,
   prepareEarnOperation,
@@ -26,22 +33,6 @@ import styles from './earn-live.module.css';
 
 const GAS_RESERVE = 100_000_000n;
 const amountFormat = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 9 });
-const TX_STATUSES = [
-  'awaiting-signature',
-  'submitted',
-  'confirmed',
-  'failed',
-  'rejected',
-  'unknown',
-] as const;
-type TxStatus = (typeof TX_STATUSES)[number];
-type TxRecord = {
-  owner: string;
-  digest?: string;
-  operation: string;
-  amount: string;
-  status: TxStatus;
-};
 type Review = {
   transaction: Awaited<ReturnType<typeof prepareEarnOperation>>;
   operation: EarnOperation;
@@ -63,33 +54,19 @@ const labels: Record<FormOperation, string> = {
   'repay-quote': 'Trả nợ DBUSDC',
 };
 
-function storageKey(owner: string) {
-  return `whaledex:testnet:earn:${owner.toLowerCase()}`;
-}
-
-function readRecord(owner: string): TxRecord | null {
+function loadTransactions(owner: string) {
   try {
-    const value = JSON.parse(window.localStorage.getItem(storageKey(owner)) ?? 'null');
-    if (
-      !value ||
-      value.owner?.toLowerCase() !== owner.toLowerCase() ||
-      typeof value.operation !== 'string' ||
-      typeof value.amount !== 'string' ||
-      !TX_STATUSES.includes(value.status) ||
-      (value.digest !== undefined && !/^[1-9A-HJ-NP-Za-km-z]{43,44}$/.test(value.digest))
-    )
-      return null;
-    return value as TxRecord;
+    return readRecords(window.localStorage, owner);
   } catch {
-    return null;
+    return [];
   }
 }
 
-function saveRecord(record: TxRecord) {
+function persistTransaction(record: TxRecord) {
   try {
-    window.localStorage.setItem(storageKey(record.owner), JSON.stringify(record));
+    return saveRecord(window.localStorage, record);
   } catch {
-    // Transaction status remains visible in component state if storage is unavailable.
+    return false;
   }
 }
 
@@ -249,7 +226,9 @@ function ConnectedEarn({ owner, client }: { owner: string; client: SuiGrpcClient
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [record, setRecord] = useState<TxRecord | null>(() => readRecord(owner));
+  const [history, setHistory] = useState<TxRecord[]>(() => loadTransactions(owner));
+  const [storageAvailable, setStorageAvailable] = useState(true);
+  const record = history.at(-1) ?? null;
   const lock = useRef(false);
   const key = `${owner.toLowerCase()}:${refresh}`;
   const snapshot = load.key === key ? load.data : undefined;
@@ -258,8 +237,18 @@ function ConnectedEarn({ owner, client }: { owner: string; client: SuiGrpcClient
   const selectedCap = snapshot?.supplierCaps.includes(capId)
     ? capId
     : (snapshot?.supplierCaps[0] ?? '');
-  const unresolved =
-    !!record && ['awaiting-signature', 'submitted', 'unknown'].includes(record.status);
+  const unresolved = history.some((item) =>
+    ['awaiting-signature', 'submitted', 'unknown'].includes(item.status),
+  );
+
+  useEffect(() => {
+    function onStorage(event: StorageEvent) {
+      if (event.key !== null && !event.key.startsWith(storagePrefix(owner))) return;
+      setHistory(loadTransactions(owner));
+    }
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [owner]);
 
   const reload = useCallback(async () => {
     const currentKey = `${owner.toLowerCase()}:${refresh}`;
@@ -419,8 +408,28 @@ function ConnectedEarn({ owner, client }: { owner: string; client: SuiGrpcClient
   }
 
   function save(next: TxRecord) {
-    setRecord(next);
-    saveRecord(next);
+    const stamped = { ...next, updatedAt: Date.now() };
+    const stored = persistTransaction(stamped);
+    if (stored) {
+      setHistory(loadTransactions(owner));
+      return;
+    }
+    setStorageAvailable(false);
+    setHistory((current) => {
+      const key = stamped.digest ?? 'pending';
+      const index = current.findIndex((item) => (item.digest ?? 'pending') === key);
+      if (index < 0)
+        return [...current, stamped].sort((a, b) => (a.updatedAt ?? 0) - (b.updatedAt ?? 0));
+      const result = [...current];
+      const chainFinal = new Set<TxStatus>(['confirmed', 'failed', 'rejected']);
+      if (
+        (chainFinal.has(result[index]!.status) || result[index]!.status === 'superseded') &&
+        !chainFinal.has(stamped.status)
+      )
+        return result;
+      result[index] = stamped;
+      return result;
+    });
   }
 
   async function signReview() {
@@ -435,7 +444,6 @@ function ConnectedEarn({ owner, client }: { owner: string; client: SuiGrpcClient
       amount: quantity,
       status: 'awaiting-signature',
     };
-    save(next);
     try {
       const current = kit.stores.$connection.get().account;
       if (
@@ -446,6 +454,19 @@ function ConnectedEarn({ owner, client }: { owner: string; client: SuiGrpcClient
         client.network !== 'testnet'
       )
         throw new Error('Ví hoặc mạng đã đổi. Kết nối lại Sui Testnet rồi xem lại giao dịch.');
+      try {
+        next = { ...next, digest: await review.transaction.getDigest() };
+      } catch {
+        // Keep an awaiting-signature record even if this SDK cannot calculate a local digest.
+      }
+      const previous = loadTransactions(owner).find((item) =>
+        ['awaiting-signature', 'submitted', 'unknown'].includes(item.status),
+      );
+      if (previous) {
+        setError('Có giao dịch Earn chưa rõ kết quả. Kiểm tra digest hoặc tiếp tục sau cảnh báo.');
+        return;
+      }
+      save(next);
       const result = await kit.signAndExecuteTransaction({
         transaction: review.transaction,
         account: current,
@@ -453,6 +474,9 @@ function ConnectedEarn({ owner, client }: { owner: string; client: SuiGrpcClient
       });
       const submitted = result.Transaction ?? result.FailedTransaction;
       if (!submitted) throw new Error('Ví không trả về trạng thái giao dịch.');
+      if (!next.digest || next.digest !== submitted.digest) {
+        save({ ...next, status: 'superseded', operation: `${next.operation} · Digest ban đầu` });
+      }
       next = {
         ...next,
         digest: submitted.digest,
@@ -493,24 +517,33 @@ function ConnectedEarn({ owner, client }: { owner: string; client: SuiGrpcClient
     }
   }
 
-  async function checkTransaction() {
-    if (!record?.digest || busy) return;
+  async function checkTransaction(target = record) {
+    if (!target?.digest || busy) return;
     setBusy(true);
     setError('');
     try {
       const result = await client.core.getTransaction({
-        digest: record.digest,
+        digest: target.digest,
         include: { effects: true },
       });
+      const outcome = result.Transaction ?? result.FailedTransaction;
+      if (!outcome || outcome.digest !== target.digest)
+        throw new Error('Không tìm thấy digest trên Testnet.');
       const failed = Boolean(result.FailedTransaction);
-      const next = { ...record, status: failed ? ('failed' as const) : ('confirmed' as const) };
-      save(next);
+      const latest =
+        loadTransactions(owner).find((item) => item.digest === target.digest) ?? target;
+      if (['confirmed', 'failed', 'rejected'].includes(latest.status)) return;
+      const updated = { ...latest, status: failed ? ('failed' as const) : ('confirmed' as const) };
+      save(updated);
       if (failed) setError('Giao dịch thất bại on-chain.');
       else {
-        setNotice(`Giao dịch đã xác nhận on-chain: ${record.digest}`);
+        setNotice(`Giao dịch đã xác nhận on-chain: ${target.digest}`);
         setRefresh((value) => value + 1);
       }
     } catch {
+      const latest =
+        loadTransactions(owner).find((item) => item.digest === target.digest) ?? target;
+      if (latest.status !== 'superseded') save({ ...latest, status: 'unknown' });
       setError('Chưa tìm thấy xác nhận cho digest này. Chờ Testnet cập nhật rồi kiểm tra lại.');
     } finally {
       setBusy(false);
@@ -791,14 +824,87 @@ function ConnectedEarn({ owner, client }: { owner: string; client: SuiGrpcClient
                     ? 'Thất bại on-chain'
                     : record.status === 'rejected'
                       ? 'Đã từ chối ký'
-                      : 'Chưa xác định kết quả'}
+                      : record.status === 'superseded'
+                        ? 'Đã tiếp tục sau cảnh báo; giao dịch cũ vẫn có thể hoàn tất.'
+                        : 'Chưa xác định kết quả'}
           </p>
           {record.digest && <code>{record.digest}</code>}
-          {(record.status === 'submitted' || record.status === 'unknown') && record.digest && (
-            <button type="button" disabled={busy} onClick={() => void checkTransaction()}>
-              Kiểm tra digest
+          {['awaiting-signature', 'submitted', 'unknown', 'superseded'].includes(record.status) &&
+            record.digest && (
+              <button type="button" disabled={busy} onClick={() => void checkTransaction()}>
+                Kiểm tra digest
+              </button>
+            )}
+          {['awaiting-signature', 'unknown'].includes(record.status) && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    'Giao dịch cũ vẫn có thể hoàn tất trên Sui. Chỉ tiếp tục nếu bạn chấp nhận nguy cơ gửi trùng. Bản ghi hiện tại sẽ được giữ trong lịch sử.',
+                  )
+                )
+                  save({ ...record, status: 'superseded' });
+              }}
+            >
+              Tiếp tục dù có nguy cơ gửi trùng
             </button>
           )}
+          {!storageAvailable && (
+            <p role="alert">
+              Bộ nhớ trình duyệt không khả dụng. Digest có thể không còn sau khi tải lại.
+            </p>
+          )}
+          <details>
+            <summary>Lịch sử giao dịch Earn · {history.length}</summary>
+            <ul>
+              {[...history].reverse().map((item, index) => (
+                <li key={`${item.digest ?? 'pending'}:${index}`}>
+                  {item.operation} · {item.amount} · {item.status} ·{' '}
+                  {item.digest ? (
+                    <a
+                      href={`https://suiscan.xyz/testnet/tx/${item.digest}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {item.digest}
+                    </a>
+                  ) : (
+                    'Chưa có digest'
+                  )}
+                  {['unknown', 'submitted', 'awaiting-signature', 'superseded'].includes(
+                    item.status,
+                  ) &&
+                    item.digest && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void checkTransaction(item)}
+                      >
+                        Kiểm tra
+                      </button>
+                    )}
+                  {['unknown', 'awaiting-signature'].includes(item.status) && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            'Giao dịch cũ vẫn có thể hoàn tất trên Sui. Chỉ tiếp tục nếu bạn chấp nhận nguy cơ gửi trùng. Bản ghi hiện tại sẽ được giữ trong lịch sử.',
+                          )
+                        )
+                          save({ ...item, status: 'superseded' });
+                      }}
+                    >
+                      Tiếp tục
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </details>
         </section>
       )}
       <p className={styles.updated}>

@@ -8,6 +8,7 @@ import {
   useWalletConnection,
   useWallets,
 } from '@mysten/dapp-kit-react';
+import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { WalletBalances } from './wallet-balances';
 
@@ -18,7 +19,8 @@ function isRequestRejected(error: unknown) {
 
 export function WalletPanel({
   balanceRefreshVersion = 0,
-}: { balanceRefreshVersion?: number } = {}) {
+  compact = false,
+}: { balanceRefreshVersion?: number; compact?: boolean } = {}) {
   const account = useCurrentAccount();
   const client = useCurrentClient();
   const network = useCurrentNetwork();
@@ -126,7 +128,12 @@ export function WalletPanel({
           : 'Chưa kết nối ví';
 
   return (
-    <section id="wallet" className="panel wallet-panel" aria-labelledby="wallet-heading">
+    <section
+      id="wallet"
+      className="panel wallet-panel"
+      aria-labelledby="wallet-heading"
+      tabIndex={compact ? -1 : undefined}
+    >
       <div className="row wallet-panel__heading">
         <div>
           <h2 id="wallet-heading">Ví của bạn</h2>
@@ -184,14 +191,14 @@ export function WalletPanel({
               Ví hoặc mạng hiện tại chưa ở Sui Testnet. Chuyển tài khoản sang Testnet để xem số dư
               và giao dịch.
             </p>
-          ) : (
+          ) : !compact ? (
             <WalletBalances
               key={`${network}:${account.address}`}
               owner={account.address}
               client={client}
               refreshVersion={balanceRefreshVersion}
             />
-          )}
+          ) : null}
         </>
       ) : (
         <p className="wallet-help">
@@ -199,14 +206,20 @@ export function WalletPanel({
           cài ví Sui rồi tải lại trang.
         </p>
       )}
-      <a
-        className="wallet-faucet"
-        href="https://faucet.sui.io/?network=testnet"
-        target="_blank"
-        rel="noreferrer"
-      >
-        Nhận SUI Testnet từ faucet ↗
-      </a>
+      {compact ? (
+        <Link className="wallet-faucet" href="/help#get-testnet-tokens">
+          Cách nhận token Testnet
+        </Link>
+      ) : (
+        <a
+          className="wallet-faucet"
+          href="https://faucet.sui.io/?network=testnet"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Nhận SUI Testnet từ faucet ↗
+        </a>
+      )}
 
       {connectOpen && (
         <div

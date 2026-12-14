@@ -133,6 +133,9 @@ summary:focus-visible,
   color: var(--color-primary);
   overflow-wrap: anywhere;
 }
+.trading-workspace a:hover {
+  text-decoration-thickness: 2px;
+}
 .trading-workspace .mono,
 .trading-workspace td {
   font-family: var(--font-family-mono);
@@ -157,7 +160,7 @@ summary:focus-visible,
   background: var(--color-primary);
   color: var(--color-on-primary);
 }
-.trading-workspace button:hover:not(:disabled) {
+.trading-workspace button:where(:hover:not(:disabled)) {
   background: var(--color-primary-hover);
 }
 .trading-workspace button:disabled {
@@ -175,6 +178,12 @@ summary:focus-visible,
 }
 .trading-workspace input::placeholder {
   color: var(--color-text-muted);
+}
+.trading-workspace :is(input, select):hover:not(:disabled) {
+  border-color: var(--color-text-muted);
+}
+.trading-workspace select:enabled {
+  cursor: pointer;
 }
 .trading-workspace .book-grid {
   display: grid;
@@ -200,6 +209,52 @@ summary:focus-visible,
 .trading-workspace .trade-form {
   margin-top: var(--space-5);
 }
+.trading-workspace .side-toggle,
+.trading-workspace .type-tabs {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--space-2);
+}
+.trading-workspace .side-toggle {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.trading-workspace .type-tabs {
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+}
+.trading-workspace .side-toggle button,
+.trading-workspace .type-tabs button {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-raised);
+  color: var(--color-text-muted);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+.trading-workspace .side-toggle button[data-side='buy'][aria-pressed='true'] {
+  background: var(--color-buy);
+  border-color: var(--color-buy);
+  color: var(--color-on-primary);
+}
+.trading-workspace .side-toggle button[data-side='sell'][aria-pressed='true'] {
+  background: var(--color-sell);
+  border-color: var(--color-sell);
+  color: var(--color-on-primary);
+}
+.trading-workspace .type-tabs button[aria-pressed='true'] {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.trading-workspace :is(.side-toggle, .type-tabs) button[aria-pressed='false']:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+.trading-workspace :is(.side-toggle, .type-tabs) button[aria-pressed='true']:hover:not(:disabled) {
+  border-color: var(--color-text);
+}
 .trading-workspace .review {
   margin-top: var(--space-5);
   padding-top: var(--space-5);
@@ -221,6 +276,13 @@ summary:focus-visible,
 
 .trading-workspace .full-width[aria-live='polite'] {
   border-top: 2px solid var(--color-primary);
+}
+.transaction-history,
+.transaction-history li,
+.transaction-history code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .trading-workspace .manager-picker {
   margin-top: var(--space-5);
@@ -330,6 +392,16 @@ summary:focus-visible,
   margin-inline-end: 8px;
 }
 
+.database-status-banner {
+  padding: 9px var(--space-4);
+  border-bottom: 1px solid #8a632d;
+  background: #312819;
+  color: #f4d8a8;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+}
+
 .app-header {
   position: sticky;
   top: 0;
@@ -354,6 +426,9 @@ summary:focus-visible,
   gap: 10px;
   color: var(--color-header-text);
   text-decoration: none;
+}
+.brand-group:hover {
+  color: var(--color-header-active);
 }
 
 .brand-monogram {
@@ -1465,6 +1540,10 @@ a.btn {
   padding-block: 34px 64px;
 }
 
+.app-page.outcomes-page {
+  padding-block-end: 32px;
+}
+
 .page-heading {
   max-width: 720px;
   margin-bottom: 26px;
@@ -1981,7 +2060,6 @@ a.btn {
 }
 
 .home-pair a,
-.swap-funding a,
 .funding-overview a,
 .help-steps a,
 .funding-hint a {
@@ -1990,17 +2068,8 @@ a.btn {
 }
 
 .funding-overview,
-.swap-funding,
 .help-faq-title {
   margin-block: 16px;
-}
-
-.swap-page {
-  max-width: 650px;
-}
-
-.swap-page .trade-form {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .help-steps {
@@ -2053,6 +2122,9 @@ a.btn {
 .trading-workspace .activity-switch button[aria-pressed='true'] {
   border-bottom-color: var(--color-primary);
   color: var(--color-text);
+}
+.activity-switch button:hover:not(:disabled) {
+  background: var(--color-surface-hover);
 }
 
 .trade-page > .spot-open-orders {
@@ -2171,6 +2243,10 @@ a.btn {
   min-height: 44px;
   white-space: nowrap;
   anchor-name: --more-menu;
+}
+.nav-more:hover,
+.nav-more:has(+ .tools-menu:popover-open) {
+  color: var(--color-header-active);
 }
 .tools-menu {
   position: fixed;

@@ -11,12 +11,22 @@ import { registerClaims } from './claims.js';
 import { registerOutcomes } from './outcomes.js';
 import { registerAdmin } from './admin.js';
 import { registerWalletReferrals } from './wallet-referrals.js';
+import type { StorageState } from '@whaledex/shared/storage-status';
+import type { AlertTradeRange, AlertTradeRangeResult } from './market-trades.js';
+import type { ExpiredDocumentCleanupOptions } from './db.js';
 
 export type ApplicationDependencies = PortfolioDependencies & {
   store?: DocumentStore;
   origin?: string;
   now?: () => number;
-  loadAlertTrades?: () => Promise<AlertTrade[]>;
+  loadAlertTrades?: (range: AlertTradeRange) => Promise<AlertTrade[] | AlertTradeRangeResult>;
+  storageStatus?: () => StorageState;
+  cleanupExpiredDocuments?: (options: ExpiredDocumentCleanupOptions) => Promise<{
+    dryRun: boolean;
+    limit: number;
+    total: number;
+    namespaces: Record<string, number>;
+  }>;
   alertPollMs?: number;
   adminWallets?: ReadonlySet<string>;
 };
@@ -44,6 +54,11 @@ export function registerApplicationServices(
     let stopped = false;
     let active: Promise<void> | undefined;
     const poll = () => {
+      const storageStatus = dependencies.storageStatus?.();
+      if (storageStatus && storageStatus !== 'ready') {
+        if (!stopped) timer = setTimeout(poll, Math.max(1000, dependencies.alertPollMs ?? 15000));
+        return;
+      }
       active = worker
         .tick()
         .catch(() => {
@@ -56,6 +71,51 @@ export function registerApplicationServices(
     app.addHook('onReady', async () => {
       poll();
     });
+    app.addHook('onClose', async () => {
+      stopped = true;
+      clearTimeout(timer);
+      await active;
+    });
+  }
+  if (dependencies.cleanupExpiredDocuments) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    let active: Promise<void> | undefined;
+    const schedule = (delay: number) => {
+      if (stopped) return;
+      timer = setTimeout(run, delay);
+      timer.unref?.();
+    };
+    const run = () => {
+      if (stopped) return;
+      const storageStatus = dependencies.storageStatus?.();
+      if (storageStatus && storageStatus !== 'ready') {
+        schedule(15000);
+        return;
+      }
+      active = (async () => {
+        const preview = await dependencies.cleanupExpiredDocuments!({
+          now: now(),
+          limit: 100,
+          dryRun: true,
+        });
+        if (preview.total) app.log.info({ cleanup: preview }, 'Expired document cleanup preview');
+        const deleted = await dependencies.cleanupExpiredDocuments!({
+          now: now(),
+          limit: 100,
+          dryRun: false,
+        });
+        if (deleted.total) app.log.info({ cleanup: deleted }, 'Expired documents removed');
+      })()
+        .catch((error) => {
+          app.log.warn(
+            { code: (error as { code?: string } | null)?.code ?? 'DATABASE_CLEANUP' },
+            'Expired document cleanup failed',
+          );
+        })
+        .finally(() => schedule(5 * 60_000));
+    };
+    app.addHook('onReady', run);
     app.addHook('onClose', async () => {
       stopped = true;
       clearTimeout(timer);

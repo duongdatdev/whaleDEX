@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { WalletControlLoader } from './wallet-control-loader';
 import { PriceAlertMonitor } from './price-alerts';
+import { DatabaseStatusBanner } from './database-status-banner';
 import { productPreviews } from '../lib/product-previews';
 
 const pages = [
@@ -36,10 +37,12 @@ const moreLinks = [
 export function SiteLayout({
   active,
   demo = false,
+  bleed = false,
   children,
 }: {
   active?: string;
   demo?: boolean;
+  bleed?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -55,6 +58,7 @@ export function SiteLayout({
             : 'Token thử nghiệm không có giá trị thật · Không dùng tiền thật'}
         </span>
       </div>
+      {!demo && <DatabaseStatusBanner />}
       <header className="app-header">
         <div className="container header-inner">
           <Link className="brand-group" href="/" aria-label="Trang chủ WhaleDEX">
@@ -104,28 +108,30 @@ export function SiteLayout({
       </header>
       {children}
       {!demo && <PriceAlertMonitor />}
-      <footer className="app-footer">
-        <div className="container footer-inner">
-          <div>
-            <div className="footer-brand">WhaleDEX</div>
-            <p>Spot DEX không lưu ký trên Sui Testnet, chạy trên sổ lệnh DeepBookV3.</p>
+      {!bleed && (
+        <footer className="app-footer">
+          <div className="container footer-inner">
+            <div>
+              <div className="footer-brand">WhaleDEX</div>
+              <p>Spot DEX không lưu ký trên Sui Testnet, chạy trên sổ lệnh DeepBookV3.</p>
+            </div>
+            <div className="footer-links">
+              {pages.map((page) => (
+                <Link key={page.id} href={page.href}>
+                  {page.label}
+                </Link>
+              ))}
+              <a href="https://docs.sui.io" target="_blank" rel="noopener noreferrer">
+                Tài liệu Sui
+              </a>
+            </div>
           </div>
-          <div className="footer-links">
-            {pages.map((page) => (
-              <Link key={page.id} href={page.href}>
-                {page.label}
-              </Link>
-            ))}
-            <a href="https://docs.sui.io" target="_blank" rel="noopener noreferrer">
-              Tài liệu Sui
-            </a>
+          <div className="container footer-bottom">
+            <span>© 2026 WhaleDEX</span>
+            <span>Chỉ dành cho Sui Testnet</span>
           </div>
-        </div>
-        <div className="container footer-bottom">
-          <span>© 2026 WhaleDEX</span>
-          <span>Chỉ dành cho Sui Testnet</span>
-        </div>
-      </footer>
+        </footer>
+      )}
     </div>
   );
 }

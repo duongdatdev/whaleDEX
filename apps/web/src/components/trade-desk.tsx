@@ -6,13 +6,14 @@ import {
   useCurrentNetwork,
   useDAppKit,
 } from '@mysten/dapp-kit-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatUnits } from '../lib/amounts';
 import {
   assertFresh,
   estimatePriceImpact,
   GAS_BUDGET,
   MARKETS,
+  allowlistedCoins,
   getMarket,
   prepareSwap,
   QUOTE_TTL,
@@ -27,25 +28,45 @@ import {
 import { TX_STATUS, useTradingTransaction } from './use-trading-transaction';
 import { LimitOrders } from './limit-orders';
 import { MarketDepthChart } from './market-depth-chart';
+import { SpotMarketHeader } from './spot-market-header';
 import { SpotMarketPanels } from './spot-market-panels';
 import { SpotOrderBook } from './spot-order-book';
 import { SwapBalanceSummary } from './swap-balance-summary';
 import { subscribeSpot } from '../lib/spot-live';
 import type { SpotTrade } from '../lib/spot-market-data';
+import activityStyles from './trade-activity.module.css';
 
 export type TradeDeskView = 'all' | 'terminal' | 'trade' | 'markets' | 'orders' | 'funding';
-
-const bookTime = new Intl.DateTimeFormat('vi-VN', {
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  timeZone: 'Asia/Ho_Chi_Minh',
-});
 
 function formatBasisPoints(value: bigint) {
   const absolute = value < 0n ? -value : value;
   const sign = value > 0n ? '+' : value < 0n ? '−' : '';
   return `${sign}${absolute / 100n},${(absolute % 100n).toString().padStart(2, '0')}%`;
+}
+
+function transactionHistoryStatus(status: string) {
+  return (
+    {
+      'awaiting-signature': 'Chờ ký',
+      submitted: 'Đã gửi',
+      confirmed: 'Đã xác nhận',
+      failed: 'Thất bại',
+      rejected: 'Từ chối ký',
+      unknown: 'Chưa rõ',
+      superseded: 'Đã tiếp tục có cảnh báo',
+    }[status] ?? status
+  );
+}
+
+function shorten(value: string) {
+  return value.length > 18 ? `${value.slice(0, 10)}…${value.slice(-6)}` : value;
+}
+
+function transactionStatusClass(status: string) {
+  if (['confirmed'].includes(status)) return activityStyles.confirmed;
+  if (['failed', 'rejected'].includes(status)) return activityStyles.failed;
+  if (['unknown', 'superseded'].includes(status)) return activityStyles.uncertain;
+  return activityStyles.pending;
 }
 
 export function TradeDesk({
@@ -54,12 +75,14 @@ export function TradeDesk({
   balanceVersion = 0,
   marketId = 'SUI_DBUSDC',
   onMarketChange,
+  swapWallet,
 }: {
   onConfirmed: () => void;
   view?: TradeDeskView;
   balanceVersion?: number;
   marketId?: MarketId;
   onMarketChange?: (marketId: MarketId) => void;
+  swapWallet?: ReactNode;
 }) {
   const account = useCurrentAccount();
   const client = useCurrentClient();
@@ -85,8 +108,8 @@ export function TradeDesk({
   const [preparing, setBusy] = useState(false);
   const lock = useRef(false);
   const request = useRef(0);
+  const swapReview = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(() => Date.now());
-  const marketPanel = useRef<HTMLDetailsElement>(null);
   const refreshBook = useRef<() => void>(() => {});
   const tracker = useTradingTransaction(() => {
     request.current++;
@@ -94,53 +117,84 @@ export function TradeDesk({
     onConfirmed();
     setMarketVersion((value) => value + 1);
   });
-  const { record, checking, unresolved } = tracker;
+  const { record, records, checking, unresolved, storageAvailable } = tracker;
   const receiptMarket = getMarket(record?.spotOrder?.market ?? 'SUI_DBUSDC');
   const busy = preparing || tracker.busy;
-  const MarketContainer = view === 'terminal' ? 'details' : 'section';
+  const activityItems =
+    view === 'funding' ? [...records].sort((a, b) => b.updatedAt - a.updatedAt) : [];
+  if (
+    view === 'funding' &&
+    record &&
+    !activityItems.some((item) => item.digest === record.digest && item.owner === record.owner)
+  )
+    activityItems.unshift(record);
+
+  function continueAnyway(tx: NonNullable<typeof record>) {
+    if (
+      window.confirm(
+        'Giao dịch cũ vẫn có thể hoàn tất trên Sui. Chỉ tiếp tục nếu bạn chấp nhận nguy cơ gửi trùng. Bản ghi và digest cũ sẽ được giữ trong lịch sử.',
+      )
+    ) {
+      tracker.continueAnyway(tx);
+    }
+  }
+
+  function renderFillReceipt() {
+    if (!record?.spotOrder) return null;
+    if (!tracker.fillReceipt)
+      return <p>Chưa xác minh được lần khớp từ giao dịch này. Xem lệnh mở hoặc Explorer.</p>;
+    return (
+      <dl className="ticket-summary">
+        <div>
+          <dt>Khớp trong giao dịch này</dt>
+          <dd>
+            {tracker.fillReceipt.base} {receiptMarket.base.symbol}
+          </dd>
+        </div>
+        <div>
+          <dt>Giá trung bình</dt>
+          <dd>
+            {tracker.fillReceipt.average} {receiptMarket.quote.symbol}/{receiptMarket.base.symbol}
+          </dd>
+        </div>
+        <div>
+          <dt>Số lần khớp</dt>
+          <dd>{tracker.fillReceipt.fillCount}</dd>
+        </div>
+        <div>
+          <dt>Phí khớp</dt>
+          <dd>
+            {tracker.fillReceipt.fee === undefined
+              ? 'Chưa xác minh'
+              : `${tracker.fillReceipt.fee} DEEP`}
+          </dd>
+        </div>
+      </dl>
+    );
+  }
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
   useEffect(() => {
-    if (!marketPanel.current || typeof window.matchMedia !== 'function') return;
-    const query = window.matchMedia('(max-width: 820px)');
-    const setMarketOpen = () => {
-      if (marketPanel.current) marketPanel.current.open = !query.matches;
-    };
-    setMarketOpen();
-    const openLinkedMarket = () => {
-      if (window.location.hash === '#markets' && marketPanel.current) {
-        marketPanel.current.open = true;
-        marketPanel.current.scrollIntoView?.();
-      }
-    };
-    openLinkedMarket();
-    query.addEventListener('change', setMarketOpen);
-    window.addEventListener('hashchange', openLinkedMarket);
-    return () => {
-      query.removeEventListener('change', setMarketOpen);
-      window.removeEventListener('hashchange', openLinkedMarket);
-    };
-  }, []);
-  useEffect(() => {
     let previousAccount = kit.stores.$connection.get().account;
     let previousNetwork = kit.stores.$currentNetwork.get();
     const stopConnection = kit.stores.$connection.subscribe(({ account: nextAccount }) => {
       if (nextAccount === previousAccount) return;
+      const changedWallet = previousAccount && previousAccount.address !== nextAccount?.address;
       previousAccount = nextAccount;
       // A return to the same address must not revive an old or in-flight quote.
       request.current++;
       setReview(undefined);
-      setMessage('Tài khoản ví đã đổi. Lấy quote mới trước khi tiếp tục.');
+      if (changedWallet) setMessage('Tài khoản ví đã đổi. Lấy báo giá mới trước khi tiếp tục.');
     });
     const stopNetwork = kit.stores.$currentNetwork.subscribe((nextNetwork) => {
       if (nextNetwork === previousNetwork) return;
       previousNetwork = nextNetwork;
       request.current++;
       setReview(undefined);
-      setMessage('Mạng đã đổi. Kiểm tra đang dùng Sui Testnet rồi lấy quote mới.');
+      setMessage('Mạng đã đổi. Kiểm tra đang dùng Sui Testnet rồi lấy báo giá mới.');
     });
     return () => {
       stopConnection();
@@ -253,6 +307,10 @@ export function TradeDesk({
     !!currentReview && !!currentReview.priceImpact && currentReview.priceImpact.basisPoints > 100n;
   const inputCoin = side === 'sell' ? marketDefinition.base : marketDefinition.quote;
   const outputCoin = side === 'sell' ? marketDefinition.quote : marketDefinition.base;
+  useEffect(() => {
+    if (view === 'trade' && currentReview) swapReview.current?.focus();
+  }, [currentReview, view]);
+
   function invalidate() {
     request.current++;
     setReview(undefined);
@@ -346,17 +404,46 @@ export function TradeDesk({
 
   return (
     <>
+      {view === 'terminal' && (
+        <div className="terminal-header">
+          <SpotMarketHeader
+            marketId={marketId}
+            market={market}
+            marketError={marketError}
+            live={live}
+            now={now}
+            onRefresh={() => setMarketVersion((value) => value + 1)}
+            onMarketChange={
+              onMarketChange
+                ? (next) => {
+                    onMarketChange(next);
+                    setMarket(undefined);
+                    setMarketError(false);
+                    setLiveFills([]);
+                    setMarketVersion((value) => value + 1);
+                  }
+                : undefined
+            }
+          />
+        </div>
+      )}
       {(view === 'all' || view === 'trade') && (
         <section id="swap" className="panel" aria-labelledby="swap-heading">
           <h2 id="swap-heading">Đổi token</h2>
-          <p>Swap qua sổ lệnh DeepBook. Phí giao dịch trả bằng DEEP Testnet; cần SUI để trả gas.</p>
+          <p className="swap-description">
+            Đổi qua DeepBook. Dùng DEEP trả phí giao dịch và SUI trả gas.
+          </p>
           {view === 'trade' && onMarketChange && (
             <label className="trade-pair-picker">
               Cặp giao dịch
               <select
                 value={marketId}
                 disabled={busy}
-                onChange={(event) => onMarketChange(event.target.value as MarketId)}
+                onChange={(event) => {
+                  setAmount('');
+                  invalidate();
+                  onMarketChange(event.target.value as MarketId);
+                }}
               >
                 {Object.values(MARKETS).map((pair) => (
                   <option key={pair.key} value={pair.key}>
@@ -366,35 +453,33 @@ export function TradeDesk({
               </select>
             </label>
           )}
-          <SwapBalanceSummary
-            key={`${client.network}:${marketId}:${supported ? account?.address : 'disconnected'}`}
-            client={client}
-            owner={supported ? account?.address : undefined}
-            marketId={marketId}
-            side={side}
-            amount={amount}
-            refreshVersion={balanceVersion}
-            review={currentReview ? { quote: currentReview.quote } : undefined}
-          />
-          <div className="trade-form">
-            <label>
-              Chiều giao dịch
-              <select
-                value={side}
-                disabled={busy}
-                onChange={(event) => {
-                  setSide(event.target.value as Side);
-                  invalidate();
-                }}
-              >
-                <option value="buy">
-                  {marketDefinition.quote.symbol} → {marketDefinition.base.symbol}
-                </option>
-                <option value="sell">
-                  {marketDefinition.base.symbol} → {marketDefinition.quote.symbol}
-                </option>
-              </select>
-            </label>
+          <form
+            className="trade-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void preview();
+            }}
+          >
+            {view !== 'trade' && (
+              <label>
+                Chiều giao dịch
+                <select
+                  value={side}
+                  disabled={busy}
+                  onChange={(event) => {
+                    setSide(event.target.value as Side);
+                    invalidate();
+                  }}
+                >
+                  <option value="buy">
+                    {marketDefinition.quote.symbol} → {marketDefinition.base.symbol}
+                  </option>
+                  <option value="sell">
+                    {marketDefinition.base.symbol} → {marketDefinition.quote.symbol}
+                  </option>
+                </select>
+              </label>
+            )}
             <label>
               Số lượng {inputCoin.symbol}
               <input
@@ -413,6 +498,7 @@ export function TradeDesk({
                 <button
                   type="button"
                   aria-label="Đảo chiều giao dịch"
+                  title="Đảo chiều giao dịch"
                   disabled={busy}
                   onClick={() => {
                     setSide(side === 'buy' ? 'sell' : 'buy');
@@ -445,14 +531,42 @@ export function TradeDesk({
                 <option value={100}>1%</option>
               </select>
             </label>
-            <button onClick={preview} disabled={!supported || busy || !!unresolved || !amount}>
-              {busy ? 'Đang xử lý…' : 'Lấy quote & mô phỏng'}
+            <SwapBalanceSummary
+              key={`${client.network}:${marketId}:${supported ? account?.address : 'disconnected'}`}
+              client={client}
+              owner={supported ? account?.address : undefined}
+              marketId={marketId}
+              side={side}
+              amount={amount}
+              refreshVersion={balanceVersion}
+              review={currentReview ? { quote: currentReview.quote } : undefined}
+            />
+            <button type="submit" disabled={!supported || busy || !!unresolved || !amount}>
+              {busy
+                ? 'Đang xử lý…'
+                : view === 'trade'
+                  ? 'Xem lại giao dịch'
+                  : 'Lấy quote & mô phỏng'}
             </button>
-          </div>
-          {!supported && <p>Kết nối ví hỗ trợ Sui Testnet để tiếp tục.</p>}
+          </form>
+          {!supported && (
+            <p>
+              {view === 'trade' && !account ? (
+                <a href="#wallet">Kết nối ví để tiếp tục</a>
+              ) : (
+                'Kết nối ví hỗ trợ Sui Testnet để tiếp tục.'
+              )}
+            </p>
+          )}
           {message && <p role="alert">{message}</p>}
           {currentReview && (
-            <div className="review" aria-label="Xem lại giao dịch">
+            <div
+              className="review"
+              ref={swapReview}
+              role="region"
+              tabIndex={-1}
+              aria-label="Xem lại giao dịch"
+            >
               <h3>Xem lại trước khi ký</h3>
               <p className="review-network">Mạng ký: Sui Testnet · DeepBookV3</p>
               <dl className="review-assets">
@@ -542,8 +656,8 @@ export function TradeDesk({
               <p className="mono address">Người nhận: {currentReview.quote.owner}</p>
               <p>
                 {fresh
-                  ? `Quote còn ${Math.ceil((reviewExpiresAt - now) / 1000)} giây`
-                  : 'Quote hết hạn. Lấy quote mới.'}
+                  ? `Báo giá còn ${Math.ceil((reviewExpiresAt - now) / 1000)} giây`
+                  : 'Báo giá đã hết hạn. Lấy báo giá mới.'}
               </p>
               <button
                 onClick={submit}
@@ -557,6 +671,7 @@ export function TradeDesk({
           )}
         </section>
       )}
+      {swapWallet}
       {(view === 'all' || view === 'orders' || view === 'terminal' || view === 'funding') && (
         <LimitOrders
           key={marketId}
@@ -573,48 +688,16 @@ export function TradeDesk({
           fundingOnly={view === 'funding'}
         />
       )}
-      {record && view !== 'markets' && (
+      {record && view !== 'markets' && view !== 'funding' && (
         <section
-          className={`panel full-width ${view === 'terminal' ? 'terminal-status' : ''}`}
+          className={`panel full-width ${view === 'terminal' ? 'terminal-status' : view === 'trade' ? 'swap-status' : ''}`}
           aria-label="Giao dịch gần nhất"
           aria-live="polite"
         >
           <h2>Giao dịch gần nhất · Testnet</h2>
           {record.action && <p>{record.action}</p>}
           <p>{TX_STATUS[record.status]}</p>
-          {record.status === 'confirmed' &&
-            record.spotOrder &&
-            (tracker.fillReceipt ? (
-              <dl className="ticket-summary">
-                <div>
-                  <dt>Khớp trong giao dịch này</dt>
-                  <dd>
-                    {tracker.fillReceipt.base} {receiptMarket.base.symbol}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Giá trung bình</dt>
-                  <dd>
-                    {tracker.fillReceipt.average} {receiptMarket.quote.symbol}/
-                    {receiptMarket.base.symbol}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Số lần khớp</dt>
-                  <dd>{tracker.fillReceipt.fillCount}</dd>
-                </div>
-                <div>
-                  <dt>Phí khớp</dt>
-                  <dd>
-                    {tracker.fillReceipt.fee === undefined
-                      ? 'Chưa xác minh'
-                      : `${tracker.fillReceipt.fee} DEEP`}
-                  </dd>
-                </div>
-              </dl>
-            ) : (
-              <p>Chưa xác minh được lần khớp từ giao dịch này. Xem lệnh mở hoặc Explorer.</p>
-            ))}
+          {record.status === 'confirmed' && renderFillReceipt()}
           <p className="mono address">Ví: {record.owner}</p>
           <a
             className="mono address"
@@ -633,165 +716,236 @@ export function TradeDesk({
           )}
           {record.status === 'unknown' && (
             <p>
-              <button
-                disabled={checking || busy}
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      'Chỉ tiếp tục sau khi đã kiểm tra Explorer và ví. Giao dịch cũ có thể vẫn được gửi. Bỏ theo dõi giao dịch này?',
-                    )
-                  ) {
-                    tracker.forget();
-                  }
-                }}
-              >
-                Bỏ theo dõi sau khi kiểm tra ví/Explorer
+              <button disabled={checking || busy} onClick={() => continueAnyway(record)}>
+                Tiếp tục dù có nguy cơ gửi trùng
               </button>
+            </p>
+          )}
+          {!storageAvailable && (
+            <p role="alert">
+              Bộ nhớ trình duyệt không khả dụng. Digest đang hiển thị trong thẻ này nhưng có thể
+              không còn sau khi tải lại.
             </p>
           )}
         </section>
       )}
-      {(view === 'all' || view === 'terminal' || view === 'markets') && (
-        <MarketContainer
-          id="markets"
-          ref={view === 'terminal' ? marketPanel : undefined}
-          className={`panel ${view === 'terminal' ? 'terminal-market' : ''}`}
-          aria-labelledby="market-heading"
+      {records.length > 0 && view !== 'markets' && view !== 'funding' && (
+        <section className="panel full-width transaction-history" aria-label="Lịch sử giao dịch">
+          <h2>Lịch sử giao dịch · {records.length}</h2>
+          <ul>
+            {[...records].reverse().map((item) => (
+              <li key={`${item.network}:${item.owner}:${item.digest}`}>
+                <span>{item.action ?? 'Giao dịch'}</span> · {item.network} · Ví{' '}
+                <code>{item.owner}</code> ·{' '}
+                <span title={TX_STATUS[item.status]}>{transactionHistoryStatus(item.status)}</span>{' '}
+                ·{' '}
+                <a
+                  className="mono address"
+                  href={`https://suiscan.xyz/${item.network}/tx/${item.digest}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {item.digest}
+                </a>
+                {['unknown', 'submitted', 'awaiting-signature', 'superseded'].includes(
+                  item.status,
+                ) && (
+                  <button disabled={checking || busy} onClick={() => tracker.check(item)}>
+                    Kiểm tra
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {view === 'funding' && (record || records.length > 0) && (
+        <section
+          className={`panel full-width ${activityStyles.section}`}
+          aria-label="Lịch sử giao dịch"
         >
-          {view === 'terminal' && <summary>Sổ lệnh</summary>}
-          <div className={view === 'terminal' ? 'terminal-market-content' : undefined}>
-            <div className="row">
-              <h2 id="market-heading">
-                {view === 'terminal'
-                  ? 'Sổ lệnh'
-                  : `${marketDefinition.base.symbol} / ${marketDefinition.quote.symbol}`}
-              </h2>
-              {view === 'terminal' && onMarketChange && (
-                <label className="trade-pair-picker">
-                  Cặp giao dịch
-                  <select
-                    value={marketId}
-                    onChange={(event) => {
-                      onMarketChange(event.target.value as MarketId);
-                      setMarket(undefined);
-                      setMarketError(false);
-                      setLiveFills([]);
-                      setMarketVersion((value) => value + 1);
-                    }}
-                  >
-                    {Object.values(MARKETS).map((pair) => (
-                      <option key={pair.key} value={pair.key}>
-                        {pair.base.symbol} / {pair.quote.symbol}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <button onClick={() => setMarketVersion((value) => value + 1)}>
-                Làm mới thị trường
-              </button>
+          <header className={activityStyles.header}>
+            <h2>Hoạt động giao dịch</h2>
+            <div className={activityStyles.headerMeta}>
+              <span className={activityStyles.network}>Testnet</span>
+              <span className={activityStyles.count}>{activityItems.length} giao dịch</span>
             </div>
-            <p hidden={view === 'terminal'}>
-              DeepBookV3 · Testnet ·{' '}
-              <a
-                href={`https://suiscan.xyz/testnet/object/${marketDefinition.pool}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Pool đã đối chiếu SDK ↗
-              </a>
-            </p>
-            {marketError ? (
-              <p role="alert">Không đọc được thị trường. Dữ liệu cũ không dùng để giao dịch.</p>
-            ) : !market ? (
-              <p role="status">Đang xác minh pool và tải sổ lệnh…</p>
-            ) : view === 'terminal' ? (
-              <p>
-                <strong className={live ? 'spot-bid' : undefined}>
-                  {live ? 'Luồng Testnet đã kết nối' : 'Làm mới dự phòng'}
-                </strong>
-                {' · Lần đọc gần nhất '}
-                <time dateTime={new Date(market.updatedAt).toISOString()}>
-                  {bookTime.format(market.updatedAt)}
-                </time>
-                {' UTC+7'}
-                {now - market.updatedAt > 30_000 ? ' · Dữ liệu cũ, hãy làm mới' : ''}
-              </p>
-            ) : (
-              <p>
-                Cập nhật {Math.max(0, Math.floor((now - market.updatedAt) / 1000))} giây trước{' '}
-                {now - market.updatedAt > 30_000 ? '· Dữ liệu cũ, hãy làm mới' : ''}
-              </p>
-            )}
-            <div className={view === 'terminal' ? 'terminal-market-data' : undefined}>
-              {market && !marketError && (
-                <>
-                  {view === 'markets' && <MarketDepthChart market={market} />}
-                  {view === 'terminal' ? (
-                    <SpotOrderBook
-                      baseSymbol={marketDefinition.base.symbol}
-                      quoteSymbol={marketDefinition.quote.symbol}
-                      bids={market.book.bid_prices.map((price, i) => ({
-                        price,
-                        size: market.book.bid_quantities[i]!,
-                      }))}
-                      asks={market.book.ask_prices.map((price, i) => ({
-                        price,
-                        size: market.book.ask_quantities[i]!,
-                      }))}
-                    />
-                  ) : (
-                    <div className="book-grid">
-                      {(['ask', 'bid'] as const).map((kind) => (
-                        <div key={kind} className={`book-side book-${kind}`}>
-                          <h3>{kind === 'bid' ? 'Bên mua' : 'Bên bán'}</h3>
-                          {market.book[`${kind}_prices`].length === 0 ? (
-                            <p>Chưa có thanh khoản.</p>
-                          ) : (
-                            <table>
-                              <thead>
-                                <tr>
-                                  <th>Giá ({marketDefinition.quote.symbol})</th>
-                                  <th>Số lượng ({marketDefinition.base.symbol})</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {market.book[`${kind}_prices`]
-                                  .map((price, index) => ({
-                                    price,
-                                    size: market.book[`${kind}_quantities`][index],
-                                  }))
-                                  .sort((a, b) => b.price - a.price)
-                                  .map(({ price, size }, index) => (
-                                    <tr key={index}>
-                                      <td>{price}</td>
-                                      <td>{size}</td>
-                                    </tr>
-                                  ))}
-                              </tbody>
-                            </table>
+          </header>
+          <table className={activityStyles.table}>
+            <thead>
+              <tr>
+                <th scope="col">Giao dịch</th>
+                <th scope="col">Thời gian</th>
+                <th scope="col">Ví</th>
+                <th scope="col">Mã giao dịch</th>
+                <th scope="col">Trạng thái</th>
+              </tr>
+            </thead>
+            <tbody>
+              {activityItems.map((item, index) => {
+                const isLatest = index === 0;
+                const isFocused = record?.digest === item.digest && record.owner === item.owner;
+                return (
+                  <tr
+                    className={`${activityStyles.item} ${isLatest ? activityStyles.latest : ''}`}
+                    key={`${item.network}:${item.owner}:${item.digest}`}
+                  >
+                    <td data-label="Giao dịch">
+                      <div className={activityStyles.titleGroup}>
+                        <strong>{item.action ?? 'Giao dịch'}</strong>
+                        {isLatest && <span className={activityStyles.latestLabel}>Mới nhất</span>}
+                      </div>
+                    </td>
+                    <td data-label="Thời gian">
+                      {new Date(item.updatedAt).toLocaleString('vi-VN')}
+                    </td>
+                    <td data-label="Ví">
+                      <span
+                        className={activityStyles.wallet}
+                        aria-label={`Ví đầy đủ ${item.owner}`}
+                      >
+                        <code title={item.owner}>{shorten(item.owner)}</code>
+                      </span>
+                    </td>
+                    <td data-label="Mã giao dịch">
+                      <a
+                        className={activityStyles.digest}
+                        href={`https://suiscan.xyz/${item.network}/tx/${item.digest}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={`Mở Digest ${item.digest} trên SuiScan, mở tab mới`}
+                        title={`Digest đầy đủ: ${item.digest}`}
+                      >
+                        <code>{shorten(item.digest)}</code> ↗
+                      </a>
+                    </td>
+                    <td data-label="Trạng thái" className={activityStyles.statusCell}>
+                      <span
+                        className={`${activityStyles.status} ${transactionStatusClass(item.status)}`}
+                        title={TX_STATUS[item.status]}
+                      >
+                        <span aria-hidden="true" className={activityStyles.statusDot} />
+                        {transactionHistoryStatus(item.status)}
+                      </span>
+                      {isFocused && item.status === 'confirmed' && renderFillReceipt()}
+                      {['unknown', 'submitted', 'awaiting-signature', 'superseded'].includes(
+                        item.status,
+                      ) && (
+                        <div className={activityStyles.actions}>
+                          {item.status === 'superseded' && (
+                            <p role="status">
+                              Giao dịch cũ vẫn có thể hoàn tất. Kiểm tra Digest trước khi tiếp tục
+                              giao dịch khác.
+                            </p>
+                          )}
+                          <button disabled={checking || busy} onClick={() => tracker.check(item)}>
+                            {isFocused && checking ? 'Đang kiểm tra…' : 'Kiểm tra trạng thái'}
+                          </button>
+                          {isFocused && item.status === 'unknown' && (
+                            <button
+                              disabled={checking || busy}
+                              onClick={() => continueAnyway(item)}
+                            >
+                              Tiếp tục dù có nguy cơ gửi trùng
+                            </button>
                           )}
                         </div>
-                      ))}
-                    </div>
-                  )}
-                  <p>
-                    Lot size: {market.params.lotSize} {marketDefinition.base.symbol} · Minimum size:{' '}
-                    {market.params.minSize} {marketDefinition.base.symbol}
-                  </p>
-                </>
-              )}
-            </div>
-            <details>
-              <summary>Coin type được phép</summary>
-              {[marketDefinition.base, marketDefinition.quote, marketDefinition.fee].map((coin) => (
-                <p className="mono address" key={coin.symbol}>
-                  {coin.symbol}: {coin.type}
-                </p>
-              ))}
-            </details>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {!storageAvailable && (
+            <p className={activityStyles.storageWarning} role="alert">
+              Bộ nhớ trình duyệt không khả dụng. Digest đang hiển thị trong thẻ này nhưng có thể
+              không còn sau khi tải lại.
+            </p>
+          )}
+        </section>
+      )}
+      {(view === 'all' || view === 'markets') && (
+        <section id="markets" className="panel" aria-labelledby="market-heading">
+          <div className="row">
+            <h2 id="market-heading">
+              {marketDefinition.base.symbol} / {marketDefinition.quote.symbol}
+            </h2>
+            <button onClick={() => setMarketVersion((value) => value + 1)}>
+              Làm mới thị trường
+            </button>
           </div>
-        </MarketContainer>
+          <p>
+            DeepBookV3 · Testnet ·{' '}
+            <a
+              href={`https://suiscan.xyz/testnet/object/${marketDefinition.pool}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Pool đã đối chiếu SDK ↗
+            </a>
+          </p>
+          {marketError ? (
+            <p role="alert">Không đọc được thị trường. Dữ liệu cũ không dùng để giao dịch.</p>
+          ) : !market ? (
+            <p role="status">Đang xác minh pool và tải sổ lệnh…</p>
+          ) : (
+            <p>
+              Cập nhật {Math.max(0, Math.floor((now - market.updatedAt) / 1000))} giây trước{' '}
+              {now - market.updatedAt > 30_000 ? '· Dữ liệu cũ, hãy làm mới' : ''}
+            </p>
+          )}
+          {market && !marketError && (
+            <>
+              {view === 'markets' && <MarketDepthChart market={market} />}
+              <div className="book-grid">
+                {(['ask', 'bid'] as const).map((kind) => (
+                  <div key={kind} className={`book-side book-${kind}`}>
+                    <h3>{kind === 'bid' ? 'Bên mua' : 'Bên bán'}</h3>
+                    {market.book[`${kind}_prices`].length === 0 ? (
+                      <p>Chưa có thanh khoản.</p>
+                    ) : (
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Giá ({marketDefinition.quote.symbol})</th>
+                            <th>Số lượng ({marketDefinition.base.symbol})</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {market.book[`${kind}_prices`]
+                            .map((price, index) => ({
+                              price,
+                              size: market.book[`${kind}_quantities`][index],
+                            }))
+                            .sort((a, b) => b.price - a.price)
+                            .map(({ price, size }, index) => (
+                              <tr key={index}>
+                                <td>{price}</td>
+                                <td>{size}</td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <p>
+                Lot size: {market.params.lotSize} {marketDefinition.base.symbol} · Minimum size:{' '}
+                {market.params.minSize} {marketDefinition.base.symbol}
+              </p>
+              <details>
+                <summary>Coin type được phép</summary>
+                {allowlistedCoins(marketId).map((coin) => (
+                  <p className="mono address" key={coin.type}>
+                    {coin.symbol}: {coin.type}
+                  </p>
+                ))}
+              </details>
+            </>
+          )}
+        </section>
       )}
       {view === 'terminal' && (
         <SpotMarketPanels
@@ -812,37 +966,39 @@ export function TradeDesk({
               <MarketDepthChart market={market} />
             )
           }
-          market={
-            <section className="panel">
-              <h2>Thị trường Spot</h2>
-              <div className="spot-market-row">
-                <strong>
-                  {marketDefinition.base.symbol} / {marketDefinition.quote.symbol}
-                </strong>
-                <span>Testnet</span>
-              </div>
-              <dl className="ticket-summary">
-                <div>
-                  <dt>Mua tốt nhất</dt>
-                  <dd className="spot-bid">
-                    {!marketError ? (market?.book.bid_prices[0] ?? '—') : '—'}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Bán tốt nhất</dt>
-                  <dd className="spot-ask">
-                    {!marketError ? (market?.book.ask_prices[0] ?? '—') : '—'}
-                  </dd>
-                </div>
-              </dl>
-              <a
-                href={`https://suiscan.xyz/testnet/object/${marketDefinition.pool}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Pool trên Sui Explorer ↗
-              </a>
-            </section>
+          book={
+            marketError ? (
+              <p role="alert">Không đọc được thị trường. Dữ liệu cũ không dùng để giao dịch.</p>
+            ) : !market ? (
+              <p role="status">Đang xác minh pool và tải sổ lệnh…</p>
+            ) : (
+              <>
+                <SpotOrderBook
+                  baseSymbol={marketDefinition.base.symbol}
+                  quoteSymbol={marketDefinition.quote.symbol}
+                  bids={market.book.bid_prices.map((price, i) => ({
+                    price,
+                    size: market.book.bid_quantities[i]!,
+                  }))}
+                  asks={market.book.ask_prices.map((price, i) => ({
+                    price,
+                    size: market.book.ask_quantities[i]!,
+                  }))}
+                />
+                <p className="book-params">
+                  Lot size: {market.params.lotSize} {marketDefinition.base.symbol} · Minimum size:{' '}
+                  {market.params.minSize} {marketDefinition.base.symbol}
+                </p>
+                <details className="book-coin-types">
+                  <summary>Coin type được phép</summary>
+                  {allowlistedCoins(marketId).map((coin) => (
+                    <p className="mono address" key={coin.type}>
+                      {coin.symbol}: {coin.type}
+                    </p>
+                  ))}
+                </details>
+              </>
+            )
           }
         />
       )}

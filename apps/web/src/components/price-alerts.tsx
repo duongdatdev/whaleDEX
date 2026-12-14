@@ -11,6 +11,35 @@ import { stepDemoTrading } from '../lib/demo-spot-orders';
 
 const formatPrice = new Intl.NumberFormat('vi-VN', { maximumSignificantDigits: 15 });
 const legacyStorageKey = 'whaledex:price-alerts:v1';
+type AlertSyncStatus = {
+  status: 'current' | 'delayed' | 'gap' | 'unknown';
+  lastCheckedAt: number | null;
+  cursorAt: number | null;
+  gap: { from: number; to: number } | null;
+};
+
+async function requestAlertSync(): Promise<AlertSyncStatus> {
+  const response = await applicationRequest('alerts/status');
+  if (!response.ok) throw new Error('ALERT_SYNC_UNAVAILABLE');
+  const value: unknown = await response.json();
+  if (!value || typeof value !== 'object') throw new Error('INVALID_ALERT_SYNC');
+  const sync = value as Partial<AlertSyncStatus>;
+  const gapValid =
+    sync.gap === null ||
+    (typeof sync.gap === 'object' &&
+      sync.gap !== null &&
+      Number.isFinite(sync.gap.from) &&
+      Number.isFinite(sync.gap.to));
+  if (
+    !['current', 'delayed', 'gap', 'unknown'].includes(sync.status ?? '') ||
+    !(sync.lastCheckedAt === null || Number.isFinite(sync.lastCheckedAt)) ||
+    !(sync.cursorAt === null || Number.isFinite(sync.cursorAt)) ||
+    !gapValid
+  )
+    throw new Error('INVALID_ALERT_SYNC');
+  return sync as AlertSyncStatus;
+}
+
 async function requestAlerts(method = 'GET', id?: string, input?: unknown) {
   const response = await applicationRequest(`alerts${id ? '/' + id : ''}`, {
     method,
@@ -61,6 +90,7 @@ export function PriceAlerts({ demo = false }: { demo?: boolean }) {
   const [loading, setLoading] = useState(!demo);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [syncStatus, setSyncStatus] = useState<AlertSyncStatus | null>(null);
   const [filter, setFilter] = useState<'all' | 'monitoring' | 'hit'>('all');
   const [lastPrice, setLastPrice] = useState<number>();
   const requestVersion = useRef(0);
@@ -116,6 +146,26 @@ export function PriceAlerts({ demo = false }: { demo?: boolean }) {
     }
     void load();
     const timer = setInterval(() => void load(), 15000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [demo]);
+
+  useEffect(() => {
+    if (demo) return;
+    let active = true;
+    async function pollSync() {
+      try {
+        const status = await requestAlertSync();
+        if (active) setSyncStatus(status);
+      } catch {
+        if (active)
+          setSyncStatus({ status: 'delayed', lastCheckedAt: null, cursorAt: null, gap: null });
+      }
+    }
+    void pollSync();
+    const timer = setInterval(() => void pollSync(), 15000);
     return () => {
       active = false;
       clearInterval(timer);
@@ -286,6 +336,19 @@ export function PriceAlerts({ demo = false }: { demo?: boolean }) {
               </button>
             ))}
           </div>
+          {!demo && alerts.some((alert) => !alert.hit) && syncStatus && (
+            <p className={styles.syncStatus} role="status" aria-live="polite">
+              {syncStatus.status === 'gap' && syncStatus.gap
+                ? `Đang đọc bù giao dịch từ ${new Date(syncStatus.gap.from).toLocaleString('vi-VN')} đến ${new Date(syncStatus.gap.to).toLocaleString('vi-VN')}; cảnh báo có thể cập nhật chậm.`
+                : syncStatus.status === 'delayed'
+                  ? syncStatus.lastCheckedAt
+                    ? `Đọc giao dịch đang chậm. Lần kiểm tra thành công gần nhất: ${new Date(syncStatus.lastCheckedAt).toLocaleString('vi-VN')}.`
+                    : 'Chưa có lần kiểm tra giao dịch thành công; trạng thái cảnh báo đang chậm.'
+                  : syncStatus.status === 'current'
+                    ? `Lần kiểm tra giao dịch thành công: ${syncStatus.lastCheckedAt ? new Date(syncStatus.lastCheckedAt).toLocaleString('vi-VN') : 'chưa rõ thời điểm'}.`
+                    : 'Đang chờ lần kiểm tra giao dịch đầu tiên.'}
+            </p>
+          )}
           {loading ? (
             <p role="status">Đang tải cảnh báo…</p>
           ) : visible.length ? (

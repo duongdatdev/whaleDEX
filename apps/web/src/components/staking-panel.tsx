@@ -20,8 +20,73 @@ import {
 } from '../lib/staking';
 import styles from './staking-panel.module.css';
 import { dAppKit } from '../lib/dapp-kit';
+import {
+  isFinalTransactionStatus,
+  readTransactionHistory,
+  writeTransactionHistory,
+  type TransactionHistoryRecord,
+  type TransactionStatus,
+} from '../lib/transaction-history';
 
 const formatSui = (amount: bigint) => formatUnits(amount, 9);
+const STAKING_ACTION = 'staking:';
+const PENDING_STAKING_PREFIX = 'whaledex:testnet:staking:pending:';
+function timestamp() {
+  return Date.now();
+}
+type StakingRecord = {
+  network: string;
+  scope?: string;
+  owner: string;
+  digest?: string;
+  action: string;
+  status: TransactionStatus;
+  updatedAt: number;
+  [key: string]: unknown;
+};
+
+function readStakingHistory(owner: string) {
+  try {
+    const result: StakingRecord[] = readTransactionHistory(window.localStorage)
+      .filter(
+        (item) =>
+          item.scope === 'staking' &&
+          item.owner.toLowerCase() === owner.toLowerCase() &&
+          item.action?.startsWith(STAKING_ACTION),
+      )
+      .map((item) => ({ ...item, action: item.action! }));
+    const pendingKey = `${PENDING_STAKING_PREFIX}${owner.toLowerCase()}`;
+    const raw = JSON.parse(
+      window.localStorage.getItem(pendingKey) ?? 'null',
+    ) as StakingRecord | null;
+    if (
+      raw &&
+      typeof raw.owner === 'string' &&
+      raw.owner.toLowerCase() === owner.toLowerCase() &&
+      raw.network === 'testnet' &&
+      typeof raw.action === 'string' &&
+      raw.action.startsWith(STAKING_ACTION) &&
+      (raw.digest === undefined || /^[1-9A-HJ-NP-Za-km-z]{43,44}$/.test(raw.digest)) &&
+      typeof raw.updatedAt === 'number' &&
+      [
+        'awaiting-signature',
+        'submitted',
+        'confirmed',
+        'failed',
+        'rejected',
+        'unknown',
+        'superseded',
+      ].includes(raw.status)
+    ) {
+      const index = result.findIndex((item) => item.digest === raw.digest && !raw.digest);
+      if (index >= 0) result[index] = raw;
+      else result.push(raw);
+    }
+    return result.sort((a, b) => a.updatedAt - b.updatedAt);
+  } catch {
+    return [];
+  }
+}
 
 export function StakingPanel() {
   const account = useCurrentAccount({ dAppKit });
@@ -45,7 +110,71 @@ function StakingPanelSession() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
+  const [history, setHistory] = useState<StakingRecord[]>(() =>
+    account ? readStakingHistory(account.address) : [],
+  );
+  const [storageAvailable, setStorageAvailable] = useState(true);
   const requestVersion = useRef(0);
+  const unresolved = history.some((item) =>
+    ['awaiting-signature', 'submitted', 'unknown'].includes(item.status),
+  );
+
+  function saveTransaction(candidate: StakingRecord) {
+    if (!candidate.digest) {
+      try {
+        window.localStorage.setItem(
+          `${PENDING_STAKING_PREFIX}${candidate.owner.toLowerCase()}`,
+          JSON.stringify({ ...candidate, updatedAt: timestamp() }),
+        );
+      } catch {
+        setStorageAvailable(false);
+      }
+      setHistory((current) => {
+        const found = current.findIndex((item) => !item.digest && item.owner === candidate.owner);
+        if (found < 0) return [...current, candidate];
+        const next = [...current];
+        next[found] = candidate;
+        return next;
+      });
+      return;
+    }
+    try {
+      const records = readTransactionHistory(window.localStorage);
+      const withDigest = { ...candidate, digest: candidate.digest } as TransactionHistoryRecord;
+      const merged = writeTransactionHistory(window.localStorage, records, {
+        ...withDigest,
+        updatedAt: timestamp(),
+      });
+      setHistory(
+        merged
+          .filter(
+            (item) =>
+              item.owner.toLowerCase() === candidate.owner.toLowerCase() &&
+              item.scope === 'staking' &&
+              item.action?.startsWith(STAKING_ACTION),
+          )
+          .map((item) => ({ ...item, action: item.action! })),
+      );
+    } catch {
+      setStorageAvailable(false);
+      setHistory((current) => {
+        const index = current.findIndex((item) => item.digest === candidate.digest);
+        if (index < 0) return [...current, candidate];
+        const next = [...current];
+        next[index] = candidate;
+        return next;
+      });
+    }
+  }
+
+  useEffect(() => {
+    function onStorage(event: StorageEvent) {
+      if (event.key !== null && !event.key.startsWith('whaledex:transaction:v2:')) return;
+      if (account) setHistory(readStakingHistory(account.address));
+    }
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [account]);
 
   const refresh = useCallback(async () => {
     const version = ++requestVersion.current;
@@ -106,7 +235,7 @@ function StakingPanelSession() {
   const totalPrincipal = positions.reduce((sum, position) => sum + position.principal, 0n);
 
   async function prepare(action: 'stake' | 'withdraw') {
-    if (!account || (action === 'stake' && !selectedValidator) || busy) return;
+    if (!account || (action === 'stake' && !selectedValidator) || busy || unresolved) return;
     setBusy(true);
     setError('');
     setStatus('');
@@ -140,6 +269,7 @@ function StakingPanelSession() {
     setStatus('');
     const prepared = review;
     setReview(undefined);
+    let tracked: StakingRecord | undefined;
     try {
       const active = kit.stores.$connection.get().account;
       if (
@@ -150,6 +280,29 @@ function StakingPanelSession() {
       ) {
         throw new Error('Ví hoặc mạng đã đổi. Kết nối ví Sui Testnet rồi thử lại.');
       }
+      const pending = readStakingHistory(account.address).find((item) =>
+        ['awaiting-signature', 'submitted', 'unknown'].includes(item.status),
+      );
+      if (pending)
+        throw new Error('Có giao dịch staking chưa rõ kết quả. Kiểm tra trước khi tiếp tục.');
+      let transactionDigest: string | undefined;
+      try {
+        transactionDigest = await prepared.transaction.getDigest();
+      } catch {
+        // Preserve an awaiting record even when the SDK cannot calculate a local digest.
+      }
+      tracked = {
+        network: 'testnet',
+        scope: 'staking',
+        owner: account.address,
+        digest: transactionDigest,
+        action: `${STAKING_ACTION}${prepared.action}`,
+        status: 'awaiting-signature',
+        updatedAt: timestamp(),
+        amount: prepared.amount.toString(),
+        stakeId: prepared.stakeId,
+      };
+      saveTransaction(tracked);
       const result = await kit.signAndExecuteTransaction({
         transaction: prepared.transaction,
         account: active,
@@ -157,7 +310,19 @@ function StakingPanelSession() {
       });
       const submitted = result.Transaction ?? result.FailedTransaction;
       if (!submitted) throw new Error('Ví chưa trả về trạng thái giao dịch.');
-      if (result.FailedTransaction) throw new Error('Giao dịch staking bị từ chối on-chain.');
+      if (!transactionDigest || transactionDigest !== submitted.digest) {
+        saveTransaction({
+          ...tracked,
+          status: 'superseded',
+          action: `${tracked.action} · Digest ban đầu`,
+        });
+      }
+      tracked = { ...tracked, digest: submitted.digest, status: 'submitted' };
+      saveTransaction(tracked);
+      if (result.FailedTransaction) {
+        saveTransaction({ ...tracked, status: 'failed' });
+        throw new Error('Giao dịch staking bị từ chối on-chain.');
+      }
       const action = prepared.action;
       setStatus(
         `Đã gửi yêu cầu ${action === 'stake' ? 'ủy quyền' : 'hủy ủy quyền'} · ${submitted.digest}. Yêu cầu được xử lý theo epoch.`,
@@ -169,19 +334,83 @@ function StakingPanelSession() {
           timeout: 20_000,
         });
       } catch {
+        saveTransaction({ ...tracked, status: 'unknown' });
         setStatus(
           `Đã gửi nhưng chưa xác nhận trong 20 giây. Digest: ${submitted.digest}. Tải lại vị thế sau khi mạng cập nhật.`,
         );
         return;
       }
-      if (confirmed.FailedTransaction) throw new Error('Giao dịch staking thất bại on-chain.');
+      const outcome = confirmed.Transaction ?? confirmed.FailedTransaction;
+      if (!outcome || outcome.digest !== submitted.digest) {
+        saveTransaction({ ...tracked, status: 'unknown' });
+        throw new Error('Phản hồi xác nhận không khớp digest. Kiểm tra lại trước khi tiếp tục.');
+      }
+      if (confirmed.FailedTransaction) {
+        saveTransaction({ ...tracked, status: 'failed' });
+        throw new Error('Giao dịch staking thất bại on-chain.');
+      }
+      saveTransaction({ ...tracked, status: 'confirmed' });
       await refresh();
       setAmount('');
     } catch (caught) {
+      if (tracked && ['awaiting-signature', 'submitted'].includes(tracked.status)) {
+        const rejected =
+          typeof caught === 'object' &&
+          caught !== null &&
+          'code' in caught &&
+          (caught.code === 4001 || caught.code === 4001000);
+        saveTransaction({
+          ...tracked,
+          status: rejected && tracked.status === 'awaiting-signature' ? 'rejected' : 'unknown',
+        });
+      }
       setError(caught instanceof Error ? caught.message : 'Không hoàn tất được thao tác staking.');
     } finally {
       setBusy(false);
     }
+  }
+
+  async function checkTransaction(target: StakingRecord) {
+    if (!target.digest || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await client.core.getTransaction({
+        digest: target.digest,
+        include: { effects: true },
+      });
+      const outcome = result.Transaction ?? result.FailedTransaction;
+      if (!outcome || outcome.digest !== target.digest)
+        throw new Error('Không tìm thấy digest staking trên Testnet.');
+      const latest =
+        readStakingHistory(target.owner).find((item) => item.digest === target.digest) ?? target;
+      if (isFinalTransactionStatus(latest.status)) return;
+      const failed =
+        Boolean(result.FailedTransaction) || result.Transaction?.effects?.status.success === false;
+      saveTransaction({ ...latest, status: failed ? 'failed' : 'confirmed' });
+      if (failed) setError('Giao dịch staking thất bại on-chain.');
+      else {
+        setStatus(`Đã xác nhận giao dịch staking · ${target.digest}`);
+        await refresh();
+      }
+    } catch {
+      const latest =
+        readStakingHistory(target.owner).find((item) => item.digest === target.digest) ?? target;
+      if (latest.status !== 'superseded') saveTransaction({ ...latest, status: 'unknown' });
+      setError('Chưa xác minh được giao dịch. Giữ digest và kiểm tra lại trước khi tiếp tục.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function continueAnyway(target: StakingRecord) {
+    if (!['awaiting-signature', 'unknown'].includes(target.status)) return;
+    if (
+      window.confirm(
+        'Giao dịch staking cũ vẫn có thể hoàn tất trên Sui. Chỉ tiếp tục nếu bạn chấp nhận nguy cơ gửi trùng. Lịch sử sẽ được giữ lại.',
+      )
+    )
+      saveTransaction({ ...target, status: 'superseded' });
   }
 
   if (!account)
@@ -214,6 +443,52 @@ function StakingPanelSession() {
         <p role="alert" className={styles.error}>
           {error}
         </p>
+      )}
+      {!storageAvailable && (
+        <p role="alert" className={styles.error}>
+          Bộ nhớ trình duyệt không khả dụng. Digest đang hiển thị trong phiên này nhưng có thể không
+          còn sau khi tải lại.
+        </p>
+      )}
+      {history.length > 0 && (
+        <section className={styles.positions} aria-label="Lịch sử giao dịch staking">
+          <h3>Lịch sử giao dịch staking · {history.length}</h3>
+          <ul>
+            {[...history].reverse().map((item, index) => (
+              <li key={`${item.digest ?? 'pending'}:${index}`}>
+                {item.action?.replace(STAKING_ACTION, '')} · {item.status} ·{' '}
+                {item.digest ? (
+                  <a
+                    href={`https://suiscan.xyz/testnet/tx/${item.digest}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {item.digest}
+                  </a>
+                ) : (
+                  'Chưa có digest'
+                )}
+                {['awaiting-signature', 'submitted', 'unknown', 'superseded'].includes(
+                  item.status,
+                ) &&
+                  item.digest && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void checkTransaction(item)}
+                    >
+                      Kiểm tra
+                    </button>
+                  )}
+                {['awaiting-signature', 'unknown'].includes(item.status) && (
+                  <button type="button" disabled={busy} onClick={() => continueAnyway(item)}>
+                    Tiếp tục dù có nguy cơ gửi trùng
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       <div className={styles.summary}>
         <div>
@@ -282,7 +557,7 @@ function StakingPanelSession() {
             />
             <button
               type="button"
-              disabled={busy || !amount || !selectedValidator}
+              disabled={busy || unresolved || !amount || !selectedValidator}
               onClick={() => void prepare('stake')}
             >
               Xem lại ủy quyền
@@ -308,7 +583,7 @@ function StakingPanelSession() {
                 <button
                   type="button"
                   className={styles.secondary}
-                  disabled={busy || !selectedPosition}
+                  disabled={busy || unresolved || !selectedPosition}
                   onClick={() => void prepare('withdraw')}
                 >
                   Xem lại hủy ủy quyền
@@ -348,7 +623,7 @@ function StakingPanelSession() {
             Kiểm tra số lượng và phí trước khi ký trong ví. Yêu cầu được gửi lên Sui Testnet và xử
             lý theo epoch. Hủy ủy quyền áp dụng cho toàn bộ vị thế đã chọn.
           </p>
-          <button type="button" onClick={() => void confirm()} disabled={busy}>
+          <button type="button" onClick={() => void confirm()} disabled={busy || unresolved}>
             Ký và gửi yêu cầu
           </button>
           <button

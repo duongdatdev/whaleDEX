@@ -4,9 +4,10 @@ import { useState, type ReactNode } from 'react';
 import { SpotAccountHistoryPanel } from './spot-account-history';
 import type { MarketId } from '../lib/deepbook';
 
-const views = ['Lệnh mở', 'Lịch sử lệnh', 'Lịch sử khớp'] as const;
+const tradeViews = ['Lệnh mở', 'Lịch sử lệnh', 'Lịch sử khớp'] as const;
 
 export function SpotActivity({
+  balances,
   children,
   demo = false,
   demoHistory,
@@ -15,7 +16,9 @@ export function SpotActivity({
   version = 0,
   id = 'open-orders',
   marketId = 'SUI_DBUSDC',
+  className,
 }: {
+  balances?: ReactNode;
   children?: ReactNode;
   demo?: boolean;
   demoHistory?: { orders: ReactNode; fills: ReactNode };
@@ -24,12 +27,20 @@ export function SpotActivity({
   version?: number;
   id?: string;
   marketId?: MarketId;
+  className?: string;
 }) {
-  const [active, setActive] = useState<(typeof views)[number]>('Lệnh mở');
+  const tabs = balances ? (['Số dư', ...tradeViews] as const) : tradeViews;
+  const [active, setActive] = useState<(typeof tabs)[number]>(tabs[0]);
+  const historyOpen = active !== 'Lệnh mở' && active !== 'Số dư';
   return (
-    <section id={id} className="panel spot-open-orders" aria-label="Giao dịch của tôi">
+    <section
+      id={id}
+      className={`panel spot-open-orders ${className ?? ''}`}
+      aria-label="Giao dịch của tôi"
+      tabIndex={-1}
+    >
       <div className="activity-switch" role="group" aria-label="Giao dịch của tôi">
-        {views.map((view) => (
+        {tabs.map((view) => (
           <button
             key={view}
             type="button"
@@ -40,6 +51,7 @@ export function SpotActivity({
           </button>
         ))}
       </div>
+      {balances && <div hidden={active !== 'Số dư'}>{balances}</div>}
       <div hidden={active !== 'Lệnh mở'}>
         {children ?? (
           <p>
@@ -49,7 +61,7 @@ export function SpotActivity({
           </p>
         )}
       </div>
-      {active !== 'Lệnh mở' &&
+      {historyOpen &&
         (demoHistory ? (
           active === 'Lịch sử lệnh' ? (
             demoHistory.orders

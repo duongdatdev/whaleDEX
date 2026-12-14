@@ -27,20 +27,22 @@
 .ask td:first-child {
   color: var(--side);
 }
-.depth {
-  position: relative;
-  isolation: isolate;
+
+.book :is(.bid, .ask) {
+  background-image: linear-gradient(color-mix(in srgb, var(--side) 16%, transparent) 0 100%);
+  background-repeat: no-repeat;
 }
-.depth span {
-  position: absolute;
-  inset: 1px 0 1px auto;
-  background: var(--side);
-  opacity: 0.15;
-  z-index: -1;
+.book :is(.bid, .ask):hover {
+  background-color: var(--color-surface-hover);
+}
+.book :is(.bid, .ask) td {
+  border-bottom: 2px solid var(--color-surface);
+  padding: 2px 6px;
 }
 .book .mid {
-  border-block: 1px solid var(--color-border);
-  padding: 10px 4px;
+  background: var(--color-surface-raised);
+  padding: 6px;
+  text-align: center;
 }
 .mid > span {
   color: var(--color-text-muted);

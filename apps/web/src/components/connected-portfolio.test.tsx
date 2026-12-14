@@ -43,7 +43,7 @@ it('asks for a personal signature only after opt-in and revokes the session on r
   mocks.sign.mockResolvedValue({ signature: 'signed' });
   render(<ConnectedPortfolio />);
   expect(mocks.sign).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Xác minh ví để xem lịch sử' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Bật lịch sử ví' }));
   await screen.findByText('Đã bật lịch sử');
   expect(mocks.sign).toHaveBeenCalledWith({
     account: mocks.account,
@@ -123,9 +123,12 @@ it('refreshes the selected account on focus and keeps the last result visible du
       }),
   );
   render(<PortfolioPnlPanel owner={owner} />);
-  await screen.findByText(/0 lượt khớp đã xác minh/);
+  await screen.findByText('Lệnh khớp đã xác minh');
+  expect(screen.getByText('Lệnh khớp đã xác minh').nextElementSibling).toHaveTextContent('0');
   fireEvent.focus(window);
-  expect(screen.getByText(/0 lượt khớp đã xác minh/)).toBeInTheDocument();
+  expect(screen.getByText('Lệnh khớp đã xác minh').nextElementSibling).toHaveTextContent('0');
   resolveRefresh(result(1));
-  await screen.findByText(/1 lượt khớp đã xác minh/);
+  await waitFor(() =>
+    expect(screen.getByText('Lệnh khớp đã xác minh').nextElementSibling).toHaveTextContent('1'),
+  );
 });

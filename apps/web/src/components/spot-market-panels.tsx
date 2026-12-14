@@ -13,6 +13,14 @@ import { SpotCandlestickChart, spotNumber } from './spot-candlestick-chart';
 import type { MarketId } from '../lib/deepbook';
 
 const refreshMs = 5_000;
+const maxRetryAfterMs = 30 * 60_000;
+function retryAfterDelay(value: string | null, now = Date.now()): number | undefined {
+  if (!value?.trim()) return undefined;
+  const seconds = Number(value);
+  const target = Number.isFinite(seconds) ? now + seconds * 1000 : Date.parse(value);
+  if (!Number.isFinite(target)) return undefined;
+  return Math.min(maxRetryAfterMs, Math.max(1000, target - now));
+}
 const tradeTime = new Intl.DateTimeFormat('vi-VN', {
   hour: '2-digit',
   minute: '2-digit',
@@ -22,7 +30,7 @@ const tradeTime = new Intl.DateTimeFormat('vi-VN', {
 
 export function SpotMarketPanels({
   depth,
-  market,
+  book,
   live = false,
   liveFills = [],
   liveVersion = 0,
@@ -31,7 +39,7 @@ export function SpotMarketPanels({
   quoteSymbol = 'DBUSDC',
 }: {
   depth: ReactNode;
-  market: ReactNode;
+  book?: ReactNode;
   live?: boolean;
   liveFills?: SpotTrade[];
   liveVersion?: number;
@@ -41,12 +49,14 @@ export function SpotMarketPanels({
 }) {
   const [interval, setInterval] = useState<SpotInterval>('1d');
   const [showDepth, setShowDepth] = useState(false);
+  const [tab, setTab] = useState<'book' | 'trades'>('book');
   const [snapshot, setSnapshot] = useState<
     SpotMarketData & { interval: SpotInterval; marketId: MarketId }
   >();
   const [status, setStatus] = useState<
     SpotMarketData & { interval: SpotInterval; marketId: MarketId }
   >();
+  const [retryAfterMs, setRetryAfterMs] = useState<number>();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -54,10 +64,22 @@ export function SpotMarketPanels({
 
     async function refresh() {
       let data: SpotMarketData = { candles: null, trades: null };
+      let delay = live ? 30_000 : refreshMs;
       try {
         const response = await fetch(`/api/spot-market?market=${marketId}&interval=${interval}`, {
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
         });
+        if (response.status === 429) {
+          const retry = retryAfterDelay(response.headers.get('Retry-After'));
+          if (retry !== undefined) {
+            delay = retry;
+            setRetryAfterMs(retry);
+          } else {
+            setRetryAfterMs(undefined);
+          }
+        } else {
+          setRetryAfterMs(undefined);
+        }
         if (response.ok) data = await response.json();
       } catch {
         // Preserve the previous series through transient fetch and indexer errors.
@@ -70,17 +92,11 @@ export function SpotMarketPanels({
           interval,
           marketId,
           freshness: data.freshness,
-          candles:
-            data.candles && data.trades ? data.candles : sameSource ? previous.candles : null,
-          trades:
-            data.candles && data.trades
-              ? data.trades
-              : sameSource
-                ? (previous.trades ?? null)
-                : null,
+          candles: data.candles ?? (sameSource ? previous.candles : null),
+          trades: data.trades ?? (sameSource ? previous.trades : null),
         };
       });
-      timer = setTimeout(refresh, live ? 30_000 : refreshMs);
+      timer = setTimeout(refresh, delay);
     }
 
     void refresh();
@@ -99,7 +115,11 @@ export function SpotMarketPanels({
   const pendingFills = mergeSpotTrades([], liveFills).filter(
     (fill) => fill.time >= indexedTime && !indexedIds.has(fill.id),
   );
-  const candles = history && applySpotFills(history, pendingFills, interval);
+  // Only merge streamed fills when the matching trade IDs are available for deduplication.
+  const candles =
+    history && status?.trades && status.candles
+      ? applySpotFills(history, pendingFills, interval)
+      : history;
   const trades =
     indexedTrades || pendingFills.length
       ? mergeSpotTrades(indexedTrades ?? [], pendingFills, 15)
@@ -109,15 +129,12 @@ export function SpotMarketPanels({
 
   return (
     <>
-      <section id="depth" className="panel terminal-depth" aria-label="Biểu đồ thị trường">
-        <div className="spot-panel-header">
-          <h2>
-            Biểu đồ {baseSymbol} / {quoteSymbol}
-          </h2>
-          <span className={live ? 'spot-bid' : undefined}>
-            {live ? 'Live · DeepBook Testnet' : 'DeepBook Testnet'}
-          </span>
-        </div>
+      <section
+        id="depth"
+        className="panel terminal-depth"
+        aria-label="Biểu đồ thị trường"
+        tabIndex={-1}
+      >
         <div className="spot-chart-toolbar">
           <div className="spot-chart-controls" role="group" aria-label="Loại biểu đồ">
             <button type="button" aria-pressed={!showDepth} onClick={() => setShowDepth(false)}>
@@ -127,6 +144,9 @@ export function SpotMarketPanels({
               Độ sâu
             </button>
           </div>
+          <h2>
+            {baseSymbol} / {quoteSymbol} · DeepBook
+          </h2>
           {!showDepth && (
             <div className="spot-chart-controls" role="group" aria-label="Khung thời gian">
               {spotIntervals.map((period) => (
@@ -154,89 +174,111 @@ export function SpotMarketPanels({
                 quoteSymbol={quoteSymbol}
               />
             ) : (
-              <p className="spot-chart-empty">
-                {!candleStatus
-                  ? 'Đang tải biểu đồ nến…'
-                  : candleStatus.candles
-                    ? 'Chưa có giao dịch trong khung dữ liệu này.'
-                    : 'Chưa tải được biểu đồ nến.'}
-              </p>
+              <div className="spot-chart-empty">
+                {candleStatus && depth}
+                <p>
+                  {!candleStatus
+                    ? 'Đang tải biểu đồ nến…'
+                    : candleStatus.candles
+                      ? 'Chưa có giao dịch trong khung dữ liệu này.'
+                      : 'Chưa tải được biểu đồ nến.'}
+                </p>
+              </div>
             )}
             <p className="spot-feed-note" role="status">
-              {candleStatus?.freshness?.some(
-                (feed) => feed.status === 'stale' && feed.sourceUpdatedAt !== null,
-              )
-                ? 'Dữ liệu nguồn đã cũ · Đang làm mới'
-                : candleStatus && (!candleStatus.candles || !candleStatus.trades)
-                  ? 'Mất kết nối nguồn nến · Đang thử lại'
-                  : live
-                    ? 'Đang nghe lượt khớp on-chain'
-                    : 'Đang kết nối luồng · Làm mới dự phòng mỗi 5 giây'}
+              {retryAfterMs !== undefined
+                ? `Giới hạn lượt đọc · Thử lại sau ${Math.ceil(retryAfterMs / 1000)} giây`
+                : candleStatus?.freshness?.some(
+                      (feed) => feed.status === 'stale' && feed.sourceUpdatedAt !== null,
+                    )
+                  ? 'Dữ liệu nguồn đã cũ · Đang làm mới'
+                  : candleStatus && !candleStatus.candles
+                    ? 'Mất kết nối nguồn nến · Đang thử lại'
+                    : candleStatus && !candleStatus.trades
+                      ? 'Chưa tải được lượt khớp · Đang thử lại'
+                      : live
+                        ? 'Đang nghe lượt khớp on-chain'
+                        : 'Đang kết nối luồng · Làm mới dự phòng mỗi 5 giây'}
               {Boolean(candles?.length) && ' · Chỉ hiện các kỳ có giao dịch · UTC+7'}
             </p>
           </>
         )}
       </section>
-      <aside className="terminal-market-rail" aria-label="Thông tin thị trường">
-        {market}
-        <section className="panel">
-          <h2>Khớp gần đây</h2>
-          {trades?.length ? (
-            <table className="spot-trades">
-              <thead>
-                <tr>
-                  <th scope="col">Giá</th>
-                  <th scope="col">SL ({baseSymbol})</th>
-                  <th scope="col">Giờ</th>
-                </tr>
-              </thead>
-              <tbody>
-                {trades.map((trade) => (
-                  <tr
-                    key={trade.id}
-                    className={
-                      pendingFills.some((fill) => fill.id === trade.id)
-                        ? 'spot-new-fill'
-                        : undefined
-                    }
-                  >
-                    <td
-                      className={trade.side === 'buy' ? 'spot-bid' : 'spot-ask'}
-                      aria-label={`${trade.side === 'buy' ? 'Mua' : 'Bán'} ${spotNumber.format(trade.price)} ${quoteSymbol}`}
-                    >
-                      {spotNumber.format(trade.price)}
-                    </td>
-                    <td>{spotNumber.format(trade.size)}</td>
-                    <td>
-                      <time
-                        dateTime={new Date(trade.time).toISOString()}
-                        title={new Date(trade.time).toLocaleString('vi-VN', {
-                          timeZone: 'Asia/Ho_Chi_Minh',
-                        })}
-                      >
-                        {tradeTime.format(trade.time)}
-                      </time>
-                    </td>
+      <section
+        id="markets"
+        className="panel terminal-book"
+        aria-label="Sổ lệnh và khớp gần đây"
+        tabIndex={-1}
+      >
+        <div className="book-switch" role="group" aria-label="Dữ liệu thị trường">
+          <button type="button" aria-pressed={tab === 'book'} onClick={() => setTab('book')}>
+            Sổ lệnh
+          </button>
+          <button type="button" aria-pressed={tab === 'trades'} onClick={() => setTab('trades')}>
+            Khớp gần
+          </button>
+        </div>
+        {tab === 'book' ? (
+          <div className="terminal-book-body">{book}</div>
+        ) : (
+          <div className="terminal-book-body">
+            {trades?.length ? (
+              <table className="spot-trades">
+                <thead>
+                  <tr>
+                    <th scope="col">Giá</th>
+                    <th scope="col">SL ({baseSymbol})</th>
+                    <th scope="col">Giờ</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <p className="data-empty">
-              {!status
-                ? 'Đang tải lượt khớp…'
-                : trades
-                  ? 'Chưa có lượt khớp.'
-                  : 'Chưa tải được lượt khớp.'}
-            </p>
-          )}
-          {status && !status.trades && (
-            <p className="spot-feed-note" role="status">
-              Mất kết nối nguồn khớp · Đang thử lại
-            </p>
-          )}
-        </section>
-      </aside>
+                </thead>
+                <tbody>
+                  {trades.map((trade) => (
+                    <tr
+                      key={trade.id}
+                      className={
+                        pendingFills.some((fill) => fill.id === trade.id)
+                          ? 'spot-new-fill'
+                          : undefined
+                      }
+                    >
+                      <td
+                        className={trade.side === 'buy' ? 'spot-bid' : 'spot-ask'}
+                        aria-label={`${trade.side === 'buy' ? 'Mua' : 'Bán'} ${spotNumber.format(trade.price)} ${quoteSymbol}`}
+                      >
+                        {spotNumber.format(trade.price)}
+                      </td>
+                      <td>{spotNumber.format(trade.size)}</td>
+                      <td>
+                        <time
+                          dateTime={new Date(trade.time).toISOString()}
+                          title={new Date(trade.time).toLocaleString('vi-VN', {
+                            timeZone: 'Asia/Ho_Chi_Minh',
+                          })}
+                        >
+                          {tradeTime.format(trade.time)}
+                        </time>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p className="data-empty">
+                {!candleStatus
+                  ? 'Đang tải lượt khớp…'
+                  : trades
+                    ? 'Chưa có lượt khớp.'
+                    : 'Chưa tải được lượt khớp.'}
+              </p>
+            )}
+            {candleStatus && !candleStatus.trades && (
+              <p className="spot-feed-note" role="status">
+                Mất kết nối nguồn khớp · Đang thử lại
+              </p>
+            )}
+          </div>
+        )}
+      </section>
     </>
   );
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCurrentClient, useDAppKit } from '@mysten/dapp-kit-react';
 import { useEffect, useRef, useState } from 'react';
 import { formatUnits } from '../lib/amounts';
@@ -12,6 +13,7 @@ import {
   type OpenOrder,
 } from '../lib/deepbook-orders';
 import type { TradingTransaction } from './use-trading-transaction';
+import fundingStyles from './funding-account.module.css';
 
 export function OpenOrders({
   owner,
@@ -21,6 +23,7 @@ export function OpenOrders({
   tracker,
   disabled = false,
   marketId = 'SUI_DBUSDC',
+  fundingOnly = false,
   onReplace,
 }: {
   owner: string;
@@ -30,6 +33,7 @@ export function OpenOrders({
   tracker: TradingTransaction;
   disabled?: boolean;
   marketId?: MarketId;
+  fundingOnly?: boolean;
   onReplace?: (order: OpenOrder) => void;
 }) {
   const client = useCurrentClient();
@@ -185,20 +189,38 @@ export function OpenOrders({
         <p role="status">Đang đọc lệnh mở on-chain…</p>
       ) : error ? (
         <p role="alert">
-          Không đọc được lệnh mở. Hãy làm mới; dữ liệu lỗi không có nghĩa là không có lệnh.
+          {fundingOnly
+            ? 'Không đọc được lệnh mở. Làm mới để thử lại; lỗi đọc không đồng nghĩa không có lệnh.'
+            : 'Không đọc được lệnh mở. Hãy làm mới; dữ liệu lỗi không có nghĩa là không có lệnh.'}
         </p>
       ) : (
         snapshot && (
           <>
-            <p>
-              Cập nhật {Math.max(0, Math.floor((now - snapshot.updatedAt) / 1000))} giây trước
-              {now - snapshot.updatedAt > 30000 ? ' · Dữ liệu cũ, hãy làm mới.' : ''}. Đây là ảnh
-              chụp on-chain, không tự cập nhật theo thời gian thực.
-            </p>
-            {snapshot.orders.length === 0 ? (
+            {fundingOnly ? (
+              <div
+                className={`${fundingStyles.orderMeta} ${!snapshotFresh ? fundingStyles.stale : ''}`}
+              >
+                <span>{Math.max(0, Math.floor((now - snapshot.updatedAt) / 1000))} giây trước</span>
+                <span>Ảnh chụp on-chain</span>
+                {!snapshotFresh && <strong>Dữ liệu cũ · làm mới trước khi hủy</strong>}
+              </div>
+            ) : (
               <p>
-                Chưa có lệnh mở cho tài khoản này. Đặt lệnh Mua hoặc Bán ở form phía trên; lệnh đã
-                khớp hết hoặc post-only không được đặt sẽ không xuất hiện ở đây.
+                Cập nhật {Math.max(0, Math.floor((now - snapshot.updatedAt) / 1000))} giây trước
+                {now - snapshot.updatedAt > 30000 ? ' · Dữ liệu cũ, hãy làm mới.' : ''}. Đây là ảnh
+                chụp on-chain, không tự cập nhật theo thời gian thực.
+              </p>
+            )}
+            {snapshot.orders.length === 0 ? (
+              <p className={fundingOnly ? fundingStyles.emptyOrders : undefined}>
+                {fundingOnly ? 'Chưa có lệnh mở.' : 'Chưa có lệnh mở cho tài khoản này. '}
+                {fundingOnly ? (
+                  <Link href={marketId === 'SUI_DBUSDC' ? '/trade' : `/trade?market=${marketId}`}>
+                    Mở bàn giao dịch
+                  </Link>
+                ) : (
+                  'Lệnh chưa khớp hết sẽ xuất hiện tại đây.'
+                )}
               </p>
             ) : (
               <div className="table-scroll" role="region" aria-label="Lệnh mở" tabIndex={0}>

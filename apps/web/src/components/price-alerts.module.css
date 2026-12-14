@@ -122,6 +122,14 @@
   border-color: var(--color-primary);
   color: var(--color-primary);
 }
+.syncStatus {
+  padding: 10px 12px;
+  border: 1px solid #8a632d;
+  background: #312819;
+  color: #f4d8a8 !important;
+  font-size: 13px;
+  line-height: 1.5;
+}
 .sample p {
   width: 100%;
 }

@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { SpotMarketPanels } from './spot-market-panels';
 
@@ -36,7 +36,7 @@ it('keeps the empty-history message for stale feeds without source data and warn
       ),
   );
 
-  render(<SpotMarketPanels depth={null} market={null} />);
+  render(<SpotMarketPanels depth={null} book={null} />);
   await act(async () => {
     await vi.advanceTimersByTimeAsync(0);
   });
@@ -60,11 +60,12 @@ it('draws a streamed fill immediately and counts its volume once after the index
       Response.json({ candles: [{ ...candle, close: 3, high: 3, volume: 6 }], trades: [fill] }),
     );
   vi.stubGlobal('fetch', fetchMarket);
-  const { rerender } = render(<SpotMarketPanels live depth={null} market={null} />);
+  const { rerender } = render(<SpotMarketPanels live depth={null} book={null} />);
   await act(async () => {
     await vi.advanceTimersByTimeAsync(0);
   });
-  rerender(<SpotMarketPanels live liveFills={[fill]} depth={null} market={null} />);
+  rerender(<SpotMarketPanels live liveFills={[fill]} depth={null} book={null} />);
+  fireEvent.click(screen.getByText('Khớp gần'));
   expect(fetchMarket).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('cell', { name: 'Mua 3 DBUSDC' })).toBeInTheDocument();
   expect(screen.getByText('Vol').parentElement).toHaveTextContent('Vol 6');
@@ -88,11 +89,12 @@ it('refreshes candles and fills in place, retaining the last snapshot during an 
     .mockResolvedValueOnce(Response.json({ candles: null, trades: null }));
   vi.stubGlobal('fetch', fetchMarket);
 
-  render(<SpotMarketPanels depth={null} market={null} />);
+  render(<SpotMarketPanels depth={null} book={null} />);
   await act(async () => {
     await vi.advanceTimersByTimeAsync(0);
   });
   expect(screen.getByRole('img', { name: /Giá OHLC/ })).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Khớp gần'));
   expect(screen.getByRole('cell', { name: 'Mua 2 DBUSDC' })).toBeInTheDocument();
 
   await act(async () => {
@@ -106,4 +108,48 @@ it('refreshes candles and fills in place, retaining the last snapshot during an 
   });
   expect(screen.getByRole('cell', { name: 'Mua 3 DBUSDC' })).toBeInTheDocument();
   expect(screen.getByText(/Mất kết nối nguồn nến/)).toBeInTheDocument();
+});
+
+it('keeps indexed candles visible when only the trade feed fails', async () => {
+  const candle = { time: 1796515200000, open: 1, high: 2, low: 1, close: 2, volume: 4 };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(Response.json({ candles: [candle], trades: null })),
+  );
+  render(
+    <SpotMarketPanels
+      depth={null}
+      liveFills={[{ id: 'fill', time: candle.time, price: 2, size: 2, side: 'buy' }]}
+    />,
+  );
+  expect(await screen.findByRole('img', { name: /Giá OHLC/ })).toBeInTheDocument();
+  expect(screen.getByText('Vol').parentElement).toHaveTextContent('Vol 4');
+});
+
+it('waits for Retry-After after a 429 instead of polling on the regular five-second timer', async () => {
+  vi.useFakeTimers();
+  const fetchMarket = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json(
+        { error: 'MARKET_RATE_LIMIT' },
+        { status: 429, headers: { 'Retry-After': '23' } },
+      ),
+    )
+    .mockResolvedValueOnce(Response.json({ candles: [], trades: [] }));
+  vi.stubGlobal('fetch', fetchMarket);
+  render(<SpotMarketPanels depth={null} book={null} />);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(fetchMarket).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('status')).toHaveTextContent('Thử lại sau 23 giây');
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+  expect(fetchMarket).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(18_000);
+  });
+  expect(fetchMarket).toHaveBeenCalledTimes(2);
 });

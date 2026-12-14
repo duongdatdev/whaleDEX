@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => {
   };
   return {
     account,
+    network: 'testnet' as string,
     kit: { stores: { $connection: connection } },
     ids: vi.fn(),
     read: vi.fn(),
@@ -26,6 +27,7 @@ const mocks = vi.hoisted(() => {
 vi.mock('@mysten/dapp-kit-react', () => ({
   useCurrentAccount: () => mocks.account,
   useCurrentClient: () => client,
+  useCurrentNetwork: () => mocks.network,
   useDAppKit: () => mocks.kit,
 }));
 vi.mock('../lib/deepbook-orders', async (original) => ({
@@ -42,15 +44,18 @@ const manager = `0x${'2'.repeat(64)}`;
 let tracker: TradingTransaction;
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.network = 'testnet';
   tracker = {
     busy: false,
     checking: false,
     unresolved: false,
     record: null,
+    records: [],
+    storageAvailable: true,
     fillReceipt: undefined,
     execute: vi.fn(),
     check: vi.fn(),
-    forget: vi.fn(),
+    continueAnyway: vi.fn(),
   };
   mocks.ids.mockResolvedValue([manager]);
   mocks.orders.mockResolvedValue({
@@ -101,6 +106,31 @@ beforeEach(() => {
 function mount(marketId: 'SUI_DBUSDC' | 'DEEP_SUI' = 'SUI_DBUSDC') {
   return render(<LimitOrders tracker={tracker} now={Date.now()} version={0} marketId={marketId} />);
 }
+it('shows compact funding controls and a full accessible manager ID disclosure', async () => {
+  mocks.read.mockResolvedValueOnce({
+    manager,
+    owner: mocks.account.address,
+    wallet: [2000000000n, 10000000n, 1000000n],
+    available: { SUI: 1000000000n, DBUSDC: 0n, DEEP: 0n },
+    locked: { SUI: 100n, DBUSDC: 0n, DEEP: 0n },
+    settled: { SUI: 0n, DBUSDC: 0n, DEEP: 0n },
+    exists: false,
+    updatedAt: Date.now(),
+  });
+  render(<LimitOrders tracker={tracker} now={Date.now()} version={0} fundingOnly />);
+  await screen.findByRole('region', { name: 'Số dư tài khoản' });
+  expect(screen.getByText(/0x222222…222222/)).toBeInTheDocument();
+  expect(screen.getByText('Số dư')).toBeInTheDocument();
+  expect(
+    screen.getByText('Có tài sản đang khóa. Hủy lệnh tương ứng trước khi rút.'),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Hiện đầy đủ Manager ID'));
+  expect(screen.getByText(manager)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Rút về ví' }));
+  expect(screen.getByRole('button', { name: 'Rút về ví' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByText('Cách đọc số dư'));
+  expect(screen.getByText('Tiền trong Manager, có thể dùng cho lệnh.')).toBeInTheDocument();
+});
 it('reviews deposits before calling the wallet and invalidates review when inputs change', async () => {
   mount();
   await screen.findByRole('table');
@@ -206,7 +236,7 @@ it('keeps signing closed after a post-only simulation rejection', async () => {
   mocks.limit.mockRejectedValue(new Error('Post-only không tạo lệnh chờ trong mô phỏng.'));
   mount();
   await screen.findByLabelText('Giá giới hạn (DBUSDC/SUI)');
-  fireEvent.change(screen.getByLabelText('Loại lệnh'), { target: { value: 'post-only' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Post-only' }));
   fireEvent.change(screen.getByLabelText('Giá giới hạn (DBUSDC/SUI)'), { target: { value: '1' } });
   fireEvent.change(screen.getByLabelText('Số lượng lệnh (SUI)'), { target: { value: '1' } });
   fireEvent.click(screen.getByText('Xem lại lệnh giới hạn'));
@@ -262,4 +292,32 @@ it('does not represent a failed order read as an empty account', async () => {
   mount();
   expect(await screen.findByRole('alert')).toHaveTextContent('Không đọc được lệnh mở');
   expect(screen.queryByText(/Chưa có lệnh mở cho tài khoản/)).not.toBeInTheDocument();
+});
+
+it('tells a connected wallet on another network to switch before trading', () => {
+  mocks.network = 'mainnet';
+  render(<LimitOrders tracker={tracker} now={Date.now()} version={0} spot marketId="SUI_DBUSDC" />);
+  expect(screen.getAllByText(/Ví đã kết nối nhưng không ở Sui Testnet/).length).toBeGreaterThan(0);
+  expect(screen.getByRole('button', { name: 'Chuyển ví sang Sui Testnet' })).toBeDisabled();
+});
+
+it('keeps the spot form honest while the trading account is still loading', async () => {
+  render(<LimitOrders tracker={tracker} now={Date.now()} version={0} spot marketId="SUI_DBUSDC" />);
+  expect(screen.getByRole('button', { name: 'Cần tài khoản giao dịch' })).toBeDisabled();
+  await screen.findByLabelText('Giá giới hạn (DBUSDC/SUI)');
+  fireEvent.change(screen.getByLabelText('Giá giới hạn (DBUSDC/SUI)'), { target: { value: '1' } });
+  fireEvent.change(screen.getByLabelText('Số lượng lệnh (SUI)'), { target: { value: '1' } });
+  expect(screen.getByRole('button', { name: 'Xem lại lệnh giới hạn' })).toBeEnabled();
+});
+
+it('sizes spot allocation in whole lots and hides it for market orders', async () => {
+  render(<LimitOrders tracker={tracker} now={Date.now()} version={0} spot lotSize={0.1} />);
+  await screen.findByRole('button', { name: 'Xem lại lệnh giới hạn' });
+  fireEvent.click(screen.getByRole('button', { name: 'Bán SUI' }));
+  const slider = screen.getByRole('slider');
+  fireEvent.change(slider, { target: { value: '5' } });
+  expect(screen.getByLabelText('Số lượng lệnh (SUI)')).toHaveValue('0.5');
+  expect(slider).toHaveAttribute('aria-valuetext', '50%');
+  fireEvent.click(screen.getByRole('button', { name: 'Market' }));
+  expect(screen.queryByRole('slider')).not.toBeInTheDocument();
 });

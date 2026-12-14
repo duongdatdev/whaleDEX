@@ -1,16 +1,23 @@
 'use client';
 
-import { useState } from 'react';
-import Link from 'next/link';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { WalletLoader } from '../../components/wallet-loader';
 import { SiteLayout } from '../../components/site-layout';
-import { MARKETS, type MarketId } from '../../lib/deepbook';
+import type { MarketId } from '../../lib/deepbook';
 import styles from './trade-terminal.module.css';
 
 export function TradePageClient({ initialMarketId }: { initialMarketId: MarketId }) {
   const [marketId, setMarketId] = useState(initialMarketId);
-  const market = MARKETS[marketId];
+  const restorePickerFocus = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!restorePickerFocus.current) return;
+    restorePickerFocus.current = false;
+    document.getElementById('trade-market-picker')?.focus({ preventScroll: true });
+  }, [marketId]);
+
   function changeMarket(next: MarketId) {
+    restorePickerFocus.current = true;
     setMarketId(next);
     const url = new URL(window.location.href);
     if (next === 'SUI_DBUSDC') url.searchParams.delete('market');
@@ -19,29 +26,14 @@ export function TradePageClient({ initialMarketId }: { initialMarketId: MarketId
   }
 
   return (
-    <SiteLayout active="trade">
-      <main id="main-content" className={`container app-page trade-page ${styles.terminal}`}>
-        <div className="pair-header">
-          <div>
-            <h1>
-              {market.base.symbol} <span>/</span> {market.quote.symbol}
-            </h1>
-            <p>Spot trên DeepBookV3</p>
-          </div>
-          <nav className="section-nav" aria-label="Khu vực giao dịch">
-            <Link href="/trade" aria-current="page">
-              Trade
-            </Link>
-            <Link href="/swap">Swap</Link>
-          </nav>
-          <span className="pair-mode">Sui Testnet</span>
-        </div>
+    <SiteLayout active="trade" bleed>
+      <main id="main-content" className={`app-page trade-page ${styles.terminal}`}>
         <div className={styles.layout}>
           <nav className="spot-jumps" aria-label="Các vùng bàn Spot">
             <a href="#account-heading">Đặt lệnh</a>
-            <a href="#markets">Sổ lệnh</a>
+            <a href="#markets">Sổ lệnh &amp; khớp</a>
             <a href="#depth">Biểu đồ</a>
-            <a href="#open-orders">Lệnh mở</a>
+            <a href="#open-orders">Giao dịch của tôi</a>
           </nav>
           <div className="trading-workspace terminal-workspace">
             <WalletLoader

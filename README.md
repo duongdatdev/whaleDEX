@@ -1,244 +1,47 @@
 # WhaleDEX
 
-A Sui Testnet DEX monorepo with independently runnable web/API applications, Sui wallet connection, and a DeepBookV3 SUI/DBUSDC swap flow. Signed end-to-end wallet testing is still required before a Testnet release.
+WhaleDEX là ứng dụng giao dịch Spot trên **Sui Testnet** với sổ lệnh DeepBookV3 và giao diện tiếng Việt. Người dùng giữ tài sản và ký giao dịch bằng ví Sui của mình. Chỉ sử dụng token thử nghiệm.
 
-## Technology stack
+[Đọc tài liệu](docs/README.md) · [Chạy trên máy cá nhân](docs/operations/local-development.md) · [Xem mức độ kiểm chứng](docs/testing/traceability.md)
 
-| Component     | Technology                    | Purpose                                              |
-| ------------- | ----------------------------- | ---------------------------------------------------- |
-| Frontend      | Next.js 16, React 19          | App Router, UI, and production builds                |
-| Backend       | Fastify 5, Node.js 24 LTS     | Independent HTTP API, logging, and graceful shutdown |
-| Workspace     | pnpm 11, Turborepo 2          | Internal dependencies, task graph, and build caching |
-| Language      | Strict TypeScript, ESM        | Shared types and API compilation to JavaScript       |
-| Code quality  | ESLint, Prettier              | Consistent linting and formatting                    |
-| Configuration | Zod, dotenv for the API       | Environment validation before startup                |
-| Testing       | Vitest, React Testing Library | Component, environment, and HTTP contract tests      |
+## Chọn luồng theo nhu cầu
 
-TypeScript is pinned to 6.0.3 to stay within the range supported by typescript-eslint. ESLint 10 uses shared presets with the Next.js and React Hooks plugins directly, avoiding the older React plugin limited to ESLint 9 that `eslint-config-next` pulls in.
+| Bạn muốn làm gì?               | Điểm bắt đầu                                                                                       | Cần kiểm tra                                                                  |
+| ------------------------------ | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Đổi token lần đầu              | [Kết nối ví](docs/features/wallet.md) rồi mở [Swap](docs/features/swap.md)                         | Đúng mạng, đúng loại token, phí và lượng nhận tối thiểu                       |
+| Đặt lệnh mua hoặc bán          | [Tài khoản giao dịch](docs/engineering/balance-manager.md) và [bàn Spot](docs/features/trading.md) | Số dư khả dụng, cặp giao dịch, giá và lượng có thể khớp                       |
+| Đối chiếu số dư và lãi lỗ      | [Tài sản](docs/features/portfolio.md)                                                              | Phạm vi ví hoặc tài khoản, giá còn thiếu và độ đầy đủ của lịch sử             |
+| Đã gửi nhưng chưa biết kết quả | [Kiểm tra giao dịch](docs/features/transactions.md)                                                | Tra lại mã giao dịch trước khi quyết định gửi tiếp để tránh thực hiện hai lần |
 
-## Project structure
+**Swap dùng số dư trong ví.** Market và Limit dùng token đã nạp vào tài khoản DeepBook (BalanceManager). Giữ SUI trong ví để trả gas. Tên token giống nhau chưa đủ để xác định đúng tài sản. Xem [hướng dẫn Testnet](docs/testing/testnet-verification.md) để kiểm tra loại token và nguồn cấp.
 
-```text
-apps/
-  web/                 # Next.js: http://localhost:3000
-  api/                 # Fastify: http://localhost:3001/health
-packages/
-  shared/              # Portable schemas/types, compiled ESM + declarations in dist
-  config/              # TypeScript, ESLint, and Prettier presets
-```
+## Chạy nhanh
 
-Applications may depend on packages but must not import each other's code. `shared` must not import API code, Node-only modules, or secrets. `config` is for tooling only. Internal packages use `workspace:*` and are not published to npm.
-
-## Project documentation
-
-| Document                                      | Purpose                                                                              |
-| --------------------------------------------- | ------------------------------------------------------------------------------------ |
-| [Product requirements](docs/prd-whaledex.md)  | Approved Testnet MVP scope, user stories, requirements, and success metrics          |
-| [Development roadmap](docs/DOCS.md)           | Delivery order from Sui configuration through DeepBook trading and Testnet beta      |
-| [UI/UX design](DESIGN.md)                     | Target information architecture, interaction rules, visual system, and accessibility |
-| [ADR-0003](docs/adr/0003-sui-deepbook-mvp.md) | Current decision: Sui Testnet and DeepBookV3 for the spot DEX MVP                    |
-| [ADR-0001](docs/adr/0001-sui-deepbook.md)     | Historical first Sui decision, superseded by ADR-0002                                |
-| [ADR-0002](docs/adr/0002-evm-multichain.md)   | Historical EVM decision, superseded by ADR-0003                                      |
-
-The PRD is the product source of truth, code and schemas describe implemented behavior, the roadmap controls delivery order, and ADRs record accepted architecture decisions. Planned behavior is not considered implemented until it exists in code and passes the relevant release checks.
-
-The supporting Chapter 3 requirements package contains the [AI-assisted requirements guide](docs/chapter-3/README.md), [MVP PRD](docs/chapter-3/whaledex-mvp-prd.md), [practical lab](docs/chapter-3/practical-lab.md), and [traceability matrix](docs/chapter-3/traceability-matrix.md). It is a requirements baseline, not proof that the described product features are implemented; assumption-derived items must be validated before blockchain integration begins.
-
-## Getting started
-
-Requires Node.js **24.x** and pnpm **11.19.0**. These versions are recorded in `.nvmrc`, `.node-version`, `engines`, and `packageManager`.
-
-If pnpm is not installed:
-
-```sh
-npm install --global pnpm@11.19.0
-```
-
-From the repository root:
+Cài Node.js 24 và pnpm 11.19.0 theo [cấu hình dự án](package.json). Từ thư mục gốc chạy lần lượt:
 
 ```sh
 pnpm install --frozen-lockfile
-```
-
-Create local environment files with PowerShell:
-
-```powershell
-Copy-Item apps/web/.env.example apps/web/.env.local
-Copy-Item apps/api/.env.example apps/api/.env
-```
-
-Or on macOS/Linux:
-
-```sh
-cp apps/web/.env.example apps/web/.env.local
-cp apps/api/.env.example apps/api/.env
-```
-
-```sh
+pnpm --filter @whaledex/shared build
 pnpm dev
 ```
 
-The web app at http://localhost:3000 displays wallet connection, the SUI/DBUSDC order book, and a swap form in Vietnamese. The API returns `{"status":"ok"}` at http://localhost:3001/health. Wallet and market reads go directly to Sui; the web does not depend on the API for these flows.
+Mở [WhaleDEX](http://localhost:3000), [hướng dẫn trong ứng dụng](http://localhost:3000/help) hoặc [API health](http://127.0.0.1:3001/health). Các luồng ví độc lập có thể chạy khi chưa cấu hình PostgreSQL. Phiên xác minh, lịch sử lưu trên máy chủ và cảnh báo cần lưu trữ khả dụng. Xem [thiết lập PostgreSQL](docs/operations/local-development.md) và [xử lý sự cố](docs/operations/troubleshooting.md).
 
-## Working together
+## Phạm vi phát hành
 
-Use `main` as the shared baseline and create one branch per task. The welcome UI,
-wallet/swap implementation, and WHA-6 verification tools were integrated through
-[PR #6](https://github.com/duongdatdev/whaleDEX/pull/6).
-Open all new pull requests against `main`.
+[Tầm nhìn](docs/product/vision.md) hướng đến nền tảng tài chính Web3 toàn diện cho người mới và trader chuyên nghiệp. [MVP](docs/product/mvp-scope.md) tập trung vào DEX. Các phân hệ như Dự đoán, Earn và Staking có mã tích hợp Testnet và phần mô phỏng riêng. [Lộ trình](docs/product/roadmap.md) phân biệt những gì đã có trong repo với điều kiện phát hành sau MVP.
 
-```sh
-git fetch origin
-git switch main
-git pull --ff-only origin main
-git switch -c feat/your-task
-```
+**MVP còn chờ xác minh giao dịch đã ký.** Mỗi luồng giao dịch cần mã triển khai, kiểm thử đạt và bằng chứng kết quả trên Sui Testnet. Xem [hồ sơ WHA-10](docs/testing/testnet-verification.md) trước khi công bố trạng thái hoàn thành.
 
-Keep each verified change in an atomic Conventional Commit and open a pull request. Coordinate
-ownership before editing shared entry points such as `page.tsx`, `globals.css`, or shared contracts.
-CI runs formatting, lint, type checks, deterministic tests, and production builds on pull requests
-and pushes to `main`. Live Testnet verification remains a separate manual check; see
-[the verification guide](docs/testnet-verification.md). Require the `checks` job and a review in
-GitHub branch protection when adopting this workflow; the workflow file alone does not enforce merging rules.
+## Phát triển và kiểm tra
 
-## Common commands
+| Thư mục                             | Trách nhiệm                                            |
+| ----------------------------------- | ------------------------------------------------------ |
+| [apps/web](apps/web/)               | Next.js App Router, giao diện, ví và giao dịch         |
+| [apps/api](apps/api/)               | Fastify, dữ liệu thị trường, phiên và dịch vụ ứng dụng |
+| [packages/shared](packages/shared/) | Schema Zod và kiểu dữ liệu dùng chung                  |
+| [packages/config](packages/config/) | Cấu hình TypeScript, ESLint và Prettier                |
 
-| Command from the root | Purpose                                           |
-| --------------------- | ------------------------------------------------- |
-| `pnpm dev`            | Run the shared watcher, web app, and API          |
-| `pnpm dev:web`        | Run the web app and its dependency watcher        |
-| `pnpm dev:api`        | Run the API and its dependency watcher            |
-| `pnpm build`          | Build shared first, then the web app and API      |
-| `pnpm start:web`      | Run the built web app in production mode          |
-| `pnpm start:api`      | Run the compiled JavaScript API                   |
-| `pnpm lint`           | Run ESLint across workspaces                      |
-| `pnpm typecheck`      | Generate Next.js route types and check TypeScript |
-| `pnpm test`           | Run tests once, without watch mode                |
-| `pnpm format`         | Format source files                               |
-| `pnpm format:check`   | Check formatting without modifying files          |
+Tạo nhánh riêng từ `main`, giữ mỗi thay đổi độc lập trong một Conventional Commit và mở pull request về `main`. Xem [quy tắc làm việc](AGENTS.md), [thiết kế](DESIGN.md) và [kiến trúc](docs/architecture/overview.md).
 
-Root development commands prepare shared before starting the applications, so no manual shared build is required. TypeScript then watches and compiles shared, while the API watcher monitors its JavaScript output. Use root commands when starting a fresh checkout for the first time.
-
-## Environment
-
-| Application | Variable                          | Default                            |
-| ----------- | --------------------------------- | ---------------------------------- |
-| API         | `NODE_ENV`                        | `development`                      |
-| API         | `HOST`                            | `127.0.0.1`                        |
-| API         | `PORT`                            | `3001`                             |
-| API         | `DEFAULT_SUI_NETWORK`             | `testnet`                          |
-| API         | `SUI_GRPC_URL`                    | Selected network's public fullnode |
-| API         | `SUI_GRPC_TIMEOUT_MS`             | `10000`                            |
-| Web         | `NEXT_PUBLIC_API_URL`             | `http://localhost:3001`            |
-| Web         | `NEXT_PUBLIC_DEFAULT_SUI_NETWORK` | `testnet`                          |
-| Web         | `NEXT_PUBLIC_SUI_GRPC_URL`        | Selected network's public fullnode |
-| Web         | `NEXT_PUBLIC_SUI_GRPC_TIMEOUT_MS` | `10000`                            |
-
-The API loads `apps/api/.env` through dotenv; process environment variables take precedence. Next.js uses its built-in `.env*` loading, with `apps/web/.env.local` recommended for local configuration. Both applications use Zod to report invalid variable names without printing configuration values.
-
-`NEXT_PUBLIC_*` variables are public and are embedded in the client bundle by Next.js when used; configure them before building. Never put secrets under this prefix. The API URL is currently prepared and validated only; there are no frontend-to-backend requests or CORS configuration requirements yet.
-
-Actual environment files are excluded from Git; only `.env.example` files are tracked. Turbo declares environment variables and files that affect builds to avoid reusing cached output for a different configuration.
-
-## Blockchain direction and current configuration
-
-The approved MVP target is **Sui Testnet + DeepBookV3**. Wallet signing uses
-`@mysten/dapp-kit-react`; chain access uses `@mysten/sui` with a gRPC client; spot market
-integration uses `@mysten/deepbook-v3`. Sui/DeepBook remains the source of truth for assets,
-orders, fills, and settlement. The API may later cache or index public data but must not receive
-private keys or sign transactions for users.
-
-The shared registry in `packages/shared/src/sui-networks.ts` defines Sui Testnet and a
-transaction-disabled Mainnet entry. Testnet is the default and the only transaction-enabled MVP
-network. The API exposes this metadata through `GET /v1/networks`; web and API environment inputs
-use `NEXT_PUBLIC_DEFAULT_SUI_NETWORK` and `DEFAULT_SUI_NETWORK`. Keep these two values aligned.
-
-The API creates a `SuiGrpcClient` for readiness; the web exports `createSuiClient` from
-`apps/web/src/lib/sui-client.ts` for future wallet and public-read integration. Both default to
-`https://fullnode.testnet.sui.io:443`, following the [official gRPC client guide](https://sdk.mystenlabs.com/sui/clients/grpc).
-Optional URL overrides must use HTTPS and apply to the selected default network. Timeouts must
-be integer milliseconds from 100 to 30000. Server provider credentials belong only in
-`SUI_GRPC_URL`; use a public, browser-compatible endpoint for `NEXT_PUBLIC_SUI_GRPC_URL`.
-The public network catalog never includes private server overrides.
-
-`GET /health` checks API liveness without contacting Sui. `GET /ready` reads node service info,
-verifies the reported network, and returns HTTP 200 with `status`, `network`, and a checkpoint
-string. A timeout/provider failure, wrong network, or incomplete response returns HTTP 503
-with a stable error code, without exposing provider details. Run `curl http://localhost:3001/ready`
-after starting the API to check connectivity. Public fullnodes may be rate-limited; provider
-fallback remains future work. Readiness does not verify DeepBook liquidity or wallet state.
-
-Mainnet remains transaction-disabled. The wallet UI and DeepBook builders only support Testnet;
-an app built with a Mainnet default displays a disabled notice instead of the trading interface.
-
-## Testnet wallet and swap flow
-
-Provider/pool/token checks and reproducible commands: [WHA-6 Testnet verification](docs/testnet-verification.md).
-
-1. Run `pnpm dev`, connect a Sui Wallet Standard wallet, and enable Sui Testnet in the wallet.
-2. Fund the wallet with Testnet SUI for gas and the desired input token. This flow uses SDK-defined
-   **DBUSDC** and **DEEP**, not similarly named coins or Mainnet USDC. The UI shows their full coin types.
-   The Sui faucet provides SUI; sourcing DBUSDC/DEEP test tokens remains an onboarding dependency.
-3. Select DBUSDC → SUI or SUI → DBUSDC, enter an amount, then request a quote and simulation.
-4. Review estimated output, minimum received, DEEP allocated to fees, simulated gas, and recipient.
-   Confirm explicitly to request the wallet signature. Unused swap coins return to the same wallet.
-5. Follow the digest on Testnet Explorer. A submitted transaction is only marked confirmed after
-   a chain lookup succeeds. The latest digest is stored locally for manual rechecking after reload.
-
-The allowlisted `SUI_DBUSDC` pool comes from SDK constants and is compared against the on-chain
-registry. Amounts, quote return values, fees, and minimum output use raw integers/BCS. Quotes expire
-after 30 seconds before signing, slippage choices are 0.1%/0.5%/1%, and the gas budget/reserve is
-0.1 SUI. The transaction enforces minimum output even if the wallet is left open beyond quote expiry.
-The order book is a timestamped snapshot with manual refresh; empty liquidity blocks unavailable quotes.
-On confirmation the SUI wallet balance and book refresh. Unknown send results are never retried automatically.
-If the wallet changes transaction bytes before submitting, consult its transaction history as well as
-the prepared digest shown after a transport failure. Browser storage is best effort; retain the Explorer link.
-
-Read-only smoke checks verified Testnet pools and quotes on 2026-11-08. Unit/component tests cover
-stale quotes, account changes, precision, gas/input/fee preflight, duplicate signing, rejection, failure,
-RPC outages, unknown results, and digest recovery; these use fixtures and do not prove real transactions.
-Real wallet signing, two-wallet execution, and browser visual QA remain unverified. The Spot desk at
-`/trade` provides limit and post-only orders, open orders, and cancellation through a BalanceManager.
-
-## Running a production build locally
-
-```sh
-pnpm build
-pnpm start:web
-```
-
-Open another terminal and run the API with the production environment, for example in PowerShell:
-
-```powershell
-$env:NODE_ENV = 'production'
-pnpm start:api
-```
-
-On macOS/Linux: `NODE_ENV=production pnpm start:api`.
-
-The API runs `dist/server.js` with Node.js and does not require tsx at runtime. Set `HOST=0.0.0.0` when the deployment environment requires listening on all interfaces. The local build uses the workspace with dependencies installed; it is not a standalone container artifact. Do not run the web app in development and production mode simultaneously on port 3000.
-
-## Pre-commit checks
-
-```sh
-pnpm format:check
-pnpm lint
-pnpm typecheck
-pnpm test
-pnpm build
-```
-
-API tests use Fastify injection without opening a real port. Web tests cover navigation, wallet balance races, swap review, signature rejection, quote invalidation, confirmation, and reload recovery. Shared and environment tests validate public contracts and configuration. Tests use fixtures rather than requiring a live Sui provider.
-
-## Future development
-
-The roadmap targets a non-custodial spot DEX on Sui Testnet: connect a Sui wallet, integrate
-DeepBook market data, then deliver market orders, limit orders, history, and Testnet hardening.
-Sui Mainnet and EVM/multi-chain require separate future decisions.
-The BalanceManager Testnet adapter has create/share/register, execution ID extraction,
-discovery, ownership checks, exact wallet/available/locked/settled balance reads, and bigint
-deposit/withdraw preflight and simulation. The connected UI can create or select a registered
-manager, review and sign deposit/withdraw transactions, then track their digest. Tests use fixtures.
-Full trade history, indexing, a database, Docker, and deployment are still pending.
-Pull-request CI is configured in `.github/workflows/ci.yml`. Follow
-[the development roadmap](docs/DOCS.md) for the accepted delivery order.
+Trước khi bàn giao, chạy `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test` và `pnpm build`. [Hướng dẫn kiểm thử](docs/testing/strategy.md) nêu cách chạy riêng PostgreSQL, Playwright và kiểm tra chỉ đọc trên Testnet.

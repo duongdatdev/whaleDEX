@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import styles from '../app/assets/portfolio.module.css';
+import styles from './portfolio-analytics.module.css';
+import { localizeCoverageReason } from './portfolio-analytics-copy';
 
 type Point = { time: number; value: number };
 
@@ -36,11 +37,11 @@ export function RealizedPnlHistory({
     )
     .join(' ');
   return (
-    <section className={styles.positions} aria-labelledby="realized-pnl-history-title">
-      <div className={styles.sectionTitle}>
-        <h3 id="realized-pnl-history-title">PnL đã thực hiện theo fills</h3>
-        <label>
-          Khoảng thời gian{' '}
+    <section className={styles.realizedHistory} aria-labelledby="realized-pnl-history-title">
+      <div className={styles.sectionHeading}>
+        <h4 id="realized-pnl-history-title">PnL theo lệnh khớp</h4>
+        <label className={styles.periodControl}>
+          <span>Khoảng thời gian</span>
           <select
             aria-label="Khoảng thời gian PnL đã thực hiện"
             value={days}
@@ -67,29 +68,26 @@ export function RealizedPnlHistory({
           <polyline points={coordinates} />
         </svg>
       ) : (
-        <p>
+        <p className={styles.emptyState}>
           {points.length === 1
-            ? 'Chỉ có một fill đã thực hiện trong kỳ; chưa đủ điểm để vẽ biểu đồ.'
-            : 'Chưa có fill đã thực hiện trong khoảng thời gian này.'}
+            ? 'Chỉ có một lệnh khớp trong kỳ; chưa đủ điểm để vẽ biểu đồ.'
+            : 'Chưa có lệnh khớp trong khoảng thời gian này.'}
         </p>
       )}
       {points.length > 0 && !series.some(({ time }) => time < cutoff) && (
-        <p>Chưa có mốc trước kỳ; biểu đồ bắt đầu từ lũy kế của fill quan sát đầu tiên.</p>
+        <p>Chưa có mốc trước kỳ; biểu đồ bắt đầu từ lũy kế của lệnh khớp đầu tiên.</p>
       )}
-      <p>
-        Chỉ gồm kết quả đã thực hiện từ fills được xác minh. Lịch sử và dòng tiền có thể chưa đầy
-        đủ.
-      </p>
+      <p className={styles.chartNote}>Kết quả lãi/lỗ đã chốt từ lệnh khớp được xác minh.</p>
       {!!reasons.length && (
         <ul aria-label="Độ phủ biểu đồ PnL">
           {reasons.map((reason) => (
-            <li key={reason}>{reason}</li>
+            <li key={reason}>{localizeCoverageReason(reason)}</li>
           ))}
         </ul>
       )}
       {points.length > 0 && (
-        <table>
-          <caption>Lũy kế PnL đã thực hiện trong kỳ đã chọn, sau mốc trước kỳ nếu có</caption>
+        <table className={styles.historyTable}>
+          <caption>Mức PnL trong kỳ đã chọn, trừ mốc trước kỳ nếu có</caption>
           <thead>
             <tr>
               <th scope="col">Thời điểm</th>

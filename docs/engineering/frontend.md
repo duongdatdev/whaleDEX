@@ -1,0 +1,42 @@
+# Kỹ thuật giao diện
+
+`apps/web` dùng Next.js App Router, React và TypeScript strict. Page thường là server component; phần tương tác dùng client component và thư viện trong `src/lib`. Web dùng contract đã build từ `@whaledex/shared`, không import code của API.
+
+## Route giao diện
+
+| Route                                                                                    | Hành vi / nguồn dữ liệu                                                                                                          | Feature doc                                                                                      |
+| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `/`                                                                                      | Trang giới thiệu; hiện liên kết “Lệnh của tôi” tới route cũ `/orders`.                                                           | [Phạm vi MVP](../product/mvp-scope.md)                                                           |
+| `/trade?market=...`                                                                      | Chỉ nhận market trong SDK allowlist; mặc định `SUI_DBUSDC`. Bàn giao dịch đọc DeepBook Testnet qua Sui gRPC.                     | [Giao dịch và digest](../features/transactions.md), [BalanceManager](../features/subaccounts.md) |
+| `/swap?market=...`                                                                       | Swap trực tiếp từ ví; mặc định `SUI_DBUSDC`.                                                                                     | [Swap](../features/swap.md)                                                                      |
+| `/markets`                                                                               | Chuyển hướng đến `/trade#markets`.                                                                                               | [Giao dịch và digest](../features/transactions.md)                                               |
+| `/orders`                                                                                | Chuyển hướng đến `/trade#account-heading`; đây không phải trang danh sách độc lập.                                               | [Giao dịch và digest](../features/transactions.md)                                               |
+| `/assets`, `/help`                                                                       | Ví/portfolio và hướng dẫn.                                                                                                       | [Tài sản](../features/portfolio.md), [Hướng dẫn](../features/support.md)                         |
+| `/alerts`, `/admin`                                                                      | Cảnh báo giá lưu theo phiên ứng dụng, không theo ví; hoặc quản trị nội dung bằng phiên ví admin.                                 | [Cảnh báo](../features/alerts.md), [Cộng đồng](../features/community.md)                         |
+| `/outcomes`, `/outcomes/portfolio`, `/outcomes/watchlist`, `/outcomes/market/[marketId]` | DeepBook Predict Testnet qua adapter client; độc lập với spot MVP.                                                               | [Dự đoán](../features/predictions.md)                                                            |
+| `/earn`                                                                                  | Component live kết nối ví và DeepBook Margin Testnet. API `/v1/demo/earn/*` là sandbox riêng.                                    | [Earn](../features/earn.md)                                                                      |
+| `/staking`                                                                               | Component live đọc validator/vị thế và dựng transaction Sui. API `/v1/demo/staking/*` là fixture/sandbox riêng.                  | [Staking](../features/staking.md)                                                                |
+| `/subAccounts`                                                                           | Đúng casing chữ `A`; panel thao tác BalanceManager trực tiếp với Sui SDK. `/v1/demo/subaccounts*` là demo độc lập.               | [Tài khoản phụ](../features/subaccounts.md)                                                      |
+| `/referrals`                                                                             | Mã giới thiệu wallet lưu ở backend và referral phí DeepBook on-chain là hai luồng riêng.                                         | [Cộng đồng](../features/community.md)                                                            |
+| `/leaderboard`                                                                           | API đọc các fills quan sát được từ DeepBook Testnet indexer, tối đa 100 fills. Endpoint demo leaderboard trả dữ liệu seed riêng. | [Cộng đồng](../features/community.md)                                                            |
+| `/explorer`                                                                              | Proxy tới Sui Testnet gRPC để đọc checkpoint, transaction hoặc số dư ví.                                                         | [Giao dịch và digest](../features/transactions.md)                                               |
+| `/points`                                                                                | Điểm danh ứng dụng gắn địa chỉ ví đã xác thực, lưu PostgreSQL; không phải tài sản on-chain.                                      | [Cộng đồng](../features/community.md)                                                            |
+| `/announcements`                                                                         | Đọc thông báo đã xuất bản trong DB; `/v1/demo/announcements` trả fixture riêng.                                                  | [Cộng đồng](../features/community.md)                                                            |
+
+Route `[section]` chỉ sinh đúng chín slug có trong `productPreviews` (`outcomes`, `earn`, `staking`, `referrals`, `leaderboard`, `explorer`, `subAccounts`, `points`, `announcements`) do `dynamicParams = false`; slug khác trả 404. Route `/outcomes/market/[marketId]` có dynamic segment riêng. Đây không phải route redirect tổng quát.
+
+Nguồn: [route động](../../apps/web/src/app/%5Bsection%5D/page.tsx), [slug và mô tả](../../apps/web/src/lib/product-previews.ts), [route orders](../../apps/web/src/app/orders/page.tsx), [route markets](../../apps/web/src/app/markets/page.tsx), [kiểm tra chọn market](../../apps/web/src/app/trade/page.test.tsx).
+
+## Ví, giao dịch và proxy
+
+`@mysten/dapp-kit-react` quản lý kết nối ví Sui. `sui-client.ts`, `deepbook.ts`, `deepbook-orders.ts` và `balance-manager.ts` đọc chain, dựng và mô phỏng giao dịch. Khóa riêng không gửi tới API. Account read, application, demo và market Next route handlers chỉ proxy các endpoint được giới hạn; trình duyệt không phải lúc nào cũng gọi Fastify trực tiếp.
+
+Số lượng nhập là chuỗi; `parseUnits` chuyển thành `bigint` theo decimals và chặn vượt u64. Quote gắn ví, market và hạn dùng; đổi ví hoặc hết hạn thì phải lấy quote mới. Khi chia integer để tính minimum output, kết quả được làm tròn xuống. Giao diện phải phân biệt trạng thái đang tải, trống, cũ, lỗi, từ chối ký và chưa rõ kết quả; trạng thái chưa rõ không tự gửi lại giao dịch.
+
+Nguồn: [bộ chuyển đổi số lượng](../../apps/web/src/lib/amounts.ts), [DeepBook client](../../apps/web/src/lib/deepbook.ts), [builders giao dịch](../../apps/web/src/lib/deepbook-orders.ts), [kiểm tra số lượng](../../apps/web/src/lib/amounts.test.ts), [kiểm tra orders](../../apps/web/src/lib/deepbook-orders.test.ts).
+
+## Giao diện và khả năng tiếp cận
+
+Giao diện dùng Dark Mode, Be Vietnam Pro và JetBrains Mono theo [layout](../../apps/web/src/app/layout.tsx) và [CSS toàn cục](../../apps/web/src/app/globals.css). CSS có focus-visible 2px, control cao ít nhất 46px và quy tắc `prefers-reduced-motion`; đây chưa phải kết quả kiểm toán WCAG cho mọi route. Giữ nhãn điều khiển, thứ tự bàn phím, thông báo trạng thái và kiểm tra tương phản khi sửa UI. Xem [chuẩn thiết kế](../../DESIGN.md) để phân biệt token runtime với mục tiêu chưa triển khai.
+
+`apps/web/public/coins` hiện chỉ có `eth.svg` và `btc.svg`; không dùng các file này làm icon cho coin Sui.

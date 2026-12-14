@@ -24,9 +24,95 @@ import {
 } from '../lib/spot-referral';
 import { dAppKit } from '../lib/dapp-kit';
 import styles from './spot-referral.module.css';
+import {
+  isFinalTransactionStatus,
+  readTransactionHistory,
+  writeTransactionHistory,
+  type TransactionHistoryRecord,
+  type TransactionStatus,
+} from '../lib/transaction-history';
 
 const MULTIPLIERS = Array.from({ length: 20 }, (_, index) => ((index + 1) / 10).toFixed(1));
 type Review = { prepared: PreparedReferralTransaction; replacementConfirmed: boolean };
+const REFERRAL_ACTION = 'referral:';
+const REFERRAL_PENDING_PREFIX = 'whaledex:testnet:referral:pending:';
+const referralStatusLabel: Record<TransactionStatus, string> = {
+  'awaiting-signature': 'Đang chờ ký',
+  submitted: 'Đã gửi, chờ xác nhận',
+  confirmed: 'Đã xác nhận on-chain',
+  failed: 'Thất bại on-chain',
+  rejected: 'Đã từ chối ký',
+  unknown: 'Chưa xác định kết quả',
+  superseded: 'Đã tiếp tục sau cảnh báo; giao dịch cũ vẫn có thể hoàn tất',
+};
+type ReferralRecord = {
+  network: string;
+  scope?: string;
+  owner: string;
+  digest?: string;
+  action: string;
+  status: TransactionStatus;
+  updatedAt: number;
+  recovery?: string;
+  [key: string]: unknown;
+};
+
+function timestamp() {
+  return Date.now();
+}
+
+function readReferralHistory(owner: string): ReferralRecord[] {
+  try {
+    const records: ReferralRecord[] = readTransactionHistory(window.localStorage)
+      .filter(
+        (item) =>
+          item.scope === 'referral' &&
+          item.owner.toLowerCase() === owner.toLowerCase() &&
+          item.action?.startsWith(REFERRAL_ACTION),
+      )
+      .map((item) => ({ ...item, action: item.action!, updatedAt: item.updatedAt }));
+    const sidecar = JSON.parse(
+      window.localStorage.getItem(`${REFERRAL_PENDING_PREFIX}${owner.toLowerCase()}`) ?? 'null',
+    ) as ReferralRecord | null;
+    if (
+      sidecar &&
+      typeof sidecar.owner === 'string' &&
+      sidecar.owner?.toLowerCase() === owner.toLowerCase() &&
+      sidecar.network === 'testnet' &&
+      sidecar.scope === 'referral' &&
+      typeof sidecar.action === 'string' &&
+      sidecar.action.startsWith(REFERRAL_ACTION) &&
+      typeof sidecar.updatedAt === 'number' &&
+      (sidecar.digest === undefined || /^[1-9A-HJ-NP-Za-km-z]{43,44}$/.test(sidecar.digest))
+    )
+      records.push(sidecar);
+    return records.sort((a, b) => a.updatedAt - b.updatedAt);
+  } catch {
+    return [];
+  }
+}
+
+function saveReferralTransaction(candidate: ReferralRecord): boolean {
+  const record = { ...candidate, updatedAt: timestamp() };
+  try {
+    if (!record.digest) {
+      const current = readReferralHistory(record.owner).find((item) => !item.digest);
+      const priority = (status: TransactionStatus) =>
+        ['confirmed', 'failed', 'rejected'].includes(status) ? 2 : status === 'superseded' ? 1 : 0;
+      if (current && priority(current.status) > priority(record.status)) return true;
+      window.localStorage.setItem(
+        `${REFERRAL_PENDING_PREFIX}${record.owner.toLowerCase()}`,
+        JSON.stringify(record),
+      );
+      return true;
+    }
+    const records = readTransactionHistory(window.localStorage);
+    writeTransactionHistory(window.localStorage, records, record as TransactionHistoryRecord);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function SpotReferral() {
   const account = useCurrentAccount({ dAppKit });
@@ -45,7 +131,20 @@ function SpotReferralSession() {
   const [referral, setReferral] = useState<PoolReferral>();
   const [balances, setBalances] = useState<ReferralBalancesRaw>();
   const [managerReferralId, setManagerReferralId] = useState<string | null>();
-  const [pendingMintDigest, setPendingMintDigest] = useState('');
+  const [history, setHistory] = useState<ReferralRecord[]>(() =>
+    account ? readReferralHistory(account.address) : [],
+  );
+  const [storageAvailable, setStorageAvailable] = useState(true);
+  const [pendingMintDigest, setPendingMintDigest] = useState(
+    () =>
+      (account ? readReferralHistory(account.address) : []).find(
+        (record) =>
+          record.action === `${REFERRAL_ACTION}create-referral` &&
+          record.digest &&
+          (record.recovery === 'mint-id' ||
+            ['awaiting-signature', 'submitted', 'unknown'].includes(record.status)),
+      )?.digest ?? '',
+  );
   const [multiplier, setMultiplier] = useState('');
   const [review, setReview] = useState<Review>();
   const [busy, setBusy] = useState(false);
@@ -53,6 +152,56 @@ function SpotReferralSession() {
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const loadVersion = useRef(0);
+  const unresolved = history.some((item) =>
+    ['awaiting-signature', 'submitted', 'unknown'].includes(item.status),
+  );
+
+  function saveTransaction(candidate: ReferralRecord) {
+    const stamped = { ...candidate, scope: 'referral', updatedAt: timestamp() };
+    if (saveReferralTransaction(stamped)) {
+      setHistory(readReferralHistory(stamped.owner));
+      return;
+    }
+    setStorageAvailable(false);
+    setHistory((current) => {
+      const id = stamped.digest ?? 'pending';
+      const index = current.findIndex((item) => (item.digest ?? 'pending') === id);
+      if (index < 0) return [...current, stamped];
+      const next = [...current];
+      const prior = next[index]!;
+      const priority = (record: ReferralRecord) =>
+        isFinalTransactionStatus(record.status) ? 2 : record.status === 'superseded' ? 1 : 0;
+      if (priority(prior) > priority(stamped)) return next;
+      next[index] = stamped;
+      return next;
+    });
+  }
+
+  useEffect(() => {
+    if (!account) return;
+    const owner = account.address;
+    function onStorage(event: StorageEvent) {
+      if (
+        event.key !== null &&
+        !event.key.startsWith('whaledex:transaction:v2:') &&
+        !event.key.startsWith(REFERRAL_PENDING_PREFIX)
+      )
+        return;
+      const next = readReferralHistory(owner);
+      setHistory(next);
+      setPendingMintDigest(
+        next.find(
+          (record) =>
+            record.action === `${REFERRAL_ACTION}create-referral` &&
+            record.digest &&
+            (record.recovery === 'mint-id' ||
+              ['awaiting-signature', 'submitted', 'unknown'].includes(record.status)),
+        )?.digest ?? '',
+      );
+    }
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [account]);
 
   const refreshManagers = useCallback(async () => {
     if (!account || network !== 'testnet' || client.network !== 'testnet') {
@@ -118,7 +267,7 @@ function SpotReferralSession() {
   }
 
   async function prepareCreate() {
-    if (!account || busy || !multiplier) return;
+    if (!account || busy || unresolved || !multiplier) return;
     setError('');
     setStatus('');
     try {
@@ -130,7 +279,7 @@ function SpotReferralSession() {
   }
 
   async function prepareSetReferral() {
-    if (!account || !selectedManager || !referral || busy) return;
+    if (!account || !selectedManager || !referral || busy || unresolved) return;
     setError('');
     setStatus('');
     try {
@@ -152,7 +301,7 @@ function SpotReferralSession() {
   }
 
   async function prepareClaim() {
-    if (!account || !referral || !isReferralOwner || busy) return;
+    if (!account || !referral || !isReferralOwner || busy || unresolved) return;
     setError('');
     setStatus('');
     try {
@@ -164,7 +313,7 @@ function SpotReferralSession() {
   }
 
   async function confirmReview() {
-    if (!account || !review || busy) return;
+    if (!account || !review || busy || unresolved) return;
     if (
       review.prepared.action === 'set-manager-referral' &&
       review.prepared.existingReferralId &&
@@ -178,16 +327,42 @@ function SpotReferralSession() {
     setStatus('');
     const prepared = review.prepared;
     setReview(undefined);
+    let tracked: ReferralRecord | undefined;
     try {
       const active = kit.stores.$connection.get().account;
       if (
         !active ||
         normalizeSuiAddress(active.address) !== normalizeSuiAddress(account.address) ||
         !active.chains.includes('sui:testnet') ||
-        kit.stores.$currentNetwork.get() !== 'testnet'
+        kit.stores.$currentNetwork.get() !== 'testnet' ||
+        network !== 'testnet' ||
+        client.network !== 'testnet'
       ) {
         throw new Error('Ví hoặc mạng đã đổi. Kết nối ví Sui Testnet rồi thử lại.');
       }
+      const existing = readReferralHistory(account.address).find((item) =>
+        ['awaiting-signature', 'submitted', 'unknown'].includes(item.status),
+      );
+      if (existing)
+        throw new Error('Có giao dịch referral chưa rõ kết quả. Kiểm tra trước khi tiếp tục.');
+      let preparedDigest: string | undefined;
+      try {
+        preparedDigest = await prepared.transaction.getDigest();
+      } catch {
+        // Keep an awaiting record even when the wallet SDK cannot provide a local digest.
+      }
+      tracked = {
+        network: 'testnet',
+        scope: 'referral',
+        owner: account.address,
+        digest: preparedDigest,
+        action: `${REFERRAL_ACTION}${prepared.action}`,
+        status: 'awaiting-signature',
+        updatedAt: timestamp(),
+        managerId: prepared.managerId,
+        referralId: prepared.referralId,
+      };
+      saveTransaction(tracked);
       const result = await kit.signAndExecuteTransaction({
         transaction: prepared.transaction,
         account: active,
@@ -195,7 +370,19 @@ function SpotReferralSession() {
       });
       const submitted = result.Transaction ?? result.FailedTransaction;
       if (!submitted) throw new Error('Ví chưa trả về trạng thái giao dịch.');
-      if (result.FailedTransaction) throw new Error('Giao dịch referral thất bại on-chain.');
+      if (!preparedDigest || preparedDigest !== submitted.digest) {
+        saveTransaction({
+          ...tracked,
+          status: 'superseded',
+          action: `${tracked.action} · Digest ban đầu`,
+        });
+      }
+      tracked = { ...tracked, digest: submitted.digest, status: 'submitted' };
+      saveTransaction(tracked);
+      if (result.FailedTransaction) {
+        saveTransaction({ ...tracked, status: 'failed' });
+        throw new Error('Giao dịch referral thất bại on-chain.');
+      }
       setStatus(`Đã gửi giao dịch ${prepared.action}. Digest: ${submitted.digest}`);
       let confirmed;
       try {
@@ -205,12 +392,27 @@ function SpotReferralSession() {
         });
       } catch {
         if (prepared.action === 'create-referral') setPendingMintDigest(submitted.digest);
+        saveTransaction({ ...tracked, status: 'unknown' });
         setStatus(
           `Đã gửi nhưng chưa xác nhận. Digest: ${submitted.digest}. Không gửi lại giao dịch này.`,
         );
         return;
       }
-      if (confirmed.FailedTransaction) throw new Error('Giao dịch referral thất bại on-chain.');
+      const outcome = confirmed.Transaction ?? confirmed.FailedTransaction;
+      if (!outcome || outcome.digest !== submitted.digest) {
+        saveTransaction({ ...tracked, status: 'unknown' });
+        throw new Error('Phản hồi xác nhận không khớp digest. Kiểm tra lại trước khi tiếp tục.');
+      }
+      if (confirmed.FailedTransaction) {
+        saveTransaction({ ...tracked, status: 'failed' });
+        throw new Error('Giao dịch referral thất bại on-chain.');
+      }
+      tracked = {
+        ...tracked,
+        status: 'confirmed',
+        ...(prepared.action === 'create-referral' ? { recovery: 'mint-id' } : {}),
+      };
+      saveTransaction(tracked);
       if (prepared.action === 'create-referral') {
         setPendingMintDigest(submitted.digest);
         const execution = await client.core.getTransaction({
@@ -230,6 +432,17 @@ function SpotReferralSession() {
         setStatus(successStatus);
       }
     } catch (caught) {
+      if (tracked && ['awaiting-signature', 'submitted'].includes(tracked.status)) {
+        const rejected =
+          typeof caught === 'object' &&
+          caught !== null &&
+          'code' in caught &&
+          (caught.code === 4001 || caught.code === 4001000);
+        saveTransaction({
+          ...tracked,
+          status: rejected && tracked.status === 'awaiting-signature' ? 'rejected' : 'unknown',
+        });
+      }
       setError(
         caught instanceof Error ? caught.message : 'Không xác nhận được giao dịch referral.',
       );
@@ -250,6 +463,10 @@ function SpotReferralSession() {
       }));
     const createdId = await extractCreatedSpotReferralId(client, tx);
     setPendingMintDigest('');
+    const saved = readReferralHistory(account?.address ?? '').find(
+      (item) => item.digest === digest,
+    );
+    if (saved) saveTransaction({ ...saved, status: 'confirmed', recovery: undefined });
     setReferralId(createdId);
     setStatus(
       `Referral SUI/DBUSDC đã được tạo. Mã on-chain: ${createdId}. Chia sẻ riêng mã này, không phải mã mời WhaleDEX.`,
@@ -273,6 +490,54 @@ function SpotReferralSession() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function checkTransaction(target: ReferralRecord) {
+    if (!target.digest || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await client.core.getTransaction({
+        digest: target.digest,
+        include: { effects: true },
+      });
+      const outcome = result.Transaction ?? result.FailedTransaction;
+      if (!outcome || outcome.digest !== target.digest)
+        throw new Error('Không tìm thấy digest referral trên Testnet.');
+      const latest =
+        readReferralHistory(target.owner).find((item) => item.digest === target.digest) ?? target;
+      if (isFinalTransactionStatus(latest.status)) return;
+      const failed =
+        Boolean(result.FailedTransaction) || result.Transaction?.effects?.status.success === false;
+      const next: ReferralRecord = { ...latest, status: failed ? 'failed' : 'confirmed' };
+      if (!failed && latest.action === `${REFERRAL_ACTION}create-referral`)
+        next.recovery = 'mint-id';
+      saveTransaction(next);
+      if (failed) setError('Giao dịch referral thất bại on-chain.');
+      else if (latest.action === `${REFERRAL_ACTION}create-referral`)
+        setPendingMintDigest(target.digest);
+      else {
+        await loadReferral();
+        setStatus(`Đã xác nhận giao dịch referral · ${target.digest}`);
+      }
+    } catch {
+      const latest =
+        readReferralHistory(target.owner).find((item) => item.digest === target.digest) ?? target;
+      if (latest.status !== 'superseded') saveTransaction({ ...latest, status: 'unknown' });
+      setError('Chưa xác minh được giao dịch. Giữ digest và kiểm tra lại trước khi tiếp tục.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function continueAnyway(target: ReferralRecord) {
+    if (!['awaiting-signature', 'unknown'].includes(target.status)) return;
+    if (
+      window.confirm(
+        'Giao dịch referral cũ vẫn có thể hoàn tất trên Sui. Chỉ tiếp tục nếu bạn chấp nhận nguy cơ gửi trùng. Bản ghi sẽ được giữ trong lịch sử.',
+      )
+    )
+      saveTransaction({ ...target, status: 'superseded' });
   }
 
   if (!account)
@@ -314,6 +579,52 @@ function SpotReferralSession() {
           {error}
         </p>
       )}
+      {!storageAvailable && (
+        <p role="alert" className={styles.error}>
+          Bộ nhớ trình duyệt không khả dụng. Digest đang hiển thị trong phiên này nhưng có thể không
+          còn sau khi tải lại.
+        </p>
+      )}
+      {history.length > 0 && (
+        <section className={styles.panel} aria-label="Lịch sử giao dịch referral">
+          <h3>Lịch sử referral · {history.length}</h3>
+          <ul>
+            {[...history].reverse().map((item, index) => (
+              <li key={`${item.digest ?? 'pending'}:${index}`}>
+                {item.action.replace(REFERRAL_ACTION, '')} · {referralStatusLabel[item.status]} ·{' '}
+                {item.digest ? (
+                  <a
+                    href={`https://suiscan.xyz/testnet/tx/${item.digest}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {item.digest}
+                  </a>
+                ) : (
+                  'Chưa có digest'
+                )}
+                {['awaiting-signature', 'submitted', 'unknown', 'superseded'].includes(
+                  item.status,
+                ) &&
+                  item.digest && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void checkTransaction(item)}
+                    >
+                      Kiểm tra
+                    </button>
+                  )}
+                {['awaiting-signature', 'unknown'].includes(item.status) && (
+                  <button type="button" disabled={busy} onClick={() => continueAnyway(item)}>
+                    Tiếp tục dù có nguy cơ gửi trùng
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <p className={styles.note}>
         Chỉ lệnh taker dùng BalanceManager đã gắn referral mới có thể tạo phí. Maker orders không
         tạo referral fees; không có mức thưởng cố định.
@@ -341,7 +652,7 @@ function SpotReferralSession() {
           <button
             type="button"
             onClick={() => void prepareCreate()}
-            disabled={busy || Boolean(pendingMintDigest) || !multiplier}
+            disabled={busy || unresolved || Boolean(pendingMintDigest) || !multiplier}
           >
             Mô phỏng tạo referral
           </button>
@@ -418,7 +729,7 @@ function SpotReferralSession() {
               <button
                 type="button"
                 onClick={() => void prepareSetReferral()}
-                disabled={busy || !selectedManager}
+                disabled={busy || unresolved || !selectedManager}
               >
                 Gắn referral vào tài khoản
               </button>
@@ -427,7 +738,9 @@ function SpotReferralSession() {
                   type="button"
                   className={styles.secondary}
                   onClick={() => void prepareClaim()}
-                  disabled={busy || !(balances.base || balances.quote || balances.deep)}
+                  disabled={
+                    busy || unresolved || !(balances.base || balances.quote || balances.deep)
+                  }
                 >
                   Nhận phí về ví
                 </button>
@@ -526,7 +839,7 @@ function SpotReferralSession() {
                 Thay referral đang gắn cho pool SUI/DBUSDC
               </label>
             )}
-          <button type="button" onClick={() => void confirmReview()} disabled={busy}>
+          <button type="button" onClick={() => void confirmReview()} disabled={busy || unresolved}>
             Ký và gửi giao dịch
           </button>
           <button
