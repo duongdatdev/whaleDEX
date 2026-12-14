@@ -1,76 +1,94 @@
 # WhaleDEX
 
-WhaleDEX is a non-custodial spot exchange on **Sui Testnet**. It uses the DeepBookV3 order book and lets you review and sign transactions in your own Sui wallet. The interface is in Vietnamese.
+[![CI](https://github.com/duongdatdev/whaleDEX/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/duongdatdev/whaleDEX/actions/workflows/ci.yml)
+[![PostgreSQL integration](https://github.com/duongdatdev/whaleDEX/actions/workflows/postgres-integration.yml/badge.svg?branch=main)](https://github.com/duongdatdev/whaleDEX/actions/workflows/postgres-integration.yml)
+[![Web E2E](https://github.com/duongdatdev/whaleDEX/actions/workflows/web-e2e.yml/badge.svg?branch=main)](https://github.com/duongdatdev/whaleDEX/actions/workflows/web-e2e.yml)
 
-[Quick start](#quick-start) · [Documentation](docs/README.md) · [Architecture](docs/architecture/overview.md) · [Roadmap](docs/product/roadmap.md)
+**WhaleDEX is a non-custodial spot exchange on Sui Testnet.** Explore DeepBookV3 order books, swap tokens from a Sui wallet, or place and manage orders through a trading account. You review and sign each transaction in your wallet.
 
-![WhaleDEX spot terminal showing the SUI/DBUSDC candlestick chart, order book and limit order form](docs/images/whaledex-trade.png)
+[Quick start](#quick-start) · [Trading guide](#trading-guide) · [Architecture](#architecture) · [Testing](#testing) · [Roadmap](docs/product/roadmap.md) · [All docs](docs/README.md)
 
-> **Testnet only.** Use test tokens and keep SUI in your wallet for gas. Check the network and full coin type before signing. Different tokens can share a symbol.
+![WhaleDEX in Brave with Slush connected, showing the SUI/DBUSDC chart, asks and limit order form](docs/images/whaledex-trade.png)
 
-## Choose where to trade
-
-|                | [Swap](docs/features/swap.md)                | [Spot trading](docs/features/trading.md)                                               |
-| -------------- | -------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Funding source | Tokens in your Sui wallet                    | Tokens deposited into a DeepBook [BalanceManager](docs/engineering/balance-manager.md) |
-| How it works   | Exchange one token for another using a quote | Place a market, limit or post-only order                                               |
-| Before signing | Check the minimum output, slippage and fees  | Check the side, size, price protection and available balance                           |
-| After signing  | Verify the amount received in your wallet    | Track fills, remaining orders and trading account balances                             |
-
-<details>
-<summary>View the Swap screen</summary>
-
-![Swap screen showing the trading pair, input amount, slippage limit and wallet connection panel](docs/images/whaledex-swap.png)
-
-</details>
-
-<details>
-<summary>View the Assets screen</summary>
-
-![Assets screen before wallet connection, showing the supported tokens, trading account and order history tabs](docs/images/whaledex-assets.png)
-
-</details>
-
-The [Assets page](docs/features/portfolio.md) separates wallet balances from funds available for trading, locked in orders or awaiting settlement. If prices are missing, the portfolio shows a partial total or marks the value as unavailable.
-
-If a transaction has an **unknown outcome**, check its [transaction digest](docs/features/transactions.md) in Sui Explorer before submitting again. You can continue after acknowledging the duplicate transaction warning. The original entry stays in your history.
+> [!IMPORTANT]
+> **Testnet only.** Use test tokens. Keep SUI in your wallet for gas and verify the network and full coin type before signing. Two tokens can share the same symbol.
 
 ## Quick start
 
-Install **Node.js 24** and **pnpm 11.19.0** as specified in [package.json](package.json). From the repository root, run the following commands.
+Install **Node.js 24** and **pnpm 11.19.0** as pinned in [package.json](package.json). You need network access to install dependencies and read Sui Testnet. You can explore markets without a wallet or a local database.
 
 ```sh
+git clone https://github.com/duongdatdev/whaleDEX.git
+cd whaleDEX
 pnpm install --frozen-lockfile
 pnpm --filter @whaledex/shared build
 pnpm dev
 ```
 
-Open [WhaleDEX](http://localhost:3000) or go straight to the [trading terminal](http://localhost:3000/trade). You can explore markets without a wallet. To trade, [connect a Sui wallet](docs/features/wallet.md) and switch to Testnet.
+Open the [trading terminal](http://localhost:3000/trade). Select a pair to inspect its price history, order book and recent fills. The interface and most [project documentation](docs/README.md) are in Vietnamese.
 
-| Local endpoint                                    | What to check                                                                    |
+| Local service                                     | Expected result                                                                  |
 | ------------------------------------------------- | -------------------------------------------------------------------------------- |
-| [Web app](http://localhost:3000/help)             | In-app guides and Testnet setup                                                  |
-| [API health](http://127.0.0.1:3001/health)        | An `ok` response means the API is running                                        |
-| [Storage status](http://127.0.0.1:3001/v1/status) | `storage.status` is `ready` when PostgreSQL is available and migrations have run |
+| [Web app](http://localhost:3000)                  | WhaleDEX opens with a Sui Testnet banner                                         |
+| [API health](http://127.0.0.1:3001/health)        | `ok` confirms that Fastify is responding                                         |
+| [Storage status](http://127.0.0.1:3001/v1/status) | `storage.status` is `ready` once PostgreSQL is connected and migrations have run |
 
-Market data and independent wallet flows can work without PostgreSQL. Verified sessions, server-side history and price alerts require storage. See [local development](docs/operations/local-development.md) for database setup and [troubleshooting](docs/operations/troubleshooting.md) for connection or build issues.
+<details>
+<summary>Enable PostgreSQL for sessions, saved history and price alerts</summary>
 
-## Release status
+1. Create a dedicated development database. The CI suite uses PostgreSQL 18.
+2. If you do not already have local configuration, copy the [API template](apps/api/.env.example) to `apps/api/.env` and the [web template](apps/web/.env.example) to `apps/web/.env.local`.
+3. Set `DATABASE_URL` in the API environment only. Keep database credentials out of browser code and version control.
+4. Stop the development server, run `pnpm --filter @whaledex/api db:migrate`, then restart `pnpm dev`. Check the storage endpoint above.
 
-The [MVP](docs/product/mvp-scope.md) focuses on the DEX. Each trading flow needs working code, passing tests and a verified outcome on Sui Testnet. **Signed transaction verification is still pending**, including the wallet swap tracked as [WHA-10](docs/testing/testnet-verification.md).
+If storage goes offline, features that depend on it may pause. Independent wallet and trading flows can continue while the wallet and network are available. See [local configuration](docs/operations/local-development.md) and [troubleshooting](docs/operations/troubleshooting.md).
 
-The [long-term vision](docs/product/vision.md) covers a broader Web3 finance platform for beginners and experienced traders. Predictions, Earn and Staking include Testnet integrations and demo functionality. The [roadmap](docs/product/roadmap.md) lists the release criteria for each product.
+</details>
 
-## Development
+## Trading guide
 
-| Workspace                           | Responsibility                                                 |
-| ----------------------------------- | -------------------------------------------------------------- |
-| [apps/web](apps/web/)               | Next.js App Router, wallet integration and transaction review  |
-| [apps/api](apps/api/)               | Fastify routes, market data, sessions and application services |
-| [packages/shared](packages/shared/) | Shared Zod schemas and TypeScript types                        |
-| [packages/config](packages/config/) | TypeScript, ESLint and Prettier configuration                  |
+Choose **Kết nối ví** (Connect wallet) and select a [compatible Sui wallet](docs/features/wallet.md) on Testnet. The screenshots below were captured in Brave with Slush connected. Wallet addresses and transaction identifiers are redacted.
 
-Create a branch from `main`, use a separate Conventional Commit for each independent change and open a pull request against `main`. Review the [repository guidelines](AGENTS.md) and [design guide](DESIGN.md) before contributing.
+| [Swap from your wallet](docs/features/swap.md)                                                                              | [Track your assets](docs/features/portfolio.md)                                                                                                                                        |
+| --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [![Swap amount, slippage setting and connected Slush wallet](docs/images/whaledex-swap.png)](docs/images/whaledex-swap.png) | [![Connected portfolio showing token balances and a missing valuation notice](docs/images/whaledex-assets.png)](docs/images/whaledex-assets.png)                                       |
+| Select the pair and direction, enter an amount and check the minimum output, fees and gas before signing.                   | **Tài sản** shows wallet balances separately from your trading account. When prices are missing, the total covers priced assets only. If none can be priced, the value is unavailable. |
+
+### Place a spot order
+
+1. Open [Assets](http://localhost:3000/assets) and choose **Nạp / Rút** (Deposit / Withdraw). Select or create a [DeepBook trading account](docs/engineering/balance-manager.md) and deposit test tokens. Swap draws directly from the wallet, while spot orders use the account's available balance.
+2. In [Trade](docs/features/trading.md), check the pair, side, quantity, order book and data freshness. Choose an order type based on how you want the order to execute.
+3. Review the transaction in your wallet. After signing, check the execution result, fills and remaining balance. A confirmed transaction can still leave an order open.
+
+| Order type | Execution                                                                                                                  |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Market     | Takes available liquidity within a protective price limit and cancels any unfilled remainder.                              |
+| Limit      | Can fill at the specified price or better. The remaining quantity can rest on the book until filled, cancelled or expired. |
+| Post-only  | Adds liquidity to the book. An order that would immediately take liquidity cannot execute as a taker.                      |
+
+The [market registry](apps/web/src/lib/deepbook.ts) lists seven Testnet pairs. Availability of a pair does not guarantee a current quote or liquidity on both sides.
+
+| Quote token | Base tokens                  |
+| ----------- | ---------------------------- |
+| DBUSDC      | SUI, DEEP, DBUSDT, WAL, DBTC |
+| SUI         | DEEP, WAL                    |
+
+**Unknown transaction outcome?** Look up the [transaction digest](docs/features/transactions.md) in Sui Explorer before retrying. If you continue after the duplicate submission warning, the original entry stays in your history. An RPC timeout alone cannot tell you whether the transaction succeeded.
+
+## Architecture
+
+The browser builds transaction requests and passes them to the connected wallet for signing. Sui and DeepBook supply the authoritative order, settlement and balance data. PostgreSQL stores application state such as sessions and alerts.
+
+| Workspace                           | Responsibility                                                              | Reference                                              |
+| ----------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------ |
+| [apps/web](apps/web/)               | Next.js App Router, market views, wallet integration and transaction review | [Frontend](docs/engineering/frontend.md)               |
+| [apps/api](apps/api/)               | Fastify routes, market reads, sessions and background services              | [API reference](docs/engineering/api.md)               |
+| [packages/shared](packages/shared/) | Zod schemas, network definitions and TypeScript contracts                   | [Data flow](docs/architecture/data-flow.md)            |
+| [packages/config](packages/config/) | Shared TypeScript, ESLint and Prettier configuration                        | [Architecture overview](docs/architecture/overview.md) |
+
+See [Sui and DeepBookV3](docs/engineering/blockchain.md) for token precision and price protection, and [PostgreSQL](docs/engineering/database.md) for migrations and recovery.
+
+## Testing
 
 Run the standard checks from the repository root.
 
@@ -82,4 +100,20 @@ pnpm test
 pnpm build
 ```
 
-The [testing guide](docs/testing/strategy.md) covers PostgreSQL integration tests, Playwright and read-only Testnet checks. The [traceability matrix](docs/testing/traceability.md) maps requirements to code, tests and outstanding verification. Most linked project documentation is in Vietnamese.
+| Additional check         | Command                                      | Prerequisites                                                                                               |
+| ------------------------ | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| PostgreSQL integration   | `pnpm --filter @whaledex/api test:postgres`  | Set `TEST_DATABASE_URL` to a dedicated test database. Without it the suite is skipped.                      |
+| Desktop and mobile E2E   | `pnpm --filter @whaledex/web test:e2e`       | Install Chromium with `pnpm --filter @whaledex/web exec playwright install chromium`. Leave port 3173 free. |
+| Read-only Testnet checks | `pnpm --filter @whaledex/web verify:testnet` | Run the API and allow network access to Testnet. This check does not sign a transaction.                    |
+
+The [testing guide](docs/testing/strategy.md) describes each suite. The [traceability matrix](docs/testing/traceability.md) maps product requirements to implementation, tests and outstanding verification.
+
+## Release status
+
+The [MVP](docs/product/mvp-scope.md) focuses on the DEX. A trading flow is complete only after implementation, passing tests and verification on Sui Testnet. **Signed wallet swap verification is still pending** under [WHA-10](docs/testing/testnet-verification.md). The screenshots illustrate the interface and do not establish release readiness.
+
+The [product vision](docs/product/vision.md) extends to a broader Web3 finance platform for beginners and experienced traders. [Predictions](docs/features/predictions.md), [Earn](docs/features/earn.md) and [Staking](docs/features/staking.md) include Testnet integrations and demo functionality. The [roadmap](docs/product/roadmap.md) covers their post-MVP release criteria.
+
+## Contributing
+
+Create a branch from `main` and keep each independent change in a separate Conventional Commit. Include relevant tests and open a pull request against `main` with the checks you ran. Review the [repository guidelines](AGENTS.md), [design guide](DESIGN.md) and [product requirements](docs/product/prd.md) before contributing.
